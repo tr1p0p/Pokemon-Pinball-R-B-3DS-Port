@@ -1,0 +1,58 @@
+# Pokémon Pinball RS — port 3DS/DS
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Specs GCC pour la cible 3DS, SANS --emit-relocs.
+#
+# POURQUOI UN FICHIER SPECS PROPRE ?
+# -------------------------------
+# Les specs officielles de devkitPro (3dsx.specs) ajoutent --emit-relocs
+# au lien :
+#
+#     *link:
+#     + -T 3dsx.ld%s -d --emit-relocs --use-blx --gc-sections
+#
+# --emit-relocs conserve les tables de relocation dans l'ELF. C'est utile
+# pour l'outillage, mais 3dsxtool REFUSE alors de construire le .3dsx :
+#
+#     $ 3dsxtool pinball_port.elf pinball.3dsx
+#     Unaligned relocation!
+#     absolute @ relSrc=%08X
+#
+# La raison est que 3dsxtool parcourt les sections REL et exige que la
+# VALEUR de chaque symbole cible d'une R_ARM_ABS32 soit alignee sur 4
+# octets.
+#
+# Or le code du jeu (decompilation Pokemon Pinball R/S) n'impose AUCUN
+# alignement sur ses donnees : 453 symboles distincts (tables de framesets
+# d'OAM, tables de sprites, variables u16) se retrouvent alignes sur 2
+# octets seulement. C'est legal dans une ROM GBA, dont les donnees n'ont
+# aucune contrainte d'alignement, mais pas sur 3DS.
+#
+# Deux facons de resoudre :
+#   (a) aligner explicitement les 453 symboles dans le code du jeu
+#       (patches nombreux, risque de modifier le comportement) ;
+#   (b) ne pas émettre les relocations, ce que fait ce fichier de specs.
+#
+# On choisit (b) : les relocations sont resolues par ld a l'edition de
+# liens de toute facon ; --emit-relocs ne sert qu'a les conserver pour un
+# outil tiers, et ici cet outil (3dsxtool) ne sait pas les traiter.
+#
+# Le reste est STRICTEMENT identique aux specs devkitPro, pour que le
+# script de liaison (3dsx.ld), le startfile (3dsx_crt0.o) et les
+# segments produits soient exactement ceux attendus par la 3DS.
+#
+# POUR LE DEBUGAGE (GDB)
+# ---------------------
+# Sans --emit-relocs, les NOMBRE de symboles et le DESASSEMBLAGE restent
+# disponibles : arm-none-eabi-nm et arm-none-eabi-objdump -d fonctionnent
+# normalement, et le stub GDB d'Azahar resout les breakpoints sur les
+# adresses des symboles. Seules les tables de relocation brutes ne sont
+# plus dans l'ELF, ce qui n'affecte pas GDB.
+
+%include <sync-dmb.specs>
+
+*link:
++ -T 3dsx.ld%s -d --use-blx --gc-sections
+
+*startfile:
+3dsx_crt0%O%s crti%O%s crtbegin%O%s

@@ -1,0 +1,467 @@
+#!/usr/bin/env bash
+#
+# Pokémon Pinball RS — port 3DS/DS
+# SPDX-License-Identifier: GPL-3.0-or-later
+#
+# Script de build unifié.
+#
+# Il enchaîne :
+#   1. la préparation des ASSETS (règles graphics/audio) ;
+#   2. la copie du décompilation avec application des CORRECTIFS ;
+#   3. la compilation de la CHAÎNE PORT (GCC moderne + surcouche) ;
+#   4. l'assemblage des données (`data/*.s`, `sound/**.s`) ;
+#   5. le LINKAGE de l'ELF du port ;
+#   6. la construction du `.3dsx` + `.smdh` (cible 3DS).
+#
+# La chaîne de référence agbcc (Refs/pokepinballrs) reste INTACTE et
+# sert d'oracle : ce script ne la modifie jamais, il travaille sur une
+# copie dans build/.
+#
+# Usage :
+#   ./platform/tools/build.sh            # build complet
+#   ./platform/tools/build.sh assets     # seulement les assets
+#   ./platform/tools/build.sh compile    # seulement la compilation port
+#   ./platform/tools/build.sh clean
+#
+# Variables d'environnement :
+#   DEVKITPRO   (défaut /opt/devkitpro)
+#   DEVKITARM   (défaut $DEVKITPRO/devkitARM)
+#   JOBS        (défaut nproc)
+
+set -euo pipefail
+
+REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+cd "$REPO_ROOT"
+
+DECOMP="$REPO_ROOT/Refs/pokepinballrs"
+BUILD="$REPO_ROOT/build"
+OVERLAY="$BUILD/overlay"
+OBJ="$BUILD/obj"
+PORT_INC="$REPO_ROOT/platform/common/port/include"
+COMMON_INC="$REPO_ROOT/platform/common"
+
+DEVKITPRO="${DEVKITPRO:-/opt/devkitpro}"
+DEVKITARM="${DEVKITARM:-$DEVKITPRO/devkitARM}"
+export DEVKITPRO DEVKITARM
+export PATH="$DEVKITARM/bin:$DEVKITPRO/tools/bin:$PATH"
+
+JOBS="${JOBS:-$(nproc)}"
+
+PREFIX="arm-none-eabi-"
+CC="${PREFIX}gcc"
+CPP="${PREFIX}cpp"
+AS="${PREFIX}as"
+LD="${PREFIX}ld"
+OBJCOPY="${PREFIX}objcopy"
+
+# R10 (docs/PRATIQUES.md) : la baseline devkitPro pour la cible 3DS.
+#   -march=armv6k    : le 3DS est un ARM11 (ARMv6K).
+#   -mtune=mpcore    : optimisation MPCore.
+#   -mfloat-abi=hard : ABI VFP materiel.
+#   -mtp=soft        : acces au pointeur TLS (__aeabi_read_tp).
+#
+# Le JEU est compile avec ces memes flags. C'est sur : le decomp n'utilise
+# AUCUN flottant (verifie par grep), donc l'ABI hard-float n'introduit
+# aucune divergence de fidelite. En revanche, il faut que le jeu et le
+# runtime partagent le meme ABI, sinon le linkage echoue.
+ARCH="-march=armv6k -mtune=mpcore -mfloat-abi=hard -mtp=soft"
+
+# L'assembleur GNU n'accepte que -march (il n'a pas de notion de
+# regle d'appel flottante ni de TLS). On garde donc une version reduite
+# pour l'assemblage.
+ARCH_AS="-march=armv6k"
+
+# Flags communs de compilation du port.
+#
+# -mword-relocations : impose par les specs 3dsx.specs de devkitPro
+# (utilisees avec -mword-relocations dans les templates 3DS). Sans cela,
+# 3dsxtool refuse l'ELF avec « Unaligned relocation! », car le code
+# genere par GCC sans cette option utilise des relocations de 32 bits
+# sur des donnees 16 bits.
+# -O3 : parity avec le TMC (leur CMakeLists passe tout en -O3 ; la
+# logique du jeu = 2e poste de coût mesuré ~20 ms/frame en -O2).
+# Aucun -ffast-math / -Ofast (R10) — -O3 ne change pas la sémantique.
+CFLAGS_COMMON="-std=gnu11 -O3 -ffunction-sections -fdata-sections \
+-fno-strict-aliasing -fno-strict-overflow -mword-relocations -w"
+
+log()  { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
+warn() { printf '\033[1;33m[!]\033[0m %s\n' "$*" >&2; }
+die()  { printf '\033[1;31m[x]\033[0m %s\n' "$*" >&2; exit 1; }
+
+# ---------------------------------------------------------------------------
+# 1. Assets
+# ---------------------------------------------------------------------------
+# Les assets sont générés par les OUTILS DU DÉCOMP (gbagfx, wav2agb) à
+# partir des PNG/WAV du décomp. On réutilise donc le Makefile du décomp
+# pour cette étape, ce qui garantit des assets identiques à l'original.
+build_assets() {
+    log "Preparation des assets (chaines de reference du decomp)"
+
+    if [ ! -x "$DECOMP/tools/gbagfx/gbagfx" ]; then
+        log "Compilation des outils du decomp"
+        make -C "$DECOMP" tools -j"$JOBS"
+    fi
+
+    # Les .4bpp / .1bpp / .8bpp / .gbapal / .lz / .rl et les .bin
+    # sont produits par les regles graphics_rules.mk / audio_rules.mk.
+    make -C "$DECOMP" -j"$JOBS" \
+        $(cd "$DECOMP" && find graphics -type f -name '*.json' \
+            -printf '%p\n' | sed 's#^#graphics_rules: #' >/dev/null 2>&1; \
+           find graphics data -type f \( -name '*.4bpp' -o -name '*.1bpp' \
+            -o -name '*.8bpp' -o -name '*.gbapal' -o -name '*.lz' \
+            -o -name '*.rl' -o -name '*.bin' \) -printf '%p\n')
+}
+
+# ---------------------------------------------------------------------------
+# 2. Copie du decomp + correctifs
+# ---------------------------------------------------------------------------
+prepare_overlay() {
+    log "Copie du decompilation et application des correctifs"
+    python3 "$REPO_ROOT/platform/tools/apply_port_patches.py" "$DECOMP" "$OVERLAY"
+
+    # On copie aussi charmap.txt ( necessaire au pipeline preproc) et le
+    # repertoire constants/ utilise par les .s.
+    cp "$DECOMP/charmap.txt" "$OVERLAY/charmap.txt"
+}
+
+# ---------------------------------------------------------------------------
+# 3. Compilation de la chaine port
+# ---------------------------------------------------------------------------
+# Flags volontairement differents de l'original :
+#   - pas de -fhex-asm (agbcc uniquement) ;
+#   - -std=gnu11 pour les extensions du code decompile ;
+#   - pas de -nostdinc : on utilise les en-tetes de devkitARM.
+compile_port() {
+    log "Compilation de la chaine port (GCC moderne)"
+
+    mkdir -p "$OBJ/src"
+
+    local ok=0 fail=0
+    local failed_list=()
+
+    for src in "$OVERLAY"/src/*.c; do
+        local name
+        name="$(basename "$src" .c)"
+        local obj="$OBJ/src/$name.o"
+
+        # data.c passe par le pipeline preproc (charmap).
+        if [ "$name" = "data" ]; then
+            if ! compile_charmap_file "$src" "$obj"; then
+                fail=$((fail+1)); failed_list+=("$name"); continue
+            fi
+            ok=$((ok+1)); continue
+        fi
+
+        # ORDRE DES INCLUDES — c'est critique.
+        #
+        # Le decomp utilise des includes entre guillemets ("global.h",
+        # "gba/gba.h", ...). Pour que la SURCOUCHE gagne sur l'original,
+        # les headers de surcouche sont PHYSIQUEMENT COPIES dans
+        # l'arbre overlay (include/gba/*.h) par la fonction
+        # install_overlay_headers().
+        #
+        # Pourquoi une copie et pas un simple -I ?
+        #   GCC cherche d'abord un include entre guillemets RELATIVEMENT
+        #   au fichier qui includE (dossier de global.h), et SEULEMENT
+        #   ensuite dans les -I. Comme global.h et gba/gba.h sont
+        #   voisins dans l'arbre du decomp, l'ORIGINAL est toujours
+        #   trouve, quel que soit l'ordre des -I.
+        #   -> il faut donc remplacer les fichiers sur place.
+        if "$CC" $ARCH $CFLAGS_COMMON -c -o "$obj" "$src" \
+               -I "$COMMON_INC" \
+               -iquote "$OVERLAY/include" -I "$OVERLAY/include"; then
+            ok=$((ok+1))
+        else
+            fail=$((fail+1)); failed_list+=("$name")
+        fi
+    done
+
+    log "Fichiers C compiles : $ok reussis, $fail echecs"
+    if [ "$fail" -gt 0 ]; then
+        warn "En echec : ${failed_list[*]}"
+        return 1
+    fi
+    return 0
+}
+
+# Pipeline special pour data.c : le charmap GBA proprietary doit etre
+# converti en initialiseurs numeriques (comme le fait preproc dans le
+# Makefile du decomp).
+compile_charmap_file() {
+    local src="$1" obj="$2"
+    local i="$OBJ/src/$(basename "$src" .c).i"
+    local c="$OBJ/src/$(basename "$src" .c).charmap.c"
+
+    # arm-none-eabi-cpp traite les .c comme du C++ par defaut : on impose
+    # le mode C (le decomp fait de meme via -nostdinc -undef).
+    # -std=gnu11 est indispensable : devkitARM utilise GCC 15, dont le
+    # defaut est C23. En C23, stddef.h definit `nullptr_t` via
+    # `__typeof__(nullptr)`, ce qui casse le preprocesseur (nullptr n'est
+    # pas encore un mot-cle a ce stade de la traduction).
+    "$CPP" -x c -std=gnu11 -I "$COMMON_INC" -I "$PORT_INC" \
+           -iquote "$OVERLAY/include" -I "$OVERLAY/include" \
+           "$src" -o "$i" || return 1
+
+    "$DECOMP/tools/preproc/preproc" "$i" "$OVERLAY/charmap.txt" > "$c" || return 1
+
+    "$CC" $ARCH $CFLAGS_COMMON -c -o "$obj" "$c" \
+           -I "$COMMON_INC" -I "$PORT_INC" \
+           -iquote "$OVERLAY/include" -I "$OVERLAY/include"
+}
+
+# ---------------------------------------------------------------------------
+# 4. Assemblage des donnees
+# ---------------------------------------------------------------------------
+# Les .s du decomp utilisent des .incbin dont les chemins sont relatifs a
+# la RACINE du decomp : on assemble donc depuis $DECOMP, enstrompant les
+# .o dans notre.arborescence build/.
+#
+# On SAUTE :
+#   - src/crt0.s          : le point d'entree GBA, remplace par le runtime 3DS
+#   - src/libagbsyscall.s : les thunks SWI, remplaces par gba_bios.c
+#   - src/rom_header.s    : l'en-tete de ROM GBA, inutile
+assemble_data() {
+    log "Assemblage des donnees (assets + musique)"
+
+    mkdir -p "$OBJ/data" "$OBJ/sound"
+
+    # Les .s du decomp sont preprocesses par `preproc` (charmap) puis par
+    # `cpp`, exactement comme la regle du Makefile du decomp :
+    #     $(PREPROC) $< charmap.txt | $(CPP) -I include | $(AS)
+    # Les chemins des .incbin sont relatifs a la RACINE du decomp : on
+    # assemble donc depuis $DECOMP, en stockant les .o dans build/.
+    #
+    # On SAUT :
+    #   - src/crt0.s          : point d'entree GBA, remplace par le runtime 3DS
+    #   - src/libagbsyscall.s : thunks SWI, remplaces par gba_bios.c
+    #   - src/rom_header.s    : en-tete de ROM GBA, inutile
+
+    # ATTENTION : les morceaux de musique (sound/songs/*.s) sont deja
+    # inclus par data/sound_data.s (247 morceaux) et data/sound_data_2.s
+    # (le dernier, se_unk_6A36D4.s). Il ne faut donc PAS les assembler
+    # separement : cela produirait des definitions multiples.
+    local data_count=0
+    for src in "$DECOMP"/data/*.s; do
+        local name
+        name="$(basename "$src" .s)"
+        ( cd "$DECOMP" && "$DECOMP/tools/preproc/preproc" "$src" charmap.txt \
+            | "$CPP" -I include \
+            | "$AS" $ARCH_AS -o "$OBJ/data/$name.o" ) \
+            || die "Echec assemblage $src"
+        data_count=$((data_count+1))
+    done
+
+    log "Objets de donnees assembles : $data_count data"
+}
+
+# ---------------------------------------------------------------------------
+# 5. Linkage
+# ---------------------------------------------------------------------------
+# Le lien se fait avec les SPECS devkitPro de la 3DS (3dsx.specs), qui
+# fournissent :
+#   - le script de liaison 3dsx.ld (sections, crt0, TLS, segments) ;
+#   - le startfile 3dsx_crt0.o ;
+#   - --gc-sections, --use-blx, --emit-relocs.
+#
+# On y AJOUTE un second script -T : platform/tools/spritegroup_aliases.ld.
+# GNU ld accepte plusieurs -T et les traite dans l'ordre : le premier
+# (3dsx.ld) definit les SECTIONS, le second ne contient que des
+# affectations de symboles (les alias gMain_spriteGroups*), ce qui est
+# permis et produit des symboles ABSOLUS.
+#
+# Un TROISIÈME script -T platform/tools/m4a_params.ld fournit
+# gMaxLines = 0x3C et gNumMusicPlayers = 0x4 (symboles absolus, même
+# mécanisme que ld_script.txt:149-150 du décomp) : m4a.c en lit la
+# valeur via (u16)/(u32) du NOM. Sans eux, NUM_MUSIC_PLAYERS devenait
+# (u16)&données = 0xD000 → boucle m4aSoundInit hors limites (crash).
+#
+# Pourquoi ne pas utiliser notre propre script (platform/tools/link_port.ld) ?
+# Parce que 3dsx.ld fait deja tout le travail difficile (crt0 3DS,
+# segments PT_LOAD/PT_TLS, __bss_start__, TLS via __aeabi_read_tp) et
+# qu'en ecrire un second serait une source de bugs sans gain.
+link_elf() {
+    log "Linkage de l'ELF du port"
+
+    mkdir -p "$OBJ/port"
+
+    # Objets de la couche port (memoire GBA, DMA, BIOS, LZ77, fatal).
+    #
+    # -I "$OVERLAY/include" : la couche port a besoin de quelques entetes
+    # du jeu (gba/m4a_internal.h pour struct MusicPlayerInfo, etc.). Ces
+    # entetes viennent de l'overlay (la copie du decomp corrigee), pas du
+    # decomp d'origine, pour rester coherent avec ce qui est compile.
+    local port_objs=()
+    for src in "$REPO_ROOT"/platform/common/port/*.c; do
+        local name
+        name="$(basename "$src" .c)"
+        "$CC" $ARCH $CFLAGS_COMMON -c -o "$OBJ/port/$name.o" "$src" \
+               -I "$COMMON_INC" -I "$PORT_INC" -I "$OVERLAY/include" \
+            || die "Echec compilation $src"
+        port_objs+=("$OBJ/port/$name.o")
+    done
+
+    # Objets du PPU vendoré.
+    #
+    # -DMODE1_GBA_HEIGHT=232 : hauteur MAXIMALE du rendu = la bande haute
+    # (monde Y 0..231, voir board_split.h). C'est le plafond de
+    # set_frame_geometry() ; la hauteur RUELLE d'une frame est un
+    # paramètre runtime (virtuappu_registers.frame_height : 232 pour la
+    # bande 0, 216 pour la bande 1). DOIT etre identique dans le bloc
+    # cible 3DS ci-dessous : deux TU qui voient des valeurs differentes
+    # d'une meme macro de dimensionnement = corruption silencieuse.
+    #
+    # -DTMC_3DS : active la branche multi-thread de mode1.c (chunks de
+    # 8 lignes, jusqu'a 2 workers : core 1 via quota APT, core 2 si
+    # New3DS — indicateurs fournis par platform_3ds.c). DOIT etre
+    # identique dans le bloc 3DS (regle des macros partagees).
+    #
+    # -O3 -flto : parity avec le TMC (platform/3ds/CMakeLists.txt:130-150).
+    # Le rasterizer mode1.c est le point chaud mesure (~80% du frame chez
+    # eux, 4.5 -> 1.07 ms en multi-thread). Le -flto doit etre REPRETE au
+    # lien (voir link_elf plus bas) sinon aucun effet.
+    local ppu_objs=()
+    for src in "$REPO_ROOT"/platform/common/ppu/src/*.c; do
+        local name
+        name="$(basename "$src" .c)"
+        "$CC" $ARCH $CFLAGS_COMMON -O3 -flto -c -o "$OBJ/port/ppu_$name.o" "$src" \
+               -I "$REPO_ROOT/platform/common/ppu/include" \
+               -DMODE1_GBA_HEIGHT=232 \
+               -DTMC_3DS \
+               -I "$DEVKITPRO/libctru/include" \
+               -I "$DEVKITPRO/libctru/include/3ds" \
+            || die "Echec compilation PPU $src"
+        ppu_objs+=("$OBJ/port/ppu_$name.o")
+    done
+
+    # Objets de la cible 3DS (runtime, point d'entree, presentateur).
+    local platform_objs=()
+    for src in "$REPO_ROOT"/platform/3ds/source/*.c; do
+        local name
+        name="$(basename "$src" .c)"
+        "$CC" $ARCH $CFLAGS_COMMON -c -o "$OBJ/port/3ds_$name.o" "$src" \
+               -I "$COMMON_INC" \
+               -I "$REPO_ROOT/platform/common/view" \
+               -I "$REPO_ROOT/platform/common/ppu/include" \
+               -DMODE1_GBA_HEIGHT=232 \
+               -DTMC_3DS \
+               -I "$DEVKITPRO/libctru/include" \
+               -I "$DEVKITPRO/libctru/include/3ds" \
+            || die "Echec compilation 3DS $src"
+        platform_objs+=("$OBJ/port/3ds_$name.o")
+    done
+
+    local all_objs=(
+        "$OBJ"/src/*.o
+        "$OBJ"/data/*.o
+        "${port_objs[@]}"
+        "${ppu_objs[@]}"
+        "${platform_objs[@]}"
+    )
+
+    # Le lien se fait par le pilote GCC (et non par ld directement) parce
+    # que les specs 3DS sont des fragments de commande GCC (*link:,
+    # *startfile:). Les repertoires de bibliotheques devkitPro sont donnes
+    # explicitement.
+    #
+    # On utilise platform/tools/3dsx_norel.specs (identique aux specs
+    # devkitPro, mais SANS --emit-relocs) : voir le commentaire de ce
+    # fichier pour pourquoi 3dsxtool refuse l'ELF avec --emit-relocs.
+    # -flto ici est obligatoire : le LTO s'execute au moment du lien
+    # (objets PPU compiles en bytecode dans l'etape precedente).
+    "$CC" -specs="$REPO_ROOT/platform/tools/3dsx_norel.specs" \
+          -T "$REPO_ROOT/platform/tools/spritegroup_aliases.ld" \
+          -T "$REPO_ROOT/platform/tools/m4a_params.ld" \
+          $ARCH $CFLAGS_COMMON -flto \
+          -Wl,-Map,"$BUILD/pinball_port.map" \
+          -o "$BUILD/pinball_port.elf" "${all_objs[@]}" \
+          -L"$DEVKITPRO/libctru/lib" -lctru -lm \
+        || die "Echec linkage"
+
+    log "ELF : $(du -h "$BUILD/pinball_port.elf" | cut -f1)"
+}
+
+# ---------------------------------------------------------------------------
+# 6. Empaquetage 3DS
+# ---------------------------------------------------------------------------
+# Le .3dsx est un conteneur : ExeFS (l'ELF) + icone (48x48 PNG) + SMDH
+# (les metadonnees affichees dans le menu HOME).
+#
+# 3dsxtool (devkitPro) fait l'ensemble. Il faut :
+#   - un PNG 48x48 pour l'icone ;
+#   - un SMDH, soit produit par smdhtool a partir de l'icone + chaines
+#     de caracteres, soit fourni tel quel.
+#
+# Le binaire .3ds (et plus tard .cia) est une autre format : il demande
+# un SMDH complet et makerom. Voir docs/PLAN.md, Axe 8.
+build_3dsx() {
+    log "Construction du .3dsx"
+
+    local appdir="$BUILD/3ds"
+    mkdir -p "$appdir"
+
+    local icon="$REPO_ROOT/platform/3ds/assets/icon-48.png"
+    if [ ! -f "$icon" ]; then
+        warn "Icone manquante ($icon) : .3dsx non genere."
+        warn "Emplacement attendu : PNG 48x48 (voir docs/PLAN.md, Axe 8)."
+        return 0
+    fi
+
+    # smdhtool produit le SMDH a partir de l'icone et des chaines.
+    # Usage : smdhtool --create <nom> <description> <auteur> <icone.png> <sortie>
+    local smdh="$appdir/pinball.smdh"
+    "$DEVKITPRO/tools/bin/smdhtool" --create \
+        "Pokemon Pinball RS" \
+        "Port 3DS de Pokemon Pinball Ruby & Sapphire" \
+        "Pinball Port Team" \
+        "$icon" \
+        "$smdh" \
+        || die "Echec smdhtool"
+
+    ( cd "$appdir" && "$DEVKITPRO/tools/bin/3dsxtool" \
+        "$BUILD/pinball_port.elf" \
+        "$appdir/pinball.3dsx" \
+        --smdh="$smdh" ) || die "Echec 3dsxtool"
+
+    log "3DSX : $(du -h "$appdir/pinball.3dsx" | cut -f1)"
+}
+
+# ---------------------------------------------------------------------------
+# Cible principale
+# ---------------------------------------------------------------------------
+case "${1:-all}" in
+    assets)
+        build_assets
+        ;;
+    overlay)
+        prepare_overlay
+        ;;
+    compile)
+        prepare_overlay
+        compile_port
+        ;;
+    data)
+        assemble_data
+        ;;
+    link)
+        link_elf
+        ;;
+    3dsx)
+        build_3dsx
+        ;;
+    all)
+        build_assets
+        prepare_overlay
+        compile_port
+        assemble_data
+        link_elf
+        build_3dsx
+        log "Termine."
+        ;;
+    clean)
+        log "Nettoyage de $BUILD"
+        rm -rf "$BUILD"
+        ;;
+    *)
+        die "Cible inconnue : $1 (attendu: assets, overlay, compile, data, link, all, clean)"
+        ;;
+esac

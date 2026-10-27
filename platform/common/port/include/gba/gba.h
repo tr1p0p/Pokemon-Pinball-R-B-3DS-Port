@@ -1,0 +1,47 @@
+/*
+ * Pokémon Pinball RS — port 3DS/DS
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * Surcouche d'en-têtes GBA pour le port natif.
+ *
+ * Ce fichier remplace include/gba/gba.h du décomp (via l'ordre -I du
+ * build). Il reprend les mêmes inclusions, mais fournit les versions
+ * « port » de io_reg.h, macro.h et gba_c_defines.h, qui redirigent :
+ *   - les registres REG_* vers la mémoire I/O logicielle (gIoMem) ;
+ *   - les sections EWRAM_DATA / IWRAM_DATA vers le .bss classique ;
+ *   - les macros DMA vers l'adaptateur logiciel.
+ */
+
+#ifndef PINBALL_PORT_GBA_GBA_H
+#define PINBALL_PORT_GBA_GBA_H
+
+#include "gba/gba_c_defines.h"
+#include "gba/defines.h"
+#include "gba/io_reg.h"
+#include "gba/types.h"
+#include "gba/multiboot.h"
+#include "gba/syscall.h"
+#include "gba/macro.h"
+#include "gba/isagbprint.h"
+
+/* Port_FrameHook — point de suspension de la boucle du jeu.
+ *
+ * Le jeu décompilé a une boucle infinie (AgbMain). Sur le port, cette
+ * boucle doit rendre la main à la plateforme entre deux frames, pour
+ * que celle-ci puisse rasteriser et présenter l'image.
+ *
+ * Port_FrameHook() est inséré en fin d'itération de la boucle du jeu
+ * (patch voir platform/common/port/patches.json). C'est le SEUL point
+ * de sortie, et il se trouve après que le jeu a écrit tous ses
+ * registres d'affichage : la présentation peut donc se faire sans
+ * danger.
+ *
+ * Implémentation : platform/common/port/game_loop.c
+ *
+ * Ce prototype est déclaré ici parce que gba/gba.h est inclus par
+ * tous les fichiers du jeu (via global.h) : c'est le point d'accroche
+ * le plus sûr, sans toucher aux headers du décomp.
+ */
+void Port_FrameHook(void);
+
+#endif /* PINBALL_PORT_GBA_GBA_H */

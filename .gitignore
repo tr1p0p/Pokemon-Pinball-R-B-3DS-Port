@@ -1,0 +1,27 @@
+# Artefacts de build
+build/
+*.3dsx
+*.3ds
+*.cia
+*.smdh
+*.elf
+*.map
+
+# ROMs (non versionnees)
+*.gba
+*.ips
+
+# Python
+__pycache__/
+*.pyc
+
+# Outils binaires construits sur place
+platform/tools/bin/
+
+# References externes (359 Mo, repos git imbriques - pas versionnees)
+Refs/
+
+# ROMs du projet (racine)
+*.gba
+*.ips
+*.sav

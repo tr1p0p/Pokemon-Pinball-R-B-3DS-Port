@@ -1,0 +1,63 @@
+{
+  "src/high_scores.c": [
+    {
+      "note": "functions.h déclare GetNewHighScoreIndex en s32 ; la définition utilise int. Sur ARM 32 bits s32 et int sont le même type, mais GCC exige la correspondance exacte. Le prototype de functions.h fait foi.",
+      "old": "int GetNewHighScoreIndex(u32 scoreHi, u32 scoreLo, u32 field)\n{",
+      "new": "s32 GetNewHighScoreIndex(u32 scoreHi, u32 scoreLo, u32 field)\n{"
+    }
+  ],
+  "src/pokedex.c": [
+    {
+      "note": "Le prototype local (ligne 62) utilise int, la définition utilise s32. Même type sur ARM 32 bits, mais GCC exige la correspondance exacte. On aligne le prototype sur la définition.",
+      "old": "void BlitGlyphToTileBuffer(int, int, int);",
+      "new": "void BlitGlyphToTileBuffer(s32, s32, s32);"
+    }
+  ],
+  "src/main_board_to_be_split.c": [
+    {
+      "note": "gHatchedWalkerAnimTileBuffer est déclaré `const` ici et non-const dans main_board_catch_normal_and_jirachi_modes.c. agbcc plaçait les deux dans la même section EWRAM_DATA ; GCC les sépare (.rodata vs .bss) et refuse alors de fusionner les déclarations. On retire `const` pour rendre la déclaration cohérente avec l'autre fichier. Le buffer est modifié via DmaCopy16, il ne doit donc de toute façon pas être const.",
+      "old": "EWRAM_DATA const u8 gHatchedWalkerAnimTileBuffer[15][SIZE_OF_VRAM_HATCH_MON_ENTITY_TILES];",
+      "new": "EWRAM_DATA u8 gHatchedWalkerAnimTileBuffer[15][SIZE_OF_VRAM_HATCH_MON_ENTITY_TILES];"
+    }
+  ],
+  "src/m4a.c": [
+    {
+      "note": "DEADLOCK SUR LE PORT. Ces deux boucles attendent que VCOUNT (le compteur de lignes du LCD GBA) atteigne 159 : c'est un hack de synchronisation pour le DMA audio GBA. Sur le port, VCOUNT n'est pas emule, donc la valeur reste a 0 et la seconde boucle ne se termine JAMAIS -> le jeu se fige des l'initialisation du son. Le son 3DS passant par le DSP (dsp::DSP) et non par le PSG GBA, ce mecanisme n'a aucune raison d'etre sur le port : on le neutralise. Ces lignes seront retirees definitivement quand l'Axe 7 remplacera m4a.c par un adaptateur DSP.",
+      "old": "    while (*(vu8 *)REG_ADDR_VCOUNT == 159)\n        ;\n\n    while (*(vu8 *)REG_ADDR_VCOUNT != 159)\n        ;",
+      "new": "    /* PORT: attente VCOUNT neutralisee (voir patches.json).\n     * Sur GBA ces deux boucles synchronisaient le DMA audio sur le\n     * dernier ligne de balayage LCD. Le port n'embleme pas VCOUNT et\n     * n'utilise pas le PSG GBA (le son 3DS passe par le DSP), donc\n     * l'attente serait infinie. */"
+    }
+  ],
+  "src/main.c": [
+    {
+      "note": "BOUCLE INFINIE DU JEU. AgbMain() fait `while (1) { ReadKeys(); gMainFuncs[... ](); MainLoopIter(); }`. Sur GBA c'est correct (chaque iteration attend le VBLANK via DefaultMainCallback -> VBlankIntrWait). Sur le port, la boucle doit rendre la main a la plateforme entre deux frames, pour que celle-ci puisse rasteriser et presenter l'image. On insere donc Port_FrameHook() en fin d'iteration : c'est le SEUL point ou la plateforme reprend la main, et il se trouve apres que le jeu a ecrit tous ses registres d'affichage. Le port fournit Port_FrameHook() (platform/common/port/game_loop.c) qui rend la main a l'appelant de Platform_RunGameFrame().",
+      "old": "    while (1)\n    {\n        ReadKeys();\n        gMainFuncs[gMain.mainState]();\n        MainLoopIter();\n    }",
+      "new": "    while (1)\n    {\n        ReadKeys();\n        gMainFuncs[gMain.mainState]();\n        MainLoopIter();\n        Port_FrameHook();\n    }"
+    }
+  ],
+  "src/agb_sram.c": [
+    {
+      "note": "PORT 3DS : la copie des routines SRAM en RAM (SetSramFastFunc) calcule la taille des fonctions par difference d'adresses (WriteSramFast - ReadSramFast_Core), supposees contigues. Avec GCC moderne (-ffunction-sections + --gc-sections) elles sont dispersees : size tronque en u16 vaut (presque) toujours 0 ou une valeur aberrante -> buffer readSramFast_Work vide ou corrompu -> le jeu executait des zeros a l'appel de ReadSramFast (PC dans la zone .bss, ecriture parasite, boucle figee, aucune frame). Sur 3DS il n'y a pas de bus ROM a couper : on pointe directement sur les fonctions C.",
+      "old": "    src = (u16 *)ReadSramFast_Core;\n    // clear the least significant bit so that we get the actual start address of the function\n    src = (u16 *)((uintptr_t)src ^ 1);  // NOTE: In Fire Emblem 8, this is '& ~1' instead of '^ 1'.\n    dest = readSramFast_Work;\n    // get the size of the function by subtracting the address of the next function\n    size = ((uintptr_t)WriteSramFast - (uintptr_t)ReadSramFast_Core) / 2;\n    // copy the function into the WRAM buffer\n    while (size != 0)\n    {\n        *dest++ = *src++;\n        size--;\n    }\n    // add 1 to the address of the buffer so that we stay in THUMB mode when bx-ing to the address\n    ReadSramFast = (void *)((uintptr_t)readSramFast_Work + 1);",
+      "new": "    // PORT 3DS : pas de copie en RAM (sur GBA, la copie permet d'executer\n    // la routine pendant que le bus ROM est coupe pour la SRAM ; ici il n'y\n    // a pas de bus). Appel direct des fonctions C.\n    ReadSramFast = (void *)ReadSramFast_Core;"
+    },
+    {
+      "note": "PORT 3DS : idem pour VerifySramFast (meme mecanisme de copie en buffer, taille par difference d'adresses = indeterministe avec -ffunction-sections).",
+      "old": "    src = (u16 *)VerifySramFast_Core;\n    // clear the least significant bit so that we get the actual start address of the function\n    src = (u16 *)((uintptr_t)src ^ 1);  // NOTE: In Fire Emblem 8, this is '& ~1' instead of '^ 1'.\n    dest = verifySramFast_Work;\n    // get the size of the function by subtracting the address of the next function\n    size = ((uintptr_t)SetSramFastFunc - (uintptr_t)VerifySramFast_Core) / 2;\n    // copy the function into the WRAM buffer\n    while (size != 0)\n    {\n        *dest++ = *src++;\n        size--;\n    }\n    // add 1 to the address of the buffer so that we stay in THUMB mode when bx-ing to the address\n    VerifySramFast = (void *)((uintptr_t)verifySramFast_Work + 1);",
+      "new": "    VerifySramFast = (void *)VerifySramFast_Core;"
+    }
+  ],
+  "include/agb_sram.h": [
+    {
+      "note": "PORT 3DS : SRAM physique 0x0E000000 non mappable en natif sur 3DS. On la remplace par un tampon RAM de 64 Ko fourni par le port (gPortSram dans platform/common/port/gba_ram.c). Persistance a traiter plus tard (axe 8).",
+      "old": "#define SRAM 0x0E000000",
+      "new": "/* PORT 3DS : pas de SRAM physique mappable (0x0E000000) ; tampon RAM\n * fourni par la couche port (gba_ram.c). */\nextern u8 gPortSram[];\n#define SRAM ((u32)gPortSram)"
+    }
+  ],
+  "src/titlescreen.c": [
+    {
+      "note": "PORT 3DS : litteral SRAM brut 0x0E000544 remplace par la macro SRAM (tampon gPortSram) — seul litteral 0x0E du jeu.",
+      "old": "    WriteAndVerifySramFast((const u8 *)&gMain.hasSavedGame, (void *)0x0E000544, sizeof(gMain.hasSavedGame));",
+      "new": "    WriteAndVerifySramFast((const u8 *)&gMain.hasSavedGame, (void *)(SRAM + 0x544), sizeof(gMain.hasSavedGame));"
+    }
+  ]
+}
