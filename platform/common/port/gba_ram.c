@@ -50,6 +50,26 @@
  */
 
 #include "gba/types.h"
+#include "types.h"
+#include "main.h"
+#include <stddef.h>
+
+/* --- Invariants de layout (P4, 2026-10-27) ----------------------------
+ * data/rom_2.s (macro spriteGroupAddrs) forme les pointeurs de groupes
+ * avec un pas LITTÉRAL 0xB8, et le script d'alias
+ * (platform/tools/spritegroup_aliases.ld, généré) pose
+ * gMain_spriteGroups = gMain + 0x2F8. Si GCC déplaçait un champ,
+ * les tables asm pointeraient au milieu des groupes voisins →
+ * « mix » de sprites (ex. bille affichée comme icône Pokéball).
+ * Ces asserts font échouer le build plutôt que de rendre faux. */
+_Static_assert(sizeof(struct OamDataSimple) == 8,
+               "OamDataSimple doit faire 8 o (stride des tables du jeu)");
+_Static_assert(offsetof(struct SpriteGroup, oam) == 0x08,
+               "SpriteGroup.oam à 0x08 (note d'offset du décomp)");
+_Static_assert(sizeof(struct SpriteGroup) == 0xB8,
+               "stride SpriteGroup = 0xB8 (pas littéral dans data/rom_2.s)");
+_Static_assert(offsetof(struct Main, spriteGroups) == 0x2F8,
+               "offset spriteGroups = 0x2F8 (alias gMain_spriteGroups_N)");
 
 /* --- IWRAM (0x03000000) ------------------------------------------------
  * Tailles issues de sym_bss.ld :
@@ -72,9 +92,14 @@ u8 gEReaderTextTileBuffer[3][0x800];
 u16 gTextTilemapBuffer[0x2D00 / 2];
 
 /* `extern IWRAM_DATA struct OamData gOamBuffer[128];`
- * sizeof(struct OamData) == 8 (vérifié : les deux blocs de 16 bits de
- * bitfields + 2 u16), donc 128 * 8 == 0x400. */
-struct OamData gOamBuffer[128];
+ *
+ * PORT A4 : avec le culling caméra supprimé, LoadSpriteSets charge les
+ * ~84 SpriteSets du field = ~364 entrées. Le DMA VBlank ne copie que
+ * OAM_SIZE (128 entrées) vers gOamMem, et le restage par bande
+ * (board_split.c) repacke lui-même ≤ 128 par passe — ce tampon n'a plus
+ * la contrainte matérielle GBA. */
+#define GBA_OAM_BUFFER_SLOTS 512
+struct OamData gOamBuffer[GBA_OAM_BUFFER_SLOTS];
 
 /* `extern IWRAM_DATA u32 IntrMain_Buffer[0x200];` — 0x800 octets. */
 u32 IntrMain_Buffer[0x200];

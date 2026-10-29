@@ -1,63 +1,120 @@
-# HANDOFF — Pokémon Pinball RS → 3DS/DS — Session 2026-10-27 (fin de session)
+# HANDOFF — Pokémon Pinball RS → 3DS · Session 2026-10-28/29
 
-> Lis aussi `docs/TODO.md` (suivi détaillé) et le plan `~/.opencode/plan/PLAN-2026-10-27-rendu-2-bandes.md`.
-> PRATIQUES = règles du projet (C gnu11 pur, R10 flags, R11 divisions, P1-P6 GPU, exemptions `@vfp-exempt`).
+> Lis aussi `docs/ARCHITECTURE.md` (pipeline, causes racines, état §5),
+> `docs/TODO.md` (suivi détaillé), plan de prochaine session
+> `~/.opencode/plan/PLAN-2026-10-29-suite-stabilisation.md`.
+> PRATIQUES = règles du projet (C gnu11 pur, R10 flags, hot paths,
+> pas de div flottant dans les boucles lignes).
 
-## 1. ÉTAT À LA FIN DE SESSION
+## 1. RÉSULTAT DE LA SESSION (validé par l'utilisateur)
 
-**Validé :**
-- **B3 : le port reproduit l'état du jeu octet à octet.** `platform/tests/b3_compare.py` (dumps mémoire port vs oracle mGBA, alignement `--offset 370`) : ticks 700/2100/3000/3500 = VRAM, palettes BG+OBJ, OAM, IO **identiques**, et **0 pixel de différence** sur les écrans field-select et titre après correctifs PPU (vérifié avec `emu_screenshot` vs dump `sFrame`).
-- **P3 pacer** (jeu à 59 Hz même si rendu plus lent) et **P2 rasterizer multi-thread** (render_us 14 268 → 4 157 µs, ×3,4) faits et mesurés. ~30 FPS affichés, animations fluides (validé par l'utilisateur).
-- Outils de debug opérationnels (voir §3).
+**Le rendu natif de la board est débloqué et stable :**
+- **Sprites corrects partout sur les 2 écrans, quel que soit le mouvement
+  de la bille** (bumpers, bille, entités des 2 moitiés, flippers/lanceur).
+- **FPS30 stable** (probe `gPortPerfFrameUs=33441`, console = 30 FPS).
+- Split 2 bandes (232/216) correct : haut = monde 0..231, bas = 232..447
+  + HUD ; plus d'écrans identiques (miroir).
 
-**Corrigé cette session (5 bugs port, avec preuves) :**
-1. **D1** — DMA vers symboles natifs du jeu (0x008xxxxx) = `return` silencieux (~200 sites : OAM, tilemaps, fondus) → `gba_ResolveCopyDest()` symétrique de `ResolveCopySrc`, branché sur les 2 DMA + MemCopy/MemClear.
-2. **D2** — ordre de palette `.bss` non garanti (gObjPltt avant gBgPltt) → `gPltt[512]` contigu + alias `gBgPltt`/`gObjPltt` dans `platform/tools/m4a_params.ld`.
-3. **Couleur** — expansion 5→8 bits `v<<3` → `(v<<3)|(v>>2)` (formule mGBA prouvée : delta mesuré = `v>>2` par canal, 91 % des pixels).
-4. **Fondu (BLDALPHA)** — blend TMC en 5 bits fidèle GBATEK → blend mGBA **en 8 bits après expansion** (`(a*eva+b*evb)>>4`) ; preuve : panneau field-select port 120,80,40 vs oracle 127,86,41 = exactement la formule 8 bits.
-5. **Rotation LCD** — blit en mode paysage → mode portrait 240×400 (`fb[X*w + col]`, col = w-1-Y, cf. examples camera).
+**Ce qui restait à la clôture (NON traité, ordre de priorité) :**
+1. **Bruit BG massif** sur les 2 écrans (couche BG dégradée).
+2. **Traînées / cadres glitchés** panneaux SAVE/CATCH (scramble OBJ).
+3. **Glitches « venus d'autres terrains »** : DMA OBJ croisés sur régions
+   VRAM partagées (preuve : tuile bumpers 372 vidée à 0, 380/388 pleines).
+4. Sprites « hold » restants côté gauche écran haut.
+5. (Hors scope immédiat) straddle Y=232, blend R4, HUD natif A7, son.
 
-**CORRIGÉ AVANT (sessions antérieures, toujours valables) :** m4a jump table + 16 ply stubs, gNumMusicPlayers/gMaxLines absolus (m4a_params.ld), SRAM natif (4 patches), relais setjmp/longjmp → Port_FrameHook inline, FPS 24→60 (double gspWaitForVBlank → garde 1 seul blocage), damier dans les 2 buffers (clignotement), env Wayland pour Azahar.
+## 2. ARCHITECTURE EN PLACE — ce qu'il ne JAMAIS casser
 
-## 2. NON RÉSOLU — ce que l'utilisateur voit (à traiter EN PREMIER)
+**Pipeline présentation (presenter_3ds.c)** — ordre strict dans la frame :
+```
+if (split && !native) { 2 passes PPU : Fill+Restage+render par bande → buffers }
+C3D_FrameBegin(SYNCDRAW)
+native :
+  GpuRender_BeginFrame(); C2D_Prepare(); C3D_DepthTest(ALWAYS, WRITE_COLOR)
+  par bande : sauver IO → VOFS 0/232, DISPCNT BG0, BG3→prio3 (sauvé/restauré)
+              → port_BoardSplit_Fill(band) → SceneBegin(cible)
+              → GpuRender_DrawScene(worldY0, h, sx, sy, page)
+  restaurer IO ; puis C3D_FrameEnd(0)   ← JAMAIS GX_CMDLIST_FLUSH
+                                      (flag = suppression flush tas linéaire !)
+non-split natif : GpuRender_DrawScene(-1, FRAME_H, ..., 0) ×2 (miroir).
+```
 
-Symptômes décrits sur la **board** (scène attract de jeu) : **bille en wireframe sans anim, lanceur manquant, HUD manquant, zone terrain décalée** + **écran du bas toujours noir**.
+**Renderer sprites (gpu_render_3ds.c) — Axe S :**
+- `buildObjWindow(worldY0, height)` : 1×/bande (PAS par prio). Filtres :
+  `grp->active`, `oy = gOamBuffer[id].y + (baseY & ~0xFF)` ∈ fenêtre,
+  `id < 512`. La vérité Y = **le buffer, écrit chaque frame par les
+  process** ; `baseY & ~0xFF` reconstruit le u8 GBA (362→106+256 ; parks
+  `baseY≥470/600` naturellement hors fenêtre).
+- `drawStagedObjs(prio)` → `drawOneObj(attr, oy, matBase=gOamBuffer, ...)`
+  (affine M⁻¹ lue dans gOamBuffer+mm*32, flips = échelle négative, id
+  décroissant = ordre GBA).
+- Chemin legacy `-1` = `drawObjs(gOamMem)` pour les scènes non-split.
+- Atlas 1024² RGBA5551 + cache clé `(addr/32, pal, page)` — flush par
+  `C3D_FrameEnd(0)` ; reset complet en début de frame si plein.
 
-- Les dumps mémoire B3 sont **identiques** sur field-select : les symptômes board n'ont pas encore été comparés à l'oracle. Deux hypothèses :
-  (a) les correctifs couleur/fondu/D1/D2 les ont corrigés en passant (field-select est maintenant identique, les mêmes mécanismes servent aux sprites) — **à vérifier d'abord par une capture board** ;
-  (b) une divergence spécifique board (OBJ Y 8 bits vs coordonnées monde ? mosaïque OBJ ? culling OAM par bande ?) → la comparer avec B3 une fois la scène atteinte.
-- **Le replay n'atteint pas la board** : avec `--schedule "300-301:A,700-701:START,900-901:A,1300-1301:A"` le jeu reste sur field-select (le 2e A n'entre pas dans le jeu — retrouver le timing exact : prob. START dans le champ select ou confirmation). **Aide possible :** laisser l'utilisateur jouer devant Azahar pendant un dump GDB (pas besoin de replay précis).
-- **Écran du bas** = Phase C (Citro2D : cibles `C3D_RenderTargetCreate(240,400)/(240,320)`, TEV ABGR 3 étages, transferts 512×256, texels de garde, double buffering). **Note utilisateur :** écran titre → logo sur le HAUT, press-start/menu sur le BAS. HUD 3 modes = A7 (D8, défaut bas).
-- Différés connus : D3 cadence VCountIntr (panneau shop/cutscene), D5 DmaCopy16 src=0 (intro.c:304), D6/D7 DMA bruts dormants (gbplayer/link), Q4 échelle par défaut.
+**Caméra (Axe C — patches.json n°64) :**
+- `cameraYViewport = 80` gelé dans `UpdateFrameProcess2_CameraShakeDrain_
+  **MainBoards**` (motif unique grâce à la ligne `hudSpriteBaseY` qui le
+  précède — le patcher exige count==1). Bonus boards = caméra normale.
+  Conséquence : tous les gates `cameraYViewport <110/<168/<220/>63` de
+  `UpdateFrameProcess0_DefaultSpriteState_*` toujours ouverts → les
+  process d'entités (DMA gfx, positions, active) tournent chaque frame sur
+  toute la table. **Si quelqu'un remet un culling par caméra → régression
+  garantie « sprites morts quand bille loin ».**
+- `cameraYOffset = 0` (sortie) + `baseY` monde (bille/trail/parks 600)
+  = les patchs A4 d'origine, toujours valides.
 
-## 3. OUTILS (tout est opérationnel — relis cette section avant de réinventer)
+**Outils (mêmes que sessions précédentes + nouveaux) :**
+- `./platform/tools/build.sh all` — 64 patchs appliqués / 0 échec.
+- `./platform/tools/azahar_debug.sh {run|shot [nom]|stop}` — captures dans
+  `/tmp/opencode/azahar_shots/` ; **écran 2 = crop (1920,0,3840,1080)**
+  (Azahar vit sur l'écran 2 ; Wayland → xdotool inutile, le portail
+  capture tout le bureau).
+- GDB stub `:34567` — `arm-none-eabi-gdb -batch -x script build/pinball_port.elf`.
+  **Pièges payés** : (1) `dump memory` = OK, `x/Nxh` grand = **segfault
+  gdb** ; (2) motifs pkill dans la propre cmdline = self-kill → utiliser
+  `timeout` en arrière-plan, capture pendant que gdb vit ; (3) symboles
+  fresh par `nm` après chaque rebuild (les adresses bougent) ; (4) plages
+  gOamBuffer = 4096 B = 2048 halfwords ; gMain=0x0082e6f0 (décalé à chaque
+  build), offsets SpriteGroup 0xB8.
+- Probes utiles : `gPortGpuStats/Dispcnt/Drops`, `gPortPerf*`, `gPortNativeGpu`
+  (bascule A/B PPU/natif = référence interne), `gPortOamBandCount` (né du
+  staging PPU — affiche 0 en natif, **normal**).
+- Captures de référence : `session_finale_s2.png` (état final), `axes_obj2`
+  (test OBJ-only = technique pour séparer BG/OBJ), `r9_fixed.png` (titre).
 
-**Azahar / captures**
-- `./platform/tools/run_azahar.sh [rom.3dsx] [port]` — lance Azahar **natif Wayland** (env `XDG_RUNTIME_DIR=/run/user/$UID`, `WAYLAND_DISPLAY=wayland-0` par défaut ; `AZAHAR_QT_PLATFORM=xcb` en secours). GDB stub sur 34567.
-- `./platform/tools/azahar_debug.sh {stop|run|shot [nom]|loop <intervalle s> <nb>]` — tue les sessions, relance le build, captures datées dans `/tmp/opencode/azahar_shots/`. **Ne jamais `pkill -f "azahar"`** (auto-kill du shell) : motifs `[a]zahar…`.
-- `platform/tools/screenshot.sh` — capture écran via **xdg-desktop-portal** (Python, PyGObject). Piège payé : le signal Response porte l'interface **`org.freedesktop.portal.Request`** (member `Response`), PAS `...Request.Response` — sinon timeout silencieux. Pas de dialogue d'autorisation à valider sur cette session GNOME.
+## 3. DIAGNOSTIQUES POUR LA PROCHAINE SESSION (aucun résolu — prêt à attaquer)
 
-**Oracle gbarecomp (Phase B)**
-- Build : `Refs/gbarecomp/build/oracle/gbarecomp_oracle` (recette dans `docs/PIEGES.md` §3 ; libmgba 0.10.5 statique, `-DCMAKE_POLICY_VERSION_MINIMUM=3.5`, `-DGBARECOMP_BUILD_ORACLE=ON`, `-DCMAKE_CXX_STANDARD_LIBRARIES=-lz`).
-- Lancement : `--bios "$HOME/.config/retroarch/system/gba_bios.bin" --rom "Pokemon Pinball - Ruby & Sapphire (USA).gba" --port 19843` (BIOS réel, SHA-1 conforme ; `--bios ""` = HLE si besoin).
-- **Protocole TCP JSON — pièges :** (1) le serveur **n'écho PAS l'id** → ne pas filtrer la réponse par id (mon client s'est planté 3× là-dessus) ; (2) `emu_step_frames` marche avec `count` (gros count OK, ~instantané) ; (3) une seule connexion à la fois ; (4) commandes : `emu_vblank_count`, `emu_step_frames{count}`, `emu_screenshot` (hex RGB), `emu_set_keys{value}` (bitmask A=1,B=2,SEL=4,START=8,dirs=16..128,R=256,L=512), `read_emu_{vram,pal,oam,iwram,ewram,io,rom}{addr,len}`, `emu_reset`.
-- **Alignement B3 : `--offset 370` (mesuré via systemFrameCount), PAS l'auto +341** (ancre bytes ambiguë sur écrans de boot statiques). Les « divergences » des anciens runs étaient du bruit d'ancrage.
+**Bruit BG** — ordre d'attaque suggéré :
+1. Dump `gVram` maps (0x0000/0x3000 bandes) juste avant/après
+   `port_BoardSplit_Fill` (breakpoint sur `GpuRender_DrawScene`) → qui
+   écrit du garbage ? Si le pool/diff est propre, le bruit vient du
+   rendu BG (`drawBg` : index hors plage ? wrap `textMapOffset` ?).
+2. Suspect : `port_BoardSplit_RouteVram` fusionne les écritures dynamiques
+   (lumières/pieges) à chaque Fill — `gPortSplitLastWrite` donne le dernier
+   addr écrit. Désactiver temporairement la fusion = test discriminant.
 
-**B3 — preuve d'état** : `python3 platform/tests/b3_compare.py --ticks 2100,3000,3500 --offset 370 --schedule "300-301:A,700-701:START,..."` — relance Azahar + oracle, dump mémoire des deux côtés, dump automatique `sFrame` (pixels ABGR du PPU) maintenant inclus. Diff pixel : `emu_screenshot` oracle vs `port_tXXXXX_sframe.raw` (240×160×4, octets R,G,B little-endian).
+**Traînées panneaux (SAVE/CATCH)** :
+- Technique éprouvée = poke `DISPCNT=0x1040` au draw (OBJ only) + shot →
+  les panneaux sont des OBJ ? leurs tuiles/positions dans gOamBuffer.
+- Scruter `y=200/244` littéraux restants dans le décomp (parks écran non
+  déwrapés → sprites au mauvais Y monde).
 
-**GDB (Azahar stub)** — `target remote :34567` ; adresses par `nm build/pinball_port.elf` ; **ne jamais convertir une adresse hex en `$((...))` bash sans `16#`** (octal piège). Repères utiles : `gPortTickCounter` (ticks de frame), `gPortFrameCounter` (présentations), `gMain+2` mainState / `+3` subState / `+4C` systemFrameCount (offsets `include/main.h`), `sFrame` (pixels PPU), `gPortPerf{Frame,Render,Blit}Us` (profil µs). Scripts dans `/tmp/opencode/b3/`.
+**Mix autres terrains** :
+- Liste des `OBJ_VRAM_ADDR_*` (shared.h/ruby.h/sapphire.h) vs overlaps ;
+  breakpoint `port_DmaTransfer` filtrant `dest ∈ [0x06010000,0x06018000)`
+  avec src inconnu → qui écrase les tuiles des autres groupes.
+- Exemple déjà observé : bumpers tile372 vidée pendant que 380/388 pleines.
 
-## 4. SÉQUENCE PROCHAINE SESSION
+**Reste** : `hudSpriteBaseY=80` (chaîne HUD, si dérive → l'attaque là) ;
+straddle couture (Pinball-NS = sprites injectés dans l'autre page) ;
+fallback PPU (`RestageOam` intact mais non testé depuis Axe S — si
+bascule `gPortNativeGpu=0` bizarre, c'est normal à vérifier).
 
-1. **Board : diagnostic des symptômes** — soit l'utilisateur joue devant Azahar et on dump `sFrame`+mémoire, soit caler le replay (trouver le START de field-select). Puis B3 + diff pixel sur la board → identifier bille/lanceur/HUD. Fix probable zone PPU (wrap OBJ, mosaïque, culling) ou complément D1-D3.
-2. **Écran du bas (Phase C)** — Citro2D deux cibles, remplace le blit provisoire (23,5 ms du budget !) : gains attendus FPS + écran bas + note logo-haut/press-start-bas.
-3. **P4/P5** : glitches restants (via B3), puis répartition 2 écrans = A3/A4/A7 du plan (bandes 232/216, atlas A5, OAM par bande A6, HUD A7).
-4. Phase B reste : 83/83 frames (fade d'intro), scène board à ~tick 3500+, golden PNG.
+## 4. ORDRE PROPOSÉ PROCHAINE SESSION
 
-## 5. FAITS DE CETTE SESSION (pour ne pas les redécouvrir)
-
-- Fades intro = 32× MainLoopIter, **aucune attente matérielle** — les 34 VBlankWaits d'un fade mesurent ~530 ms = correct ; le pacer est sain.
-- TMC : `mode1.c` a déjà un multi-thread 8-lignes (`#ifdef TMC_3DS`, workers 24 KiB, cores via APT quota) — branches activées par `-DTMC_3DS` dans les 2 blocs de `build.sh` (+ includes libctru au bloc PPU : `mode1.c` inclut `<3ds.h>`).
-- PPU lié dans l'ELF par le root `Platform_Init` → `virtuappu_reset()` + `bind_gba_memory({gIoMem,gVram,gBgPltt,gObjPltt,gOamMem})` (gc-sections).
-- GBA : DISPSTAT bit0=flag VBlank, bit3=INTERRUPT ENABLE (0x8) — les tests jeu portent sur des bits de config (raw), pas des flags live.
-- Oracle : `emu_step_frames` + `read_emu_ewram{addr:0x0200B0C0,len:80}` → gMain (mainState/subState/systemFrameCount) — gMain oracle calculé depuis `sym_ewram.ld` (cumul des `. +=` depuis 0x02000000).
+1. Bruit BG (bloquant visuellement) → 2. Traînées panneaux → 3. DMA
+inter-champs → 4. Sprites hold gauche → 5. Diff PPU-vs-GPU (bascule A/B)
+comme filet de sécurité → 6. (Axe 4) view_policy/xBRZ, blend R4, HUD A7.
+Ne pas réintroduire : cap/staging en natif, culling caméra, FrameEnd
+GX_CMDLIST_FLUSH, RestageOam dans le chemin natif.

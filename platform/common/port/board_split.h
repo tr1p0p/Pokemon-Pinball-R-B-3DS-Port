@@ -21,6 +21,8 @@
 #ifndef PINBALL_PORT_BOARD_SPLIT_H
 #define PINBALL_PORT_BOARD_SPLIT_H
 
+#include <stdint.h>
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -66,6 +68,33 @@ extern "C" {
 /* Y monde du haut de la bande (pour un rendu en coordonnées absolues). */
 #define BOARD_BAND_ORIGIN_Y(band) \
     ((band) == BOARD_BAND_TOP ? BOARD_Y_BOARD_TOP : BOARD_SPLIT_Y)
+
+/* --- A4 : rendu 2 bandes piloté par le port (board_split.c) ------------ */
+
+/* Activation par champ : patch SetupDisplayRegistersForField appelle
+ * port_BoardSplit_Set(1) pour Ruby/Sapphire, (0) ailleurs (default). */
+void port_BoardSplit_Set(int active);
+int port_BoardSplit_Active(void);
+
+/* Dirty posé par gba_mem.c quand le jeu écrit dans les zones qu'on
+ * reconstruit (tilemaps de board, tuiles BG1, anneau). */
+void port_BoardSplit_MarkPoolsDirty(void);   /* maps ré-écrites */
+void port_BoardSplit_MarkArtDirty(void);     /* tuiles BG1/ring ré-écrites */
+
+/* Écritures dynamiques (lumières...) : clé 0x06020000 + d*1024 + x*32. */
+void port_BoardSplit_NoteShadowWrite(uint32_t key);
+int port_BoardSplit_IsShadowKey(uint32_t addr);
+uint8_t* port_BoardSplit_ShadowPtr(uint32_t key);
+/* Post-capture : redirige une écriture/lecture jeu d'une zone reconstruite
+ * vers le store RAM ; NULL = chemin normal gVram (gba_mem.c). */
+uint8_t* port_BoardSplit_RouteVram(uint32_t addr);
+/* Marquage d'écriture précis par rangée/bande — gba_mem.c, côté Dest
+ * UNIQUEMENT (une lecture n'armerait que des rebuilds inutiles). */
+void port_BoardSplit_MarkWriteAt(uint32_t addr);
+
+/* Par passe de rendu (presenter_3ds.c) : gVram pools+maps, puis OAM. */
+void port_BoardSplit_Fill(int band);
+void port_BoardSplit_RestageOam(int band);
 
 #ifdef __cplusplus
 }

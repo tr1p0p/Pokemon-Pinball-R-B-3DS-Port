@@ -6,6 +6,7 @@
  */
 
 #include "gba_mem.h"
+#include "board_split.h"
 
 #include <stdlib.h>
 #include <string.h>
@@ -37,6 +38,9 @@ uint16_t gOamMem[0x200];
 #define GBA_BG_PLTT_END 0x05000200u
 #define GBA_OBJ_PLTT_START 0x05000200u
 #define GBA_OBJ_PLTT_END 0x05000400u
+/* Probe : derniere adresse jeu routee vers le store (GDB, qui écrit ?). */
+volatile uint32_t gPortSplitLastWrite;
+
 #define GBA_VRAM_START 0x06000000u
 #define GBA_VRAM_END 0x06018000u
 #define GBA_OAM_START 0x07000000u
@@ -49,6 +53,12 @@ uint16_t gOamMem[0x200];
 #define GBA_ROM_END 0x0A000000u
 
 uint8_t* gba_TryMemPtr(uint32_t addr) {
+    /* A4 : clés-ombre (BG_ADDR_FOR_BOARD_WRAP patché) -> tampon hôte
+     * de board_split.c. Lu comme écrit : les tentatives de sauvegarde
+     * du jeu (save_and_restore) passent aussi par ici. */
+    if (port_BoardSplit_IsShadowKey(addr)) {
+        return port_BoardSplit_ShadowPtr(addr);
+    }
     if (addr >= GBA_IO_START && addr < GBA_IO_END) {
         return (uint8_t*)&gIoMem[addr - GBA_IO_START];
     }
@@ -117,6 +127,12 @@ const void* gba_ResolveCopySrc(const void* src, uint32_t size) {
     (void)size;
     const uint32_t candidate = (uint32_t)(uintptr_t)src;
     if (candidate >= GBA_EWRAM_START && candidate < GBA_ROM_END) {
+        /* A4 : lecture post-capture d'une zone reconstruite -> store
+         * (les maps de gVram portent le pool encodé, pas les entrées jeu). */
+        uint8_t* routed = port_BoardSplit_RouteVram(candidate);
+        if (routed != NULL) {
+            return routed;
+        }
         const uint8_t* mapped = gba_TryMemPtr(candidate);
         if (mapped != NULL) {
             return mapped;
@@ -134,6 +150,33 @@ uint8_t* gba_ResolveCopyDest(uint32_t addr) {
      * ignoré silencieusement → templates OAM jamais chargés (sprites
      * cassés), tilemaps jamais copiées (BG cassés), fondus palette vides,
      * ~200 sites dont util.c:76/83, display.c, intro.c, high_scores.c. */
+    if (port_BoardSplit_IsShadowKey(addr)) {
+        port_BoardSplit_NoteShadowWrite(addr);
+        return port_BoardSplit_ShadowPtr(addr);
+    }
+    /* A4 : post-capture, les zones reconstruites vont dans le store RAM
+     * (jamais gVram, qui porte le pool déjà encodé — re-capturer depuis
+     * gVram = la "couche qui clignote", bug payé). Pre-capture : ecriture
+     * gVram normale + armement du rebuild. L'anneau BG3 (0x8000..0xD800)
+     * n'est pas lu par board_split : ni route ni dirty. */
+    {
+        uint8_t* routed = port_BoardSplit_RouteVram(addr);
+        if (routed != NULL) {
+            /* Écriture SEULEMENT à ce point (Dest) : armement précis +
+             * témoin pour le probe GDB (qui écrit à chaque frame ?). */
+            port_BoardSplit_MarkWriteAt(addr);
+            gPortSplitLastWrite = addr;
+            return routed;
+        }
+    }
+    if (addr >= GBA_VRAM_START && addr < GBA_VRAM_END) {
+        uint32_t off = addr - GBA_VRAM_START;
+        if (off < 0x1000u || (off >= 0x3000u && off < 0x4000u)) {
+            port_BoardSplit_MarkPoolsDirty();
+        } else if (off >= 0xD800u && off < 0x10000u) {
+            port_BoardSplit_MarkArtDirty();
+        }
+    }
     if (addr >= GBA_EWRAM_START && addr < GBA_ROM_END) {
         /* Fenêtre GBA : TryMemPtr renvoie NULL pour les non mappées
          * (ROM 0x08..0x0A, miroirs) — la copie est alors annulée. */

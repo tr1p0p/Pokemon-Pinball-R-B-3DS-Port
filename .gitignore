@@ -18,8 +18,8 @@ __pycache__/
 # Outils binaires construits sur place
 platform/tools/bin/
 
-# References externes (359 Mo, repos git imbriques - pas versionnees)
-Refs/
+# References externes (repos git imbriques) — visibles pour les prompts,
+# pas versionnées ici : le projet n'est pas encore poussé (choix utilisateur).
 
 # ROMs du projet (racine)
 *.gba

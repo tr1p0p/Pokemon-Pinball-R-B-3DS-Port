@@ -2,78 +2,93 @@
  * Pokémon Pinball RS — port 3DS/DS
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Présentateur 3DS — A3 : PREMIER RENDU RÉEL.
+ * Présentateur 3DS — Phase C : affichage GPU citro2d sur les 2 écrans.
  *
- * Le PPU vendoré (VirtuaPPU) compose l'image GBA depuis les mémoires
- * simulées du port (gIoMem/gVram/gPalettes/gOamMem — bind fait dans
- * Platform_Init). Ce fichier se contente de :
+ * Le PPU vendoré (VirtuaPPU) compose la fenêtre GBA (240×160) dans
+ * sFrame (ABGR8888). Ce présentateur la projette désormais sur les 2
+ * écrans via citro2d, en remplacement du blit CPU provisoire d'A3
+ * (23,5 ms/frame) :
  *
- *   1. rendre la fenêtre GBA (240×160) dans un buffer externe ;
- *   2. le projeter sur l'écran haut 3DS (400×240, nearest) ;
- *   3. basculer les framebuffers.
+ *   sFrame ──C3D_SyncDisplayTransfer──► texture VRAM 512×256
+ *                                            │
+ *                    ┌───────────────────────┴──────────────────┐
+ *                    ▼                                          ▼
+ *            écran HAUT 400×240 (FIT stretch)      écran BAS 320×240
+ *            (miroir du board — remplacé par le HUD en A7/D8)
  *
- * INVARIANT D'ACCEPTATION A3 (docs/PIEGES.md §1 P-f — règle gbarecomp
- * « OFF = identique octet à octet ») : avec la géométrie par défaut
- * (240×160), le buffer du PPU doit être PIXEL-IDENTIQUE à la capture
- * mGBA de la même frame. Toute extension (bandes, atlas, HUD) doit
- * préserver ce rendu de référence.
+ * Pattern repris de TMC (Refs/zelda-tmc-3ds/platform/3ds/source/
+ * platform_gpu_3ds.c, GPL-3.0-or-later — même famille de code) :
+ *   - cibles via C2D_CreateScreenTarget (coordonnées PAYSAGE gérées
+ *     par la projection tiltée de citro2d — pas de rotation manuelle) ;
+ *   - transfert 512×256 DANS la frame active (C3D_SyncDisplayTransfer
+ *     hors frame bloque sur gspWaitForPPF, cf. TMC renderqueue.c) ;
+ *   - cache CPU nettoyé avant le DMA GPU (svcStoreProcessDataCache,
+ *     nettoyage local sans réveiller le core 1) ;
+ *   - TEV 3 étapes ConfigureAbgrTextureEnv : le buffer port est ABGR
+ *     (le rouge voyage dans le canal alpha) — sans ça, écran rouge
+ *     (PLAN §5.3, piège documenté dans TMC) ;
+ *   - transfer flags et formules de sous-texture identiques à TMC
+ *     (FLIP_VERT(0), OUT_TILED(1), sous-texture top=1 …) — même mise
+ *     en mémoire ⇒ même orientation.
  *
- * A4 (suivant) : géométrie runtime 232 + 216 = deux bandes fixes du
- * board (D1/D2), rendues séparément, écran haut = Y 0..231, écran bas
- * = Y 232..447. La caméra est supprimée (D3) : fenêtres fixes du monde.
+ * INVARIANT D'ACCEPTATION A3 (docs/PIEGES.md §1 P-f) : le buffer du
+ * PPU (sFrame) reste PIXEL-IDENTIQUE à la capture mGBA ; seule la
+ * projection vers les écrans change ici.
  *
- * PRÉSENTATION PROVISOIRE : blit direct vers le framebuffer LCD
- * (format BGR8888, 3 o/px, nearest). Phase C remplacera ça par
- * citro2d + politiques de vue (FIT/PIXEL_1X, sharp-bilinear — D8/Q5).
+ * Repli : si l'init GPU échoue (texel VRAM, citro2d), on retombe sur
+ * l'ancien blit CPU écran haut + fond noir en bas (aucun écran noir
+ * silencieux — diag sur stdout).
+ *
+ * A4 (suivant) : géométrie runtime 232 + 216 (deux bandes), la
+ * sous-texture suit la hauteur réelle rendue.
  */
 
 #include <3ds.h>
+#include <citro2d.h>
 #include <stdio.h>
 #include <string.h>
 
 #include "port/platform.h"
-#include "virtuappu.h"     /* virtuappu_registers (géo + mode) */
+#include "port/board_split.h" /* A4 : bandes 232/216, fill + restage */
+#include "port/gba_mem.h"     /* gIoMem : registres sauvés/restaurés */
+#include "gpu_render_3ds.h"   /* Axe R : moteur de rendu natif Pica200 */
+#include "virtuappu.h"     /* virtuappu_registers (gémo + mode) */
 #include "cpu/mode1.h"     /* virtuappu_mode1_* */
 
 /* --- Buffer de sortie du PPU ------------------------------------------
  *
  * ABGR8888, pitch en PIXELS (= largeur). 240×160×4 = 153 600 octets
- * statiques (.bss) — mémoire minimale sur 3DS, pas de free() à gérer.
- * Géométrie : virtuappu_registers reste à zéro (virtuappu_reset) =>
- * set_frame_geometry applique les défauts MODE1_GBA_WIDTH/NATIVE =
- * fenêtre GBA 240×160. A4 écrira frame_height = 232 / 216.
+ * alloués en HEAP LINÉAIRE à l'init (voir ci-dessous).
+ * Géométrie : fenêtre GBA 240×160 (A4 écrira frame_height = 232/216).
+ *
+ * PIÈGE (payé — erreur « Unknown virtual address @ sFrame » dans le log
+ * Azahar, gpu.cpp VirtualToPhysicalAddress, une fois par frame) : GX ne
+ * sait pas traduire les adresses du codebin (.bss à 0x009_XXXX) — le
+ * DisplayTransfer échoue silencieusement, la texture reste vide et les
+ * 2 écrans restent noirs. Le buffer doit vivre en heap linéaire
+ * (osConvertVirtToPhys le couvre) — c'est aussi ce que fait TMC
+ * (linearMemAlign). CPU-écrit → nettoyage cache avant DMA GPU
+ * (svcStoreProcessDataCache, dans Platform_PresentFrame).
  */
 #define FRAME_W 240
-#define FRAME_H 160
+#define FRAME_H 160                  /* fenêtre GBA (scènes hors split) */
+#define BAND0_H 232                  /* bande haute (BOARD_BAND_TOP_HEIGHT) */
+#define BAND1_H 216                  /* bande basse (BOARD_BAND_BOTTOM_HEIGHT) */
+#define FRAME_BYTES (FRAME_W * FRAME_H * 4)
+#define BAND0_BYTES (FRAME_W * BAND0_H * 4)
+#define BAND1_BYTES (FRAME_W * BAND1_H * 4)
 
-static uint32_t sFrame[FRAME_W * FRAME_H];
+static uint32_t* sFrame;             /* ≥232 lignes : scènes 160 + bande 0 */
+static uint32_t* sFrameBand1;        /* 216 lignes : bande 1 (A4) */
 
-/* --- Blit nearest vers le framebuffer LCD -----------------------------
- *
- * Sortie PPU = ABGR8888 (octets mémoire R,G,B,A — le rouge est dans
- * l'octet de poids faible, cf. piège RGB565 de docs/PIEGES.md) ;
- * framebuffer LCD 3DS = BGR888 (octets B,G,R).
- *
- * Le nearest est volontairement brut : l'échelle 400×240 sur 240×160
- * est non-entière, la Phase C gère les vraies politiques de vue.
- *
- * PIÈGE (payé — symptôme « rotation 90° sens horaire » signalée le
- * 2026-10-27) : le framebuffer haut est en PORTRAIT (gfx.h : « 240
- * pixels wide and 400 tall ») mais le panneau est en paysage. Le
- * contrôleur lit la ligne X = position physique HORIZONTALE :
- *     fb[X * w + col], col = w-1-Y (Y inversé)
- * Formule dérivée des exemples officiels (Refs/3ds-examples) :
- * camera/video : v = draw_y + draw_x*height avec draw_y = height-j ;
- * sdmc         : v = j + i*240 (i<400, j<240).
- * Écrire comme un bitmap paysage (y*w+x) — l'implémentation d'avant —
- * intervertissait les axes : image tournée à 90°.
+/* --- Repli blit CPU (uniquement si le GPU n'a pas démarré) ----------
+ * CF. A3 : framebuffer LCD en PORTRAIT (gfx.h « 240 wide and 400
+ * tall »), le contrôleur lit fb[X * w + col] avec col = w-1-Y.
  */
 static void blitTop(const uint32_t* src) {
     u16 w = 0, h = 0;
     uint8_t* fb = gfxGetFramebuffer(GFX_TOP, GFX_LEFT, &w, &h);
     if (!fb) return;
-    /* w = 240 (largeur tampon = pas de ligne ET côté court de l'écran)
-     * h = 400 (nb de lignes = côté long de l'écran physique)          */
     for (u32 X = 0; X < h; X++) {
         u32 sx = X * FRAME_W / h;
         const uint32_t* colsrc = src + sx;
@@ -89,10 +104,130 @@ static void blitTop(const uint32_t* src) {
     }
 }
 
-static void clearBottom(void) {
-    u16 w = 0, h = 0;
-    uint8_t* fb = gfxGetFramebuffer(GFX_BOTTOM, GFX_LEFT, &w, &h);
-    if (fb) memset(fb, 0, (u32)w * h * 3);
+/* --- État GPU (Phase C) ----------------------------------------------- */
+
+static int sGpuReady;                 /* 0 → repli blit CPU */
+/* Exporté pour le probe GDB : bascule native/PPU en live (set var
+ * gPortNativeGpu=0) — le diff interne PPU vs GPU sans oracle externe. */
+volatile int gPortNativeGpu;           /* Axe R : quads natifs (sinon PPU) */
+static int sFallbackCleared;          /* repli : clear bas effectué */
+static C3D_Tex sFrameTex;             /* conteneur 512×256 (GX impose 512×256) */
+static C3D_Tex sBandTex1;             /* conteneur bande 1 (2 textures = zéro
+                                       * course entre transferts/draws) */
+static Tex3DS_SubTexture sFrameSubtex;/* région 240×160 (scènes hors split) */
+static Tex3DS_SubTexture sBand0Subtex;/* région 240×232 */
+static Tex3DS_SubTexture sBand1Subtex;/* région 240×216 */
+static C3D_RenderTarget* sTargetTop;
+static C3D_RenderTarget* sTargetBot;
+
+/* Transfert linéaire → texelé, identique à TMC TextureTransfer(). */
+static const u32 sTransferFlags =
+    GX_TRANSFER_FLIP_VERT(0) | GX_TRANSFER_OUT_TILED(1) | GX_TRANSFER_RAW_COPY(0) |
+    GX_TRANSFER_IN_FORMAT(GX_TRANSFER_FMT_RGBA8) | GX_TRANSFER_OUT_FORMAT(GX_TRANSFER_FMT_RGBA8) |
+    GX_TRANSFER_SCALING(GX_TRANSFER_SCALE_NO);
+
+/* Dé-swizzle ABGR : le buffer port range le rouge dans le byte de poids
+ * faible (= canal alpha du texel). 3 étapes TEV (TMC
+ * ConfigureAbgrTextureEnv) reconstituent R,V,B. L'alpha de sortie est
+ * forcé opaque (constante 255) : sans ça, le canal rouge piloterait la
+ * transparence et les pixels sans rouge deviendraient transparents. */
+static void configureAbgrTexEnv(void) {
+    C3D_TexEnv* env = C3D_GetTexEnv(0);
+    C3D_TexEnvInit(env);
+    C3D_TexEnvSrc(env, C3D_RGB, GPU_TEXTURE0, GPU_CONSTANT, GPU_PREVIOUS);
+    C3D_TexEnvOpRgb(env, GPU_TEVOP_RGB_SRC_ALPHA, GPU_TEVOP_RGB_SRC_COLOR, GPU_TEVOP_RGB_SRC_COLOR);
+    C3D_TexEnvFunc(env, C3D_RGB, GPU_MODULATE);
+    C3D_TexEnvSrc(env, C3D_Alpha, GPU_CONSTANT, GPU_CONSTANT, GPU_CONSTANT);
+    C3D_TexEnvFunc(env, C3D_Alpha, GPU_REPLACE);
+    C3D_TexEnvColor(env, C2D_Color32(255, 0, 0, 255));
+
+    env = C3D_GetTexEnv(1);
+    C3D_TexEnvInit(env);
+    C3D_TexEnvSrc(env, C3D_RGB, GPU_TEXTURE0, GPU_CONSTANT, GPU_PREVIOUS);
+    C3D_TexEnvOpRgb(env, GPU_TEVOP_RGB_SRC_B, GPU_TEVOP_RGB_SRC_COLOR, GPU_TEVOP_RGB_SRC_COLOR);
+    C3D_TexEnvFunc(env, C3D_RGB, GPU_MULTIPLY_ADD);
+    C3D_TexEnvColor(env, C2D_Color32(0, 255, 0, 255));
+
+    env = C3D_GetTexEnv(2);
+    C3D_TexEnvInit(env);
+    C3D_TexEnvSrc(env, C3D_RGB, GPU_TEXTURE0, GPU_CONSTANT, GPU_PREVIOUS);
+    C3D_TexEnvOpRgb(env, GPU_TEVOP_RGB_SRC_G, GPU_TEVOP_RGB_SRC_COLOR, GPU_TEVOP_RGB_SRC_COLOR);
+    C3D_TexEnvFunc(env, C3D_RGB, GPU_MULTIPLY_ADD);
+    C3D_TexEnvColor(env, C2D_Color32(0, 0, 255, 255));
+}
+
+static int gpuInit(void) {
+    if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE)) {
+        printf("PHASE_C: C3D_Init KO, repli blit CPU\n");
+        return 0;
+    }
+    if (!C2D_Init(12288)) {  /* budget emerald (MAX_DRAWS) : ~1000 quads/écran */
+        printf("PHASE_C: C2D_Init KO, repli blit CPU\n");
+        C3D_Fini();
+        return 0;
+    }
+    C2D_Prepare();
+    /* Conteneur 512×256 : destination imposée par GX (PLAN §5.3) ;
+     * la région utile est décrite par la sous-texture. Échec = fatal
+     * pour l'écran haut (PLAN §5.3) → repli blit. */
+    if (!C3D_TexInitVRAM(&sFrameTex, 512, 256, GPU_RGBA8)) {
+        printf("PHASE_C: TexInitVRAM KO, repli blit CPU\n");
+        C2D_Fini();
+        C3D_Fini();
+        return 0;
+    }
+    if (!C3D_TexInitVRAM(&sBandTex1, 512, 256, GPU_RGBA8)) {
+        printf("PHASE_C: TexInitVRAM(2) KO, repli blit CPU\n");
+        C3D_TexDelete(&sFrameTex);
+        C2D_Fini();
+        C3D_Fini();
+        return 0;
+    }
+    C3D_TexSetFilter(&sFrameTex, GPU_NEAREST, GPU_NEAREST);
+    C3D_TexSetWrap(&sFrameTex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+    C3D_TexSetFilter(&sBandTex1, GPU_NEAREST, GPU_NEAREST);
+    C3D_TexSetWrap(&sBandTex1, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+
+    /* Sous-textures : région utile dans le conteneur 512×256, formule
+     * TMC (sourceY = 0). 3 géométries : scènes 160 / bande 0 (232) /
+     * bande 1 (216). */
+    sFrameSubtex = (Tex3DS_SubTexture){
+        .width = FRAME_W,
+        .height = FRAME_H,
+        .left = 0.0f,
+        .top = 1.0f,
+        .right = (float)FRAME_W / 512.0f,
+        .bottom = 1.0f - (float)FRAME_H / 256.0f,
+    };
+    sBand0Subtex = (Tex3DS_SubTexture){
+        .width = FRAME_W,
+        .height = BAND0_H,
+        .left = 0.0f,
+        .top = 1.0f,
+        .right = (float)FRAME_W / 512.0f,
+        .bottom = 1.0f - (float)BAND0_H / 256.0f,
+    };
+    sBand1Subtex = (Tex3DS_SubTexture){
+        .width = FRAME_W,
+        .height = BAND1_H,
+        .left = 0.0f,
+        .top = 1.0f,
+        .right = (float)FRAME_W / 512.0f,
+        .bottom = 1.0f - (float)BAND1_H / 256.0f,
+    };
+
+    sTargetTop = C2D_CreateScreenTarget(GFX_TOP, GFX_LEFT);
+    sTargetBot = C2D_CreateScreenTarget(GFX_BOTTOM, GFX_LEFT);
+    if (!sTargetTop || !sTargetBot) {
+        printf("PHASE_C: CreateScreenTarget KO, repli blit CPU\n");
+        C3D_TexDelete(&sFrameTex);
+        C2D_Fini();
+        C3D_Fini();
+        return 0;
+    }
+
+    configureAbgrTexEnv(); /* première frame déjà dé-swizzlée */
+    return 1;
 }
 
 /* Exportés pour le probe GDB : le stdout invité n'atteint pas le log
@@ -108,7 +243,8 @@ volatile uint32_t gPortPerfBlitUs;
  * Tous : svcGetSystemTick (268 MHz → µs = ticks/268).
  *   frame  = intervalle entre 2 presentations (jeu + rendu + vsync)
  *   render = rasterizer PPU
- *   blit   = copie BGR + gfxFlushBuffers/gfxSwapBuffers
+ *   blit   = cache flush + transfert GX + draws C2D + C3D_FrameEnd
+ *            (attente du GPU — c'était 23,5 ms en blit CPU)
  * Moyenne glissante par tranches de 120 frames publiée dans les
  * gPortPerf*. Entiers uniquement (pas de flottant, PRATIQUES §4). */
 void Platform_PresentFrame(void) {
@@ -119,32 +255,265 @@ void Platform_PresentFrame(void) {
     u64 t0, t1, t2, frameUs;
 
     if (!sBound) {
+        /* Allocation AVANT set_output_buffer : le PPU écrit dedans
+         * dès la première frame (y compris en repli blit). */
+        sFrame = (uint32_t*)linearMemAlign(BAND0_BYTES, 128);
+        sFrameBand1 = (uint32_t*)linearMemAlign(BAND1_BYTES, 128);
+        if (!sFrame || !sFrameBand1) {
+            /* OOM linéaire : impossible de rendre — message visible
+             * sur stdout (probe) plutôt qu'un crash sans diagnostic. */
+            printf("PHASE_C: linearMemAlign KO (%d+%d o)\n",
+                   BAND0_BYTES, BAND1_BYTES);
+            fflush(stdout);
+            while (aptMainLoop()) svcSleepThread(1000000000ll);
+        }
         virtuappu_mode1_set_output_buffer(sFrame, FRAME_W);
         sBound = 1;
-        /* Ecran bas : effacement UNIQUE des deux tampons (garantit du
-         * noir sans payer 230 Ko de memset à chaque frame — le blit du
-         * bas = 1er coût mesuré, 23,5 ms/58,5). Réactiver un clear par
-         * frame à la Phase C (contenu réel en bas). */
-        clearBottom(); gfxFlushBuffers(); gfxSwapBuffers();
-        clearBottom(); gfxFlushBuffers(); gfxSwapBuffers();
+        sGpuReady = gpuInit();
+        gPortNativeGpu = sGpuReady && GpuRender_Init();
+        if (!sGpuReady) {
+            /* Repli A3 : fond noir unique sur les 2 tampons bas. */
+            u16 w = 0, h = 0;
+            uint8_t* fb;
+            for (int i = 0; i < 2; i++) {
+                fb = gfxGetFramebuffer(GFX_BOTTOM, GFX_LEFT, &w, &h);
+                if (fb) memset(fb, 0, (u32)w * h * 3);
+                gfxFlushBuffers();
+                gfxSwapBuffers();
+            }
+        }
     }
 
     t0 = svcGetSystemTick();
     frameUs = sPrevFrame ? (t0 - sPrevFrame) / 268 : 0;
     sPrevFrame = t0;
 
-    /* Rendu logiciel de la fenêtre GBA (mode 0 — le jeu n'utilise que
-     * ça). Lecture des registres via virtuappu_mode1_io_read*, JAMAIS
-     * gIoMem directement pendant le rendu (PRATIQUES §6). */
-    virtuappu_mode1_render_frame(&virtuappu_registers);
+    /* Bandes : communes aux deux chemins de rendu. */
+    const int split = port_BoardSplit_Active();
+    const int native = sGpuReady && gPortNativeGpu;
+
+    /* --- Rendu(x) logiciel(s) -------------------------------------------
+     * A4 (split actif) : 2 passes — bande haute (232 lignes, VOFS =
+     * origine 0, HUD coupé) puis bande basse (216, VOFS = 232, HUD
+     * ancré : VOFS jeu − 232 ⇒ 352 → 120). gIoMem est sauvegardé puis
+     * restauré : le jeu ne voit jamais nos valeurs. Sinon : fenêtre GBA
+     * 160 tel quel (scènes hors board, bonus).
+     * Pendant le rendu, le PPU lit les registres via
+     * virtuappu_mode1_io_read* (PRATIQUES §6) — nos écritures sont faites
+     * avant, dans une seule fenêtre sans jeu qui tourne. */
+    if (split && !native) {
+        u16* io = (u16*)gIoMem;
+        u16 savedDispcnt = io[0];
+        u16 savedBg3cnt = io[0x0c >> 1];
+        u16 savedVofs[4] = { io[0x12 >> 1], io[0x16 >> 1],
+                             io[0x1a >> 1], io[0x1e >> 1] };
+        /* Notre Fill compose TOUTE la table dans BG3 — or le jeu ne met
+         * dans BG3 (prio 0) que l'anneau de wrap (petites bandes aux
+         * bords) ; la table « vivante » est en BG1 prio 3, SOUS les
+         * sprites. À prio 0, notre couche composée masquait les sprites
+         * prio 1-2 (bumpers/bille/panneaux HUD) alors que prio 0
+         * (flippers/lanceur/HUD) passait. On force BG3 en prio 3. */
+        io[0x0c >> 1] = (u16)((savedBg3cnt & ~3u) | 3u);
+
+        /* Bande 0 : monde 0..231. */
+        virtuappu_mode1_set_output_buffer(sFrame, FRAME_W);
+        virtuappu_registers.frame_height = BAND0_H;
+        io[0x16 >> 1] = 0;
+        io[0x1a >> 1] = 0;
+        io[0x1e >> 1] = 0;
+        io[0] = (u16)(savedDispcnt & ~(u16)MODE1_DISP_BG0_ON);
+        port_BoardSplit_Fill(BOARD_BAND_TOP);
+        port_BoardSplit_RestageOam(BOARD_BAND_TOP);
+        if (!gPortNativeGpu) virtuappu_mode1_render_frame(&virtuappu_registers);
+
+        /* Bande 1 : monde 232..447 + HUD. */
+        virtuappu_mode1_set_output_buffer(sFrameBand1, FRAME_W);
+        virtuappu_registers.frame_height = BAND1_H;
+        io[0x16 >> 1] = BOARD_SPLIT_Y;
+        io[0x1a >> 1] = BOARD_SPLIT_Y;
+        io[0x1e >> 1] = BOARD_SPLIT_Y;
+        io[0x12 >> 1] = (u16)((savedVofs[0] - BOARD_SPLIT_Y) & 0x1FF);
+        io[0] = (u16)(savedDispcnt | (u16)MODE1_DISP_BG0_ON);
+        port_BoardSplit_Fill(BOARD_BAND_BOTTOM);
+        port_BoardSplit_RestageOam(BOARD_BAND_BOTTOM);
+        if (!gPortNativeGpu) virtuappu_mode1_render_frame(&virtuappu_registers);
+
+        /* Restauration intégrale pour le jeu. */
+        io[0] = savedDispcnt;
+        io[0x0c >> 1] = savedBg3cnt;
+        io[0x12 >> 1] = savedVofs[0];
+        io[0x16 >> 1] = savedVofs[1];
+        io[0x1a >> 1] = savedVofs[2];
+        io[0x1e >> 1] = savedVofs[3];
+        virtuappu_registers.frame_height = 0;
+        virtuappu_mode1_set_output_buffer(sFrame, FRAME_W);
+    } else {
+        if (!gPortNativeGpu) virtuappu_mode1_render_frame(&virtuappu_registers);
+    }
     t1 = svcGetSystemTick();
 
-    blitTop(sFrame);
-    /* clearBottom() : voir l'effacement unique à l'init — pas de
-     * memset par frame (Phase C remplace tout ça par citro2d). */
+    if (sGpuReady) {
+        const int topH = split ? BAND0_H : FRAME_H;
 
-    gfxFlushBuffers();
-    gfxSwapBuffers();
+        /* Ordre TMC : FrameBegin d'abord — le transfert doit être
+         * QUEUE dans la frame active (hors frame il est synchrone et
+         * bloque sur gspWaitForPPF). SYNCDRAW = attend la frame GPU
+         * précédente (citro3d renderqueue). */
+        C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+
+        if (native) {
+            /* Axe R : quads natifs depuis l'atlas — aucun transfert GX ni
+             * rasterisation CPU (les appels render_frame sont gardés). */
+            GpuRender_BeginFrame();
+            C2D_Prepare();
+            /* Emerald (Flat2D) : la 2D compose en ordre de soumission,
+             * z=0/0.5 mélangés → le depth test GEQUAL de C2D_Prepare ne
+             * ferait qu'arbitrer au hasard. */
+            C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
+            if (split) {
+                /* Registres par bande POSÉS puis draw IMMÉDIAT : DrawScene
+                 * lit gIoMem/gVram/gOamMem — le fill et le restage doivent
+                 * précéder LE draw de leur bande (les deux fills avant la
+                 * frame laissaient la bande 1 écraser l'OAM staging de la
+                 * bande 0 = sprites de board absents, et les deux draws
+                 * lisaient les registres jeu = écrans identiques). */
+                u16* io = (u16*)gIoMem;
+                u16 savedDispcnt = io[0];
+                u16 savedBg3cnt = io[0x0c >> 1];
+                u16 savedVofs[4] = { io[0x12 >> 1], io[0x16 >> 1],
+                                     io[0x1a >> 1], io[0x1e >> 1] };
+                /* Même raison que le chemin PPU : la table composée dans
+                 * BG3 doit rester SOUS les sprites (prio 3 comme BG1). */
+                io[0x0c >> 1] = (u16)((savedBg3cnt & ~3u) | 3u);
+
+                /* Bande 0 : monde 0..231 (HUD coupé, VOFS origine 0). */
+                io[0x16 >> 1] = 0;
+                io[0x1a >> 1] = 0;
+                io[0x1e >> 1] = 0;
+                io[0] = (u16)(savedDispcnt & ~(u16)MODE1_DISP_BG0_ON);
+                port_BoardSplit_Fill(BOARD_BAND_TOP);
+                /* Axe S : pas de RestageOam en natif — DrawScene lit
+                 * spriteGroups/gOamBuffer directement (fenêtre monde 0..231).
+                 * Le staging OAM reste pour le fallback PPU ci-dessus. */
+                C2D_TargetClear(sTargetTop, C2D_Color32(0, 0, 0, 255));
+                C2D_SceneBegin(sTargetTop);
+                GpuRender_DrawScene(0, BAND0_H, 400.0f / FRAME_W,
+                                    240.0f / (float)BAND0_H, 0);
+
+                /* Bande 1 : monde 232..447 + HUD (VOFS jeu − 232). */
+                io[0x16 >> 1] = BOARD_SPLIT_Y;
+                io[0x1a >> 1] = BOARD_SPLIT_Y;
+                io[0x1e >> 1] = BOARD_SPLIT_Y;
+                io[0x12 >> 1] = (u16)((savedVofs[0] - BOARD_SPLIT_Y) & 0x1FF);
+                io[0] = (u16)(savedDispcnt | (u16)MODE1_DISP_BG0_ON);
+                port_BoardSplit_Fill(BOARD_BAND_BOTTOM);
+                C2D_TargetClear(sTargetBot, C2D_Color32(0, 0, 0, 255));
+                C2D_SceneBegin(sTargetBot);
+                GpuRender_DrawScene(BOARD_SPLIT_Y, BAND1_H, 320.0f / FRAME_W,
+                                    240.0f / (float)BAND1_H, 1);
+
+                /* Restauration intégrale pour le jeu. */
+                io[0] = savedDispcnt;
+                io[0x0c >> 1] = savedBg3cnt;
+                io[0x12 >> 1] = savedVofs[0];
+                io[0x16 >> 1] = savedVofs[1];
+                io[0x1a >> 1] = savedVofs[2];
+                io[0x1e >> 1] = savedVofs[3];
+            } else {
+                /* Scènes classiques : image GBA 160 en haut, miroir en bas
+                 * (le HUD A7/D8 le remplacera). */
+                C2D_TargetClear(sTargetTop, C2D_Color32(0, 0, 0, 255));
+                C2D_SceneBegin(sTargetTop);
+                GpuRender_DrawScene(-1, FRAME_H, 400.0f / FRAME_W,
+                                    240.0f / (float)FRAME_H, 0);
+                C2D_TargetClear(sTargetBot, C2D_Color32(0, 0, 0, 255));
+                C2D_SceneBegin(sTargetBot);
+                GpuRender_DrawScene(-1, FRAME_H, 320.0f / FRAME_W,
+                                    240.0f / (float)FRAME_H, 0); /* miroir */
+            }
+        } else {
+
+        /* Nettoyage cache D : le PPU a écrit le buffer en mémoire
+         * cache, le DMA GPU lit la mémoire physique. Store (clean)
+         * suffit — pas d'invalidation pour un lecteur seul (pattern
+         * TMC). */
+        svcStoreProcessDataCache(CUR_PROCESS_HANDLE, (u32)sFrame,
+                                 (u32)topH * FRAME_W * 4);
+
+        C3D_SyncDisplayTransfer((u32*)sFrame, GX_BUFFER_DIM(FRAME_W, topH),
+                                (u32*)sFrameTex.data, GX_BUFFER_DIM(512, 256),
+                                sTransferFlags);
+
+        C2D_Prepare();
+
+        /* Écran haut : bande 0 (ou fenêtre 160) étirée 400×240
+         * (FIT provisoire — view_policy/xBRZ arrivent en Axe 4). */
+        C2D_TargetClear(sTargetTop, C2D_Color32(0, 0, 0, 255));
+        C2D_SceneBegin(sTargetTop);
+        {
+            C2D_Image img = { .tex = &sFrameTex,
+                              .subtex = split ? &sBand0Subtex : &sFrameSubtex };
+            C2D_DrawParams topParams = {
+                .pos = { .x = 0.0f, .y = 0.0f, .w = 400.0f, .h = 240.0f },
+                .center = { 0.0f, 0.0f },
+                .depth = 0.0f,
+                .angle = 0.0f,
+            };
+            C2D_DrawImage(img, &topParams, NULL);
+        }
+        configureAbgrTexEnv();
+
+        /* Écran bas : bande 1 (texture dédiée — transfert postérieurs
+         * aux draws du haut, FIFO sûr) ; sinon miroir des scènes
+         * classiques (le HUD A7/D8 le remplacera dans les deux cas). */
+        C2D_TargetClear(sTargetBot, C2D_Color32(0, 0, 0, 255));
+        C2D_SceneBegin(sTargetBot);
+        if (split) {
+            svcStoreProcessDataCache(CUR_PROCESS_HANDLE, (u32)sFrameBand1,
+                                     BAND1_BYTES);
+            C3D_SyncDisplayTransfer((u32*)sFrameBand1,
+                                    GX_BUFFER_DIM(FRAME_W, BAND1_H),
+                                    (u32*)sBandTex1.data, GX_BUFFER_DIM(512, 256),
+                                    sTransferFlags);
+            {
+                C2D_Image img = { .tex = &sBandTex1, .subtex = &sBand1Subtex };
+                C2D_DrawParams botParams = {
+                    .pos = { .x = 0.0f, .y = 0.0f, .w = 320.0f, .h = 240.0f },
+                    .center = { 0.0f, 0.0f },
+                    .depth = 0.0f,
+                    .angle = 0.0f,
+                };
+                C2D_DrawImage(img, &botParams, NULL);
+            }
+        } else {
+            C2D_Image img = { .tex = &sFrameTex, .subtex = &sFrameSubtex };
+            C2D_DrawParams botParams = {
+                .pos = { .x = 0.0f, .y = 0.0f, .w = 320.0f, .h = 240.0f },
+                .center = { 0.0f, 0.0f },
+                .depth = 0.0f,
+                .angle = 0.0f,
+            };
+            C2D_DrawImage(img, &botParams, NULL);
+        }
+        configureAbgrTexEnv();
+
+        } /* fin !gPortNativeGpu */
+        /* C3D_FrameEnd(0) : FLUSH retire le flush du tas linéaire (source
+         * citro3d : « if (!(flags & GX_CMDLIST_FLUSH)) GSPGPU_FlushDataCache
+         * heap ») — l'atlas et la géo citro2d vivent là, sans flush le GPU
+         * lit des texels périmés. Identique à emerald (GetTileSlot). */
+        C3D_FrameEnd(0);
+    } else {
+        blitTop(sFrame);
+        if (!sFallbackCleared) {
+            u16 w = 0, h = 0;
+            uint8_t* fb = gfxGetFramebuffer(GFX_BOTTOM, GFX_LEFT, &w, &h);
+            if (fb) memset(fb, 0, (u32)w * h * 3);
+            sFallbackCleared = 1;
+        }
+        gfxFlushBuffers();
+        gfxSwapBuffers();
+    }
     t2 = svcGetSystemTick();
 
     sSumFrame += (uint32_t)frameUs;
@@ -154,8 +523,8 @@ void Platform_PresentFrame(void) {
         gPortPerfFrameUs = sSumFrame / 120;
         gPortPerfRenderUs = sSumRender / 120;
         gPortPerfBlitUs = sSumBlit / 120;
-        printf("PERF frame_us=%u render_us=%u blit_us=%u\n",
-               gPortPerfFrameUs, gPortPerfRenderUs, gPortPerfBlitUs);
+        printf("PERF frame_us=%u render_us=%u blit_us=%u gpu=%d\n",
+               gPortPerfFrameUs, gPortPerfRenderUs, gPortPerfBlitUs, sGpuReady);
         fflush(stdout);
         sLogCount = 0;
         sSumFrame = sSumRender = sSumBlit = 0;

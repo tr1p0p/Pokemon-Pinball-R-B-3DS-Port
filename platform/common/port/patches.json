@@ -18,6 +18,31 @@
       "note": "gHatchedWalkerAnimTileBuffer est déclaré `const` ici et non-const dans main_board_catch_normal_and_jirachi_modes.c. agbcc plaçait les deux dans la même section EWRAM_DATA ; GCC les sépare (.rodata vs .bss) et refuse alors de fusionner les déclarations. On retire `const` pour rendre la déclaration cohérente avec l'autre fichier. Le buffer est modifié via DmaCopy16, il ne doit donc de toute façon pas être const.",
       "old": "EWRAM_DATA const u8 gHatchedWalkerAnimTileBuffer[15][SIZE_OF_VRAM_HATCH_MON_ENTITY_TILES];",
       "new": "EWRAM_DATA u8 gHatchedWalkerAnimTileBuffer[15][SIZE_OF_VRAM_HATCH_MON_ENTITY_TILES];"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "            group->baseY = 200;\n\n",
+      "new": "            group->baseY = 600;\n\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "        {\n            group->baseY = 200;\n",
+      "new": "        {\n            group->baseY = 600;\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "                group->baseY = 200;\n",
+      "new": "                group->baseY = 600;\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "        group->baseY = 200;\n    }\n",
+      "new": "        group->baseY = 600;\n    }\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "            group->baseY = 200;\n            for (i = 0; i < 4; i++)\n",
+      "new": "            group->baseY = 600;\n            for (i = 0; i < 4; i++)\n"
     }
   ],
   "src/m4a.c": [
@@ -58,6 +83,300 @@
       "note": "PORT 3DS : litteral SRAM brut 0x0E000544 remplace par la macro SRAM (tampon gPortSram) — seul litteral 0x0E du jeu.",
       "old": "    WriteAndVerifySramFast((const u8 *)&gMain.hasSavedGame, (void *)0x0E000544, sizeof(gMain.hasSavedGame));",
       "new": "    WriteAndVerifySramFast((const u8 *)&gMain.hasSavedGame, (void *)(SRAM + 0x544), sizeof(gMain.hasSavedGame));"
+    }
+  ],
+  "include/types.h": [
+    {
+      "note": "PORT 3DS : agbcc arrondissait l'alignement des structs a 4 o — OamDataSimple fait 6 o utiles mais 8 o mesures (stride 0x8/0x8/0x10... dans la note du SpriteGroup, et data/rom_2.s indexe gMain_spriteGroups avec un pas literAL 0xB8). GCC 15 produit 6 o/0x8A et les tables asm lisent alors au milieu des groupes voisins (swap de sprites bille/pictogramme). aligned(4) reproduit le layout agbcc sans ajouter de champ.",
+      "old": "struct OamDataSimple\n{\n    /*0x00*/ u16 oamId;\n    /*0x02*/ s16 xOffset;\n    /*0x04*/ s16 yOffset;\n};\n// size: 0x8",
+      "new": "struct OamDataSimple\n{\n    /*0x00*/ u16 oamId;\n    /*0x02*/ s16 xOffset;\n    /*0x04*/ s16 yOffset;\n} __attribute__((aligned(4)));\n// size: 0x8 (avec le pad agbcc : 6 o utiles, align(4) du port)"
+    }
+  ],
+  "include/gba/defines.h": [
+    {
+      "note": "PORT A4 : BG_ADDR_FOR_BOARD_WRAP devient une clé-ombre hôte (0x06020000 + d*1024 + x*32, d = rangée de map = y+1). L'anneau %22 n'existe plus (board_split remplit les pools par passe). Couvre aussi data/rom_2.s (preproc | cpp -I include | as).",
+      "old": "#define BG_ADDR_FOR_BOARD_WRAP(y, x)  BG_TILE_ADDR(TILE_INDEX(2, WRAP_ROW(y), (x)))",
+      "new": "/* PORT A4 : clé-ombre -> tampon board_split (gba_mem.c routage).\n * d = y + 1 : coordonnée \"board\" du jeu = rangée de map + 1. */\n#define BG_ADDR_FOR_BOARD_WRAP(y, x) \\\n    (0x06020000u + (u32)((y) + 1) * 1024u + (u32)(x) * 32u)"
+    }
+  ],
+  "include/main.h": [
+    {
+      "note": "PORT A4 : avec culling supprimé, ~364 entrées chargées (84 sets) ; DMA VBlank copie 128, restage par bande repacke. Def = gba_ram.c.",
+      "old": "extern IWRAM_DATA struct OamData gOamBuffer[128];",
+      "new": "extern IWRAM_DATA struct OamData gOamBuffer[512];"
+    }
+  ],
+  "src/all_board_setup.c": [
+    {
+      "note": "PORT A4 : UpdateScrollingBackgroundTiles (anneau %22) devient no-op — board_split reconstruit les pools par passe ; le scroll caméra n'alimente plus le ring.",
+      "old": "void UpdateScrollingBackgroundTiles(void)\n{\n",
+      "new": "void UpdateScrollingBackgroundTiles(void)\n{\n    /* PORT A4 : anneau %22 neutralisé (voir board_split.c). */\n    return;\n"
+    }
+  ],
+  "src/all_board_process7.c": [
+    {
+      "note": "PORT A4 : seuil 244 (moitié de la fenêtre 160) -> 232 = frontière des bandes (board_split.h, D2).",
+      "old": "    if (currentBallState->positionQ0.y >= 244)",
+      "new": "    /* PORT A4 : frontière de bandes = 232 (BOARD_SPLIT_Y). */\n    if (currentBallState->positionQ0.y >= 232)"
+    },
+    {
+      "note": "A4 : bille FIELD_SG_BALL en coordonnées monde (formule caméra → pos.y-7), clamp 200→470 (le monde va à 448), ballHidden → baseY 600 (filtré par le restage au lieu de l'écran Y 200).",
+      "old": "        spriteGroup->baseY = -(gCurrentPinballGame->cameraBaseY + 7) + currentBallState->positionQ0.y - gCurrentPinballGame->cameraScrollOffset - gCurrentPinballGame->cameraYAdjust + gCurrentPinballGame->spoinkPullbackYDistance;\n\n        currentBallState->screenPosition.x = spriteGroup->baseX;\n        currentBallState->screenPosition.y = spriteGroup->baseY;\n\n        oam = &spriteGroup->oam[0];\n        oamData = &gOamBuffer[oam->oamId];\n\n        if (currentBallState->oamPriority == 3)\n        {\n            if (currentBallState->positionQ0.y > 248)\n                oamData->priority = 2;\n            else\n                oamData->priority = 3;\n        }\n        else\n            oamData->priority = currentBallState->oamPriority;\n\n        r8 = r8; // this fools the compiler into thinking r8 holds something that could need sign extending/truncation\n        DmaCopy16(3, gBallRotationTileGraphics[r8 + gCurrentPinballGame->ballUpgradeType * 17], OBJ_VRAM_ADDR_BALL_TILES, SIZE_OF_VRAM_BALL_TILES);\n\n        if (spriteGroup->baseY > 200)\n            spriteGroup->baseY = 200;\n\n        if (spriteGroup->baseY < -20)\n            spriteGroup->baseY = -20;\n\n        oamData->x = oam->xOffset + spriteGroup->baseX;\n\n        if (currentBallState->ballHidden)\n            oamData->y = 200;\n        else\n            oamData->y = oam->yOffset + spriteGroup->baseY;\n    }",
+      "new": "        spriteGroup->baseY = currentBallState->positionQ0.y - 7 + gCurrentPinballGame->spoinkPullbackYDistance; /* A4 : monde absolu */\n\n        currentBallState->screenPosition.x = spriteGroup->baseX;\n        currentBallState->screenPosition.y = spriteGroup->baseY;\n\n        oam = &spriteGroup->oam[0];\n        oamData = &gOamBuffer[oam->oamId];\n\n        if (currentBallState->oamPriority == 3)\n        {\n            if (currentBallState->positionQ0.y > 248)\n                oamData->priority = 2;\n            else\n                oamData->priority = 3;\n        }\n        else\n            oamData->priority = currentBallState->oamPriority;\n\n        r8 = r8; // this fools the compiler into thinking r8 holds something that could need sign extending/truncation\n        DmaCopy16(3, gBallRotationTileGraphics[r8 + gCurrentPinballGame->ballUpgradeType * 17], OBJ_VRAM_ADDR_BALL_TILES, SIZE_OF_VRAM_BALL_TILES);\n\n        if (spriteGroup->baseY > 470)\n            spriteGroup->baseY = 470;\n\n        if (spriteGroup->baseY < -20)\n            spriteGroup->baseY = -20;\n\n        oamData->x = oam->xOffset + spriteGroup->baseX;\n\n        if (currentBallState->ballHidden)\n            spriteGroup->baseY = 600; /* hors bande : le restage filtre */\n        else\n            oamData->y = oam->yOffset + spriteGroup->baseY;\n    }"
+    },
+    {
+      "note": "A4 : bille FIELD_SG_MAIN_BOARD_BALL_OVERRIDE en coordonnées monde (formule caméra → pos.y-7), clamp 200→470 (le monde va à 448), ballHidden → baseY 600 (filtré par le restage au lieu de l'écran Y 200).",
+      "old": "        spriteGroup->baseY = -(gCurrentPinballGame->cameraBaseY + 7) + currentBallState->positionQ0.y - gCurrentPinballGame->cameraScrollOffset - gCurrentPinballGame->cameraYAdjust + gCurrentPinballGame->spoinkPullbackYDistance;\n\n        currentBallState->screenPosition.x = spriteGroup->baseX;\n        currentBallState->screenPosition.y = spriteGroup->baseY;\n\n        oam = &spriteGroup->oam[0];\n        oamData = &gOamBuffer[oam->oamId];\n\n        if (currentBallState->oamPriority == 3)\n        {\n            if (currentBallState->positionQ0.y > 248)\n                oamData->priority = 2;\n            else\n                oamData->priority = 3;\n        }\n        else\n            oamData->priority = currentBallState->oamPriority;\n\n        DmaCopy16(3, gBallRotationTileGraphics[r8 + gCurrentPinballGame->ballUpgradeType * 17], OBJ_VRAM_ADDR_BALL_TILES, SIZE_OF_VRAM_BALL_TILES);\n\n        if (spriteGroup->baseY > 200)\n            spriteGroup->baseY = 200;\n\n        if (spriteGroup->baseY < -20)\n            spriteGroup->baseY = -20;\n\n        oamData->x = oam->xOffset + spriteGroup->baseX;\n\n        if (currentBallState->ballHidden)\n            oamData->y = 200;\n        else\n            oamData->y = oam->yOffset + spriteGroup->baseY;\n    }",
+      "new": "        spriteGroup->baseY = currentBallState->positionQ0.y - 7 + gCurrentPinballGame->spoinkPullbackYDistance; /* A4 : monde absolu */\n\n        currentBallState->screenPosition.x = spriteGroup->baseX;\n        currentBallState->screenPosition.y = spriteGroup->baseY;\n\n        oam = &spriteGroup->oam[0];\n        oamData = &gOamBuffer[oam->oamId];\n\n        if (currentBallState->oamPriority == 3)\n        {\n            if (currentBallState->positionQ0.y > 248)\n                oamData->priority = 2;\n            else\n                oamData->priority = 3;\n        }\n        else\n            oamData->priority = currentBallState->oamPriority;\n\n        DmaCopy16(3, gBallRotationTileGraphics[r8 + gCurrentPinballGame->ballUpgradeType * 17], OBJ_VRAM_ADDR_BALL_TILES, SIZE_OF_VRAM_BALL_TILES);\n\n        if (spriteGroup->baseY > 470)\n            spriteGroup->baseY = 470;\n\n        if (spriteGroup->baseY < -20)\n            spriteGroup->baseY = -20;\n\n        oamData->x = oam->xOffset + spriteGroup->baseX;\n\n        if (currentBallState->ballHidden)\n            spriteGroup->baseY = 600; /* hors bande : le restage filtre */\n        else\n            oamData->y = oam->yOffset + spriteGroup->baseY;\n    }"
+    },
+    {
+      "note": "A4 : traînée — Y monde via group->baseY (s16) au lieu d'écriture u8 directe (wrappait à 256 au-delà de la fenêtre monde, invisible au restage monde).",
+      "old": "                oamData->priority = currentBallState->oamPriority;\n                oamData->x = oam->xOffset + (gCurrentPinballGame->ballTrailPosition[(i + 1) * 2].x - gCurrentPinballGame->cameraBaseX);\n\n                if (i == 0)\n                    oamData->y = gCurrentPinballGame->ballTrailPosition[2].y - gCurrentPinballGame->cameraBaseY + oam->yOffset;\n                else if (i == 1)\n                {\n                    if (gMain.systemFrameCount % 2 == 0)\n                        oamData->y = gCurrentPinballGame->ballTrailPosition[4].y - gCurrentPinballGame->cameraBaseY + oam->yOffset;\n                    else\n                        oamData->y = 200;\n                }",
+      "new": "                oamData->priority = currentBallState->oamPriority;\n                oamData->x = oam->xOffset + (gCurrentPinballGame->ballTrailPosition[(i + 1) * 2].x - gCurrentPinballGame->cameraBaseX);\n\n                if (i == 0)\n                    spriteGroup->baseY = gCurrentPinballGame->ballTrailPosition[2].y;\n                else if (i == 1)\n                {\n                    if (gMain.systemFrameCount % 2 == 0)\n                        spriteGroup->baseY = gCurrentPinballGame->ballTrailPosition[4].y;\n                    else\n                        spriteGroup->baseY = 600;\n                }"
+    }
+  ],
+  "src/all_board_process0_sprite_init.c": [
+    {
+      "note": "PORT A4 : culling caméra supprimé (board entière visible sur 2 écrans) — tous les groupes du field actifs.",
+      "old": "    gMain.spriteGroups[SG_MAIN_BOARD_LEFT_FLIPPER].active = FALSE;\n    gMain.spriteGroups[SG_MAIN_BOARD_RIGHT_FLIPPER].active = FALSE;\n    gMain.spriteGroups[SG_RUBY_HATCH_EGG].active = FALSE;\n    gMain.spriteGroups[SG_RUBY_NUZLEAF].active = FALSE;\n    for (i = 51; i < 67; i++)\n        gMain.spriteGroups[i].active = FALSE;\n",
+      "new": "    /* PORT A4 : board entière visible (2 écrans) — culling supprimé. */\n    for (i = 0; i < gFieldSpriteSets[gMain.selectedField].numSpriteSets; i++)\n        gMain.spriteGroups[i].active = TRUE;\n"
+    },
+    {
+      "note": "PORT A4 : l'exclusion Whiscash/BumpERS ne dépend plus de la caméra (gate <220 retiré).",
+      "old": "    if (gCurrentPinballGame->cameraYViewport < 220)\n    {\n        gMain.spriteGroups[SG_RUBY_CYNDAQUIL].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_SHARPEDO].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_PIKA_CHARGING_SPINNER].active = TRUE;\n        if (gCurrentPinballGame->shouldProcessWhiscash)\n            gMain.spriteGroups[SG_RUBY_WHISCASH].active = TRUE;\n        else\n            gMain.spriteGroups[SG_RUBY_BUMPERS].active = TRUE;\n    }\n",
+      "new": "    {\n        gMain.spriteGroups[SG_RUBY_CYNDAQUIL].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_SHARPEDO].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_PIKA_CHARGING_SPINNER].active = TRUE;\n        if (gCurrentPinballGame->shouldProcessWhiscash)\n        {\n            gMain.spriteGroups[SG_RUBY_WHISCASH].active = TRUE;\n            gMain.spriteGroups[SG_RUBY_BUMPERS].active = FALSE;\n        }\n        else\n        {\n            gMain.spriteGroups[SG_RUBY_BUMPERS].active = TRUE;\n            gMain.spriteGroups[SG_RUBY_WHISCASH].active = FALSE;\n        }\n    }\n"
+    },
+    {
+      "note": "PORT A4 : culling caméra supprimé Sapphire (board entière visible).",
+      "old": "    for (i = 55; i < 71; i++)\n        gMain.spriteGroups[i].active = FALSE;\n\n    gMain.spriteGroups[SG_SAPPHIRE_HATCH_EGG].active = FALSE;\n    gMain.spriteGroups[SG_SAPPHIRE_PIKA_CHARGING_SPINNER].active = FALSE;\n    gMain.spriteGroups[SG_SAPPHIRE_ZIGZAGOON].active = FALSE;\n    gMain.spriteGroups[SG_SAPPHIRE_HATCH_MACHINE_LOWER_SEGMENT].active = FALSE;\n    gMain.spriteGroups[SG_SAPPHIRE_MART_ELECTRICAL_GATE_FX].active = FALSE;\n    gMain.spriteGroups[SG_SAPPHIRE_WAILMER].active = FALSE;\n    gMain.spriteGroups[SG_MAIN_BOARD_LEFT_FLIPPER].active = FALSE;\n    gMain.spriteGroups[SG_MAIN_BOARD_RIGHT_FLIPPER].active = FALSE;\n",
+      "new": "    /* PORT A4 : board entière visible (2 écrans) — culling supprimé. */\n    for (i = 0; i < gFieldSpriteSets[gMain.selectedField].numSpriteSets; i++)\n        gMain.spriteGroups[i].active = TRUE;\n"
+    }
+  ],
+  "src/all_board_pinball_game_main.c": [
+    {
+      "note": "PORT A4 : decl + défaut port_BoardSplit_Set(0) ailleurs que Ruby/Sapphire (bonus/scènes = rendu 1 passe tel quel).",
+      "old": "static void SetupDisplayRegistersForField(void)\n{\n    REG_DISPCNT = DISPCNT_MODE_0 | DISPCNT_OBJ_1D_MAP | DISPCNT_FORCED_BLANK | DISPCNT_OBJ_ON;\n",
+      "new": "static void SetupDisplayRegistersForField(void)\n{\n    extern void port_BoardSplit_Set(int active);\n\n    port_BoardSplit_Set(0);\n    REG_DISPCNT = DISPCNT_MODE_0 | DISPCNT_OBJ_1D_MAP | DISPCNT_FORCED_BLANK | DISPCNT_OBJ_ON;\n"
+    },
+    {
+      "note": "PORT A4 : Ruby = board 448 px en 2 bandes.",
+      "old": "    case FIELD_RUBY:\n        REG_BG3CNT = BGCNT_TXT256x512 | BGCNT_MOSAIC | BGCNT_SCREENBASE(0) | BGCNT_CHARBASE(2) | BGCNT_PRIORITY(3);\n",
+      "new": "    case FIELD_RUBY:\n        port_BoardSplit_Set(1);\n        REG_BG3CNT = BGCNT_TXT256x512 | BGCNT_MOSAIC | BGCNT_SCREENBASE(0) | BGCNT_CHARBASE(2) | BGCNT_PRIORITY(3);\n"
+    },
+    {
+      "note": "PORT A4 : Sapphire = board 448 px en 2 bandes.",
+      "old": "    case FIELD_SAPPHIRE:\n        REG_BG3CNT = BGCNT_TXT256x512 | BGCNT_MOSAIC | BGCNT_SCREENBASE(0) | BGCNT_CHARBASE(2) | BGCNT_PRIORITY(3);\n",
+      "new": "    case FIELD_SAPPHIRE:\n        port_BoardSplit_Set(1);\n        REG_BG3CNT = BGCNT_TXT256x512 | BGCNT_MOSAIC | BGCNT_SCREENBASE(0) | BGCNT_CHARBASE(2) | BGCNT_PRIORITY(3);\n"
+    }
+  ],
+  "src/all_board_process2.c": [
+    {
+      "note": "A4 : cameraYOffset = 0 sur la branche champ — flippers/entités baseY = monde pur (les ~135 sites de conversion monde→écran s'annulent seuls).",
+      "old": "    gCurrentPinballGame->cameraYOffset = gCurrentPinballGame->cameraBaseY + gCurrentPinballGame->tiltYOffset + gCurrentPinballGame->cameraScrollOffset + gCurrentPinballGame->cameraYAdjust;",
+      "new": "    gCurrentPinballGame->cameraYOffset = 0; /* A4 : monde absolu (la variante bonus (screenShakeY) reste intacte) */"
+    },
+    {
+      "note": "NoSplit/Axe C : gel cameraYViewport=80 (MainBoards) — voir inline",
+      "old": "    gCurrentPinballGame->hudSpriteBaseY = gCurrentPinballGame->cameraYViewport;\n    gCurrentPinballGame->cameraYViewport = gCurrentPinballGame->cameraBaseY + gCurrentPinballGame->tiltYOffset + gCurrentPinballGame->cameraScrollOffset + gCurrentPinballGame->cameraYAdjust;\n}",
+      "new": "    gCurrentPinballGame->hudSpriteBaseY = gCurrentPinballGame->cameraYViewport;\n    /* NoSplit/Axe C : cameraYViewport gelé (culling caméra GBA neutralisé).\n       La fenêtre-monde des 2 écrans couvre toute la table ; gates\n       UpdateFrameProcess0 (<110/<168/<220/>63) tous ouverts (YV=80)\n       -> gfx/positions des entités rafraîchis chaque frame, partout\n       (sinon bille en bas = entités du haut jamais mises à jour). */\n    gCurrentPinballGame->cameraYViewport = 80;\n}"
+    }
+  ],
+  "src/all_board_banners.c": [
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "        spriteGroup->baseY = 200;\n",
+      "new": "        spriteGroup->baseY = 600;\n"
+    }
+  ],
+  "src/all_board_portrait_display.c": [
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "    gCurrentPinballGame->rouletteBasePos.y = group->baseY;\n    if (group->baseY >= 200)\n        group->baseY = 200;\n",
+      "new": "    gCurrentPinballGame->rouletteBasePos.y = group->baseY;\n    if (group->baseY >= 200)\n        group->baseY = 600;\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "        group->baseY = 267 - gCurrentPinballGame->cameraYOffset;\n        if (group->baseY >= 200)\n            group->baseY = 200;\n",
+      "new": "        group->baseY = 267 - gCurrentPinballGame->cameraYOffset;\n        if (group->baseY >= 200)\n            group->baseY = 600;\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "        group->baseY = 333 - gCurrentPinballGame->cameraYOffset;\n        if (group->baseY >= 200)\n            group->baseY = 200;\n",
+      "new": "        group->baseY = 333 - gCurrentPinballGame->cameraYOffset;\n        if (group->baseY >= 200)\n            group->baseY = 600;\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "    group->baseY = var2 - 8;\n    if (group->baseY >= 200)\n        group->baseY = 200;\n",
+      "new": "    group->baseY = var2 - 8;\n    if (group->baseY >= 200)\n        group->baseY = 600;\n"
+    }
+  ],
+  "src/groudon_process3.c": [
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "        gCurrentPinballGame->rouletteBasePos.y = group->baseY;\n        if (group->baseY >= 200)\n            group->baseY = 200;\n",
+      "new": "        gCurrentPinballGame->rouletteBasePos.y = group->baseY;\n        if (group->baseY >= 200)\n            group->baseY = 600;\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "        group->baseY = gCurrentPinballGame->rouletteBasePos.y - 8;\n        if (group->baseY >= 200)\n            group->baseY = 200;\n",
+      "new": "        group->baseY = gCurrentPinballGame->rouletteBasePos.y - 8;\n        if (group->baseY >= 200)\n            group->baseY = 600;\n"
+    }
+  ],
+  "src/kyogre_process3.c": [
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "            group->baseY = 200;\n\n        frameId = gKyogreSplashAnimIndices[(gCurrentPinballGame->shockwaveAnimTimer % 84) / 6];\n",
+      "new": "            group->baseY = 600;\n\n        frameId = gKyogreSplashAnimIndices[(gCurrentPinballGame->shockwaveAnimTimer % 84) / 6];\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "        gCurrentPinballGame->rouletteBasePos.y = group->baseY;\n        if (group->baseY >= 200)\n            group->baseY = 200;\n",
+      "new": "        gCurrentPinballGame->rouletteBasePos.y = group->baseY;\n        if (group->baseY >= 200)\n            group->baseY = 600;\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "        group->baseY = gCurrentPinballGame->rouletteBasePos.y - 8;\n        if (group->baseY >= 200)\n            group->baseY = 200;\n",
+      "new": "        group->baseY = gCurrentPinballGame->rouletteBasePos.y - 8;\n        if (group->baseY >= 200)\n            group->baseY = 600;\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "            group->baseY = 200;\n\n        frameId = gKyogrefreezeTrapAnimFrameset[gCurrentPinballGame->freezeTrapAnimFrame][2];\n",
+      "new": "            group->baseY = 600;\n\n        frameId = gKyogrefreezeTrapAnimFrameset[gCurrentPinballGame->freezeTrapAnimFrame][2];\n"
+    }
+  ],
+  "src/main_board_bumpers.c": [
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "        DmaCopy16(3, &gSapphireMinunHeadElectricity_Gfx[index], OBJ_VRAM_ADDR_MINUN_ELECTRICTY_FX_TILES, SIZE_OF_MINUN_ELECTRICTY_FX_TILES);\n    }\n    else\n    {\n        group->baseY = 200;\n",
+      "new": "        DmaCopy16(3, &gSapphireMinunHeadElectricity_Gfx[index], OBJ_VRAM_ADDR_MINUN_ELECTRICTY_FX_TILES, SIZE_OF_MINUN_ELECTRICTY_FX_TILES);\n    }\n    else\n    {\n        group->baseY = 600;\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "        DmaCopy16(3, &gSapphirePlusleHeadElectricity_Gfx[index], OBJ_VRAM_ADDR_PLUSLE_ELECTRICTY_FX_TILES, SIZE_OF_PLUSLE_ELECTRICTY_FX_TILES);\n    }\n    else\n    {\n        group->baseY = 200;\n",
+      "new": "        DmaCopy16(3, &gSapphirePlusleHeadElectricity_Gfx[index], OBJ_VRAM_ADDR_PLUSLE_ELECTRICTY_FX_TILES, SIZE_OF_PLUSLE_ELECTRICTY_FX_TILES);\n    }\n    else\n    {\n        group->baseY = 600;\n"
+    }
+  ],
+  "src/main_board_catch_normal_and_jirachi_modes.c": [
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "        group->baseY = 200;\n\n    for (i = 0; i < 4; i++)\n",
+      "new": "        group->baseY = 600;\n\n    for (i = 0; i < 4; i++)\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "            group->baseY = 200;\n        else if (group->baseY < -60)\n",
+      "new": "            group->baseY = 600;\n        else if (group->baseY < -60)\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "                group->baseY = 200;\n",
+      "new": "                group->baseY = 600;\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "            group->baseY = 200;\n\n",
+      "new": "            group->baseY = 600;\n\n"
+    }
+  ],
+  "src/main_board_catch_tile_logic.c": [
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "        group->baseY = 200;\n    }\n",
+      "new": "        group->baseY = 600;\n    }\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "        group->baseY = 200;\n\n    for (i = 0; i < 6; i++)\n",
+      "new": "        group->baseY = 600;\n\n    for (i = 0; i < 6; i++)\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "        group->baseY = 244 - gCurrentPinballGame->cameraYOffset;\n        if (group->baseY >= 200)\n            group->baseY = 200;\n",
+      "new": "        group->baseY = 244 - gCurrentPinballGame->cameraYOffset;\n        if (group->baseY >= 200)\n            group->baseY = 600;\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "        group->baseY = 300 - gCurrentPinballGame->cameraYOffset;\n        if (group->baseY >= 200)\n            group->baseY = 200;\n\n        for (i = 0; i < 6; i++)\n",
+      "new": "        group->baseY = 300 - gCurrentPinballGame->cameraYOffset;\n        if (group->baseY >= 200)\n            group->baseY = 600;\n\n        for (i = 0; i < 6; i++)\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "            group->baseY = 200;\n\n        for (i = 0; i < 4; i++)\n",
+      "new": "            group->baseY = 600;\n\n        for (i = 0; i < 4; i++)\n"
+    }
+  ],
+  "src/main_board_evolution_mode.c": [
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "            group->baseY = 200;\n\n        for (i = 0; i < 5; i++)\n",
+      "new": "            group->baseY = 600;\n\n        for (i = 0; i < 5; i++)\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "            group->baseY = 200;\n\n        if (index > 14)\n",
+      "new": "            group->baseY = 600;\n\n        if (index > 14)\n"
+    }
+  ],
+  "src/main_board_intro_mode.c": [
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "                    group->baseY = 200;\n",
+      "new": "                    group->baseY = 600;\n"
+    }
+  ],
+  "src/main_board_launcher_and_cutscenes.c": [
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "                group->baseY = 200;\n",
+      "new": "                group->baseY = 600;\n"
+    }
+  ],
+  "src/main_board_pichu_entity.c": [
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "                spriteGroup->baseY = 200;\n",
+      "new": "                spriteGroup->baseY = 600;\n"
+    }
+  ],
+  "src/rayquaza_process3.c": [
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "        gCurrentPinballGame->rouletteBasePos.y = group->baseY;\n        if (group->baseY >= 200)\n            group->baseY = 200;\n",
+      "new": "        gCurrentPinballGame->rouletteBasePos.y = group->baseY;\n        if (group->baseY >= 200)\n            group->baseY = 600;\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "        group->baseY = gCurrentPinballGame->rouletteBasePos.y - 8;\n        if (group->baseY >= 200)\n            group->baseY = 200;\n",
+      "new": "        group->baseY = gCurrentPinballGame->rouletteBasePos.y - 8;\n        if (group->baseY >= 200)\n            group->baseY = 600;\n"
+    }
+  ],
+  "src/sapphire_pond_and_zigzagoon.c": [
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "            group->baseY = 200;\n",
+      "new": "            group->baseY = 600;\n"
+    }
+  ],
+  "src/sapphire_seedot_egg_shop.c": [
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "                group->baseY = 200;\n",
+      "new": "                group->baseY = 600;\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "        group->baseY = 200;\n    }\n",
+      "new": "        group->baseY = 600;\n    }\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "            group->baseY = 200;\n\n        oamSimple = &group->oam[0];\n",
+      "new": "            group->baseY = 600;\n\n        oamSimple = &group->oam[0];\n"
+    },
+    {
+      "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
+      "old": "            group->baseY = 200;\n\n        DmaCopy16(3, gSapphireBoardSeedot_Gfx[gCurrentPinballGame->seedotSpriteFrame[j]],  OBJ_VRAM_ADDR_SEEDOT_ENTITY(j), SIZE_OF_SEEDOT_ENTITY_TILES);\n",
+      "new": "            group->baseY = 600;\n\n        DmaCopy16(3, gSapphireBoardSeedot_Gfx[gCurrentPinballGame->seedotSpriteFrame[j]],  OBJ_VRAM_ADDR_SEEDOT_ENTITY(j), SIZE_OF_SEEDOT_ENTITY_TILES);\n"
     }
   ]
 }

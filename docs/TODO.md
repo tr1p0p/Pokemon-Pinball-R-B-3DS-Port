@@ -1,7 +1,7 @@
 # TODO — suivi de session
 
-**Session** : Phase A — fondation PPU (plan `~/.opencode/plan/PLAN-2026-10-27-rendu-2-bandes.md`)
-**Dernière mise à jour** : 2026-10-27 (A1+A2 faites ; Phase B : oracle gbarecomp opérationnel + `docs/PIEGES.md`)
+**Session** : Phase C — présentation Citro2D (plan `~/.opencode/plan/PLAN-2026-10-27-rendu-2-bandes.md`)
+**Dernière mise à jour** : 2026-10-27 (Phase C ✅ ; constat utilisateur : 85 % du jeu rend correctement — reste bille/lanceur = P4)
 
 Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / décision requise
 
@@ -32,8 +32,8 @@ Trois bugs en cascade, tous trouvés et corrigés (détail `docs/HANDOFF.md`) :
   - `mode1_obj_y_wrap_threshold()` = `max(frame_height,160)` → **232** avec frame_height 232 ✅ comportement voulu bande 1
   - Audits : `mode1_pre_line_source_for_output` (plafond 160) inutile — pas de HDMA ; usages NATIVE dans `render_affine_obj_overlay` = fonction séparée (gc-sections) hors chemin
   - ✅ vérifié via `nm -S` objet (io_snapshots 0x4DF0=19952) + préprocesseur ; Azahar 0 exception
-- [~] **A3. Premier rendu** : rendu branché dans `Platform_PresentFrame()`, intro affichée **droite et aux bonnes couleurs** (rotation LCD corrigée), reste : validation 0 pixel vs mGBA (harnais B3)
-- [ ] **A4. 2 bandes** (232 + 216) + géométrie
+- [x] **A3. Premier rendu** ✅ : rendu branché dans `Platform_PresentFrame()`, intro affichée **droite et aux bonnes couleurs** (rotation LCD corrigée), puis **0 pixel de diff vs mGBA** (B3 : field-select + titre)
+- [x] **A4. 2 bandes** (232 + 216) + géométrie — **opérationnel** (split restagé dans la frame native, `RestageOam` 2 phases : sign-extension `yOffset` + cap dynamique 2026-10-28 ; reste straddle couture)
 - [ ] **A5. Fond — atlas statique par bande** (décision Q1) : `gen_board_atlas.py` (598 + 493 tuiles), test hôte `test_board_atlas.c`, reconstruction de l'index avant chaque rendu
 - [ ] **A6. Sprites — 2 tampons OAM, Y monde reconstruit, SANS patch** (décision Q2) : `Y monde = oamSimple->yOffset + group->baseY` (s16), élagage par bande (41/36 sur 128), duplication à cheval sur 232, gabarit caché par bande, test hôte `test_oam_band.c`
 - [ ] **A7. HUD — 3 modes** (décision Q3) : rendu séparé BG0 seul 240×160 + surimpression C2D, policy dans `view_policy.c`
@@ -55,14 +55,24 @@ Contexte : à 20 FPS le jeu ralentit aussi — 1 loop = 1 tick = 1 VBlankIntrWai
 - [x] **P1b. Instrumentation** : `gPortPerf{Frame,Render,Blit}Us` (moyennes 120 f, `svcGetSystemTick`) — probe GDB ; profil : frame 58,5 ms / render 14,3 / blit 23,5 / logique+vsync ~20
 - [x] **P3 (APPROUVÉ, fait). Pacer frameskip** ✅ — `platform/common/port/frame_pacer.{c,h}` (modèle TMC `old3ds_frame_pacer.c`, dette/clamp 4 périodes/max 3 sauts/sommeil compensatoire, période GBA 16,7427 ms), branché : `port_WaitForNextFrame` (frontière = BeginTick + saut sans vsync), `Port_FrameHook` (present+counter si `Platform_ShouldPresentFrame()`), test hôte **OK** (`platform/tests/test_frame_pacer.c`). **Mesure : 344 ticks/6,3 s ≈ 59,3 Hz de simulation avec seulement ~18,6 FPS présentés (1 présent / 3 ticks)** — jeu à pleine vitesse même si le rendu est lent
 - [x] **P2. Multi-thread rasterizer** ✅ : `-DTMC_3DS` dans les 2 blocs de `build.sh` (avec includes libctru au bloc PPU — `mode1.c` inclut `<3ds.h>`) active la branche déjà présente dans notre copie (chunks 8 lignes, 2 workers, dispatch atomique) — `Platform3DS_IsNew3DS()` / `Platform3DS_CanUseCore1()` fournis par `platform_3ds.c` (`APT_CheckNew3DS` + quota `APT_SetAppCpuTimeLimit` candidats {80,70,50,30}, échec = mono-thread). **Mesuré : `render_us` 14 268 → 7 932 → 4 157 µs (×3,4)**, ~29 FPS présentés (vs 18,6), sim 58-59 Hz intacte, 0 exception
-- [ ] **P3. Pacer frameskip** (modèle TMC `old3ds_frame_pacer.c:92-160`) : dette vs période GBA 59,7275 Hz, tick coûteux → saut présentation + saut vsync (pump seul), max 3 sauts consécutifs, clamp dette 4 périodes → **sim à 60 Hz même à 20-30 FPS** (corrige les animations lentes/figées). Testable hôte comme `old3ds_frame_pacer_test.c`
-- [ ] **P4. Sprites manquants + glitches restants** (piste correctif, pas perf) : dumps OAM/PLTT/tilemap ciblés vs oracle (B3), short loop
-- [ ] **P5. Répartition des éléments sur les 2 écrans + retouche du code** (phase suivante annoncée : Titre logo en haut / press-start+menu en bas, HUD 3 modes, Phase C Citro2D)
+- [x] **P3. Pacer frameskip** (modèle TMC `old3ds_frame_pacer.c:92-160`) — fait, cf. P3 ci-dessus
+- [x] **P4. Sprites manquants + glitches restants** ✅ **(2026-10-27, cause racine corrigée)** — symptômes utilisateur (bille = pictogramme, lanceur absent) : **`struct OamDataSimple` faisait 6 o sous GCC 15 vs 8 o agbcc** → `SpriteGroup` 0x8A au lieu de **0xB8** → les tables asm `spriteGroupAddrs` (pas littéral 0xB8 dans `data/rom_2.s`) lisaient au milieu des groupes voisins = « mix » de sprites. Fix : 10e patch (`patches.json` → `include/types.h`) `__attribute__((aligned(4)))` sur `OamDataSimple` (reproduit le pad agbcc) + **4 `_Static_assert`** dans `gba_ram.c` (8 o / `oam@0x08` / 0xB8 / `spriteGroups@0x2F8`) qui font échouer le build si un upgrade GCC recloue le layout. Validé par l'utilisateur : **« 95 % de rendu correct, plus rien de glitché, tout ce qui manquait est apparu »**.
+  - [ ] **Résidu P4** : pendant le *ball save*, la bille passe **derrière le cadre** → problème de priorité de calques (OBJ vs BG / fenêtre) sur ce point précis — à traiter avec A4/A7 (ordre des couches).
+- [ ] **P5. Répartition des éléments sur les 2 écrans + retouche du code** (titre logo en haut / press-start+menu en bas, HUD 3 modes — **Phase C faite**, fondations prêtes)
 
 Mesures courtes : FPS = barre de statut Azahar (« App: N FPS ») sur `azahar_debug.sh shot`.
 
+## Phase C — Présentation 2 écrans (Citro2D) ✅ 2026-10-27
+
+- [x] `platform/3ds/source/presenter_3ds.c` réécrit : `C3D_Init` + `C2D_Init(128)` + `C2D_Prepare`, cibles **`C2D_CreateScreenTarget`** (haut/bas — coordonnées paysage gérées par la projection tiltée citro2d), texture `C3D_TexInitVRAM` **512×256** RGBA8 + sous-texture 240×160 (formule TMC `top=1…`), transfert `C3D_SyncDisplayTransfer(GX_BUFFER_DIM(512,256))` **à l'intérieur** de la frame (`C3D_FrameBegin(C3D_FRAME_SYNCDRAW)` → `C3D_FrameEnd(GX_CMDLIST_FLUSH)`), **TEV ABGR 3 étapes** (`configureAbgrTexEnv`, copié TMC), cache CPU `svcStoreProcessDataCache(CUR_PROCESS_HANDLE,…)` avant le DMA GPU.
+- [x] **Écran bas = miroir du board** (choix utilisateur — remplacé par le HUD en A7/D8). Repli conservé : si l'init GPU échoue → ancien blit CPU (message `PHASE_C` sur stdout, jamais d'écran noir muet).
+- [x] `platform/tools/build.sh` (`link_elf`) : `-lcitro2d -lcitro3d` avant `-lctru` (devkitPro citro2d 1.7.0 / citro3d 1.7.1, headers dans `libctru/include` avec `citro2d.h`/`tex3ds.h`).
+- [x] **Piège payé** : `sFrame` en `.bss` (codebin à 0x0091B200) → échec **à chaque** transfert GX (`Unknown virtual address @ …`, Azahar `gpu.cpp VirtualToPhysicalAddress`) → texture vide → **les 2 écrans noirs**. Fix : `linearMemAlign(…,128)` (heap linéaire = le seul que GX sait traduire — même choix que TMC `linearMemAlign`).
+- [x] Mesures : `blit_us` **23 500 → 7 866-12 858 µs** (le restant est majoritairement l'attente GPU/vsync), `render_us` 4 106-4 137 (P2 intact), `frame_us=33441` = cadence **30 FPS verrouillée** (vs 20-31 avant = non-régression ; le verrouillage à 2 variances de vsync est à creuser avec P5).
+- [x] Validé Azahar (shots `phase_c_01→03`) : les 2 écrans rendent, texte droit (« SAVER »), couleurs justes (TEV OK), 0 erreur GX, 30 FPS.
+
 ## Phases suivantes (rappel du plan)
-- **C** : présentation 3DS (citro2d, 2 textures 512×256, TEV ABGR)
+- ~~**C** : présentation 3DS (citro2d, 2 textures 512×256, TEV ABGR)~~ — **✅ faite (section ci-dessus)**
 - **D** : zoom sharp-bilinear 2 passes (décision Q5)
 - **E** : caméra/scroll/HUD/registres (§4.2 du PLAN)
 - **F** : gyro, audio (agbplay_core), packaging
@@ -96,3 +106,7 @@ Mesures courtes : FPS = barre de statut Azahar (« App: N FPS ») sur `azahar_de
 | 17:0x | **B3 validé** : `b3_compare.py --offset 370` (l'auto +341 était faux : ancre bytes ambiguë sur boots statiques ; vraie valeur mesurée via systemFrameCount) → **mémoire octet à octet identique** aux ticks 700/2100/3000/3500 (VRAM/palettes/OAM/IO) ; replay `300:A,700:START,900:A,1300:A` = field-select des deux côtés |
 | 17:3x | **Diff pixel M2 : 0 px de différence** après 2 correctifs PPU prouvés : (1) expansion couleur `v<<3` → `(v<<3)\|(v>>2)` (mGBA) — 91 % des pixels divergeaient, delta = `v>>2` par canal ; (2) fondu BLDALPHA en 5 bits (fidèle GBATEK) → **8 bits** comme mGBA (`(a*eva+b*evb)>>4`) — panneau field-select port 120,80,40 vs oracle 127,86,41 = formule 8 bits exacte. `b3_compare.py` gagne `--offset` + dump automatique `sFrame` |
 | fin | **Fin de session** — symptômes board NON traités (bille wireframe, lanceur, HUD, écran bas) : le replay n'atteint pas la board (le 2e A ne confirme pas) ; prochaine session = voir **HANDOFF §2-§4** ; repo git initialisé (66 fichiers, Refs/build/ROMs ignorés) |
+| 21:5x | **Constat utilisateur (reprise)** : terrain corrigé entre-temps par D1/D2/couleur/fondu — « **85 % du jeu rend correctement ; il manque juste la bille (pictogramme = swap) et le lanceur** » → P4. **Instruction : passer à la suite du plan, fini l'instrumentation/oracle — l'utilisateur fait foi.** `.gitignore` : `Refs/` retiré de l'ignore (demande utilisateur — visible pour ses prompts ; projet pas encore poussé) |
+| 22:0x | **Phase C ✅** : `presenter_3ds.c` réécrit (citro2d : `C2D_CreateScreenTarget` 2 écrans, texture 512×256, transfert GX `GX_BUFFER_DIM(512,256)` dans la frame, TEV ABGR 3 étages TMC, `svcStoreProcessDataCache` avant DMA), `build.sh` `-lcitro2d -lcitro3d`, écran bas = **miroir** (choix utilisateur). **Piège payé** : `sFrame` en `.bss` codebin → `Unknown virtual address` à chaque transfert GX → 2 écrans noirs ; fix = `linearMemAlign` (GX ne traduit que le heap linéaire). Mesures : blit **23 500 → 7 866-12 858 µs**, render 4 106-4 137 (P2 intact), cadence 30 FPS (vs 20-31 avant). Validé Azahar : 2 écrans, texte droit, couleurs justes, 0 erreur GX (shots `phase_c_01→03`) |
+| 22:3x | **P4 ✅ cause racine corrigée** : 4 `_Static_assert` ajoutés (`gba_ram.c`) → **`OamDataSimple` = 6 o chez GCC 15 vs 8 o agbcc** → `SpriteGroup` 0x8A vs **0xB8** → tables asm `spriteGroupAddrs` (pas 0xB8) au milieu des groupes voisins = « mix bille/pictogramme ». Fix = 10e patch `include/types.h` `__attribute__((aligned(4)))` ; build 77/77. **Validé utilisateur : « plus rien de glitché, tout ce qui manquait est apparu » → 95 % de rendu**. Résidu noté : bille **derrière le cadre pendant le ball save** (priorité de calques) |
+| 23:0x | **A4 analysé, code non commencé** (contexte de session épuisé) : cartographie complète (5 sites caméra, culling seuils, VCountIntr HUD, budget OAM 364>128, formule OAM uniforme `y = yOffset + baseY`) → **brief d'implémentation complet = `docs/HANDOFF.md` §6** ; prochaine session = A4 dans l'ordre 1→6 du brief |

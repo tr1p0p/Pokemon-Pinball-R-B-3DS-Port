@@ -340,6 +340,7 @@ link_elf() {
         name="$(basename "$src" .c)"
         "$CC" $ARCH $CFLAGS_COMMON -c -o "$OBJ/port/3ds_$name.o" "$src" \
                -I "$COMMON_INC" \
+               -I "$OVERLAY/include" \
                -I "$REPO_ROOT/platform/common/view" \
                -I "$REPO_ROOT/platform/common/ppu/include" \
                -DMODE1_GBA_HEIGHT=232 \
@@ -368,13 +369,17 @@ link_elf() {
     # fichier pour pourquoi 3dsxtool refuse l'ELF avec --emit-relocs.
     # -flto ici est obligatoire : le LTO s'execute au moment du lien
     # (objets PPU compiles en bytecode dans l'etape precedente).
+    # Phase C : citro2d/citro3d pour la presentation des 2 ecrans
+    # (presenter_3ds.c). Ordre des dependances : citro2d -> citro3d -> ctru.
+    # Les headers sont dans libctru/include (citro2d.h, citro3d.h, tex3ds.h)
+    # deja passes en -I plus haut.
     "$CC" -specs="$REPO_ROOT/platform/tools/3dsx_norel.specs" \
           -T "$REPO_ROOT/platform/tools/spritegroup_aliases.ld" \
           -T "$REPO_ROOT/platform/tools/m4a_params.ld" \
           $ARCH $CFLAGS_COMMON -flto \
           -Wl,-Map,"$BUILD/pinball_port.map" \
           -o "$BUILD/pinball_port.elf" "${all_objs[@]}" \
-          -L"$DEVKITPRO/libctru/lib" -lctru -lm \
+          -L"$DEVKITPRO/libctru/lib" -lcitro2d -lcitro3d -lctru -lm \
         || die "Echec linkage"
 
     log "ELF : $(du -h "$BUILD/pinball_port.elf" | cut -f1)"
