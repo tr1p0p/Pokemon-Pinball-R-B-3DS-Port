@@ -45,8 +45,10 @@ void port_DmaTransfer(uint32_t src_addr, uint32_t dest_addr, uint32_t control) {
     /* Destination : adresse GBA → stockage simulé, pointeur C natif
      * (gOamBuffer, gBG0TilemapBuffer, ...) → tel quel (audit D1 : le
      * refus silencieux des destinations natives cassait ~200 copies du
-     * jeu — templates OAM, tilemaps, fondus). NULL = rien à écrire. */
-    uint8_t* dest = gba_ResolveCopyDest(dest_addr);
+     * jeu — templates OAM, tilemaps, fondus). NULL = rien à écrire.
+     * size = total_bytes : route unique si ça tient dans la zone (sinon
+     * wipe = chemin gVram, cf. gba_ResolveCopyDest). */
+    uint8_t* dest = gba_ResolveCopyDest(dest_addr, total_bytes);
     if (dest == NULL) {
         return;
     }
@@ -111,7 +113,7 @@ void port_DmaFillTransfer(uint32_t dest_addr, uint32_t control, uint32_t value) 
     }
     const bool is32 = (cnt & DMA_32BIT) != 0;
 
-    uint8_t* dest = gba_ResolveCopyDest(dest_addr);
+    uint8_t* dest = gba_ResolveCopyDest(dest_addr, units * (is32 ? 4u : 2u));
     if (dest == NULL) {
         return;
     }

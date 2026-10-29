@@ -49,8 +49,12 @@ const void* gba_ResolveCopySrc(const void* src, uint32_t size);
 /* Résolution d'une destination de copie : symétrique de la source —
  * adresse GBA → stockage simulé, pointeur C natif (gOamBuffer, ...) →
  * tel quel. SANS ça, tout DMA vers un symbole du jeu était ignoré
- * silencieusement (audit D1 : sprites/BG cassés). NULL = rien à écrire. */
-uint8_t* gba_ResolveCopyDest(uint32_t addr);
+ * silencieusement (audit D1 : sprites/BG cassés). NULL = rien à écrire.
+ * size = octets à écrire : une écriture plus grande que la zone routée
+ * (ex. DmaFill VRAM complet 0x18000 depuis 0x06000000 — FadeOutScreen)
+ * n'est JAMAIS routée (sinon memset hors-zone = smash BSS : store pool
+ * /ombre) : elle part en gVram display, le store game reste intact. */
+uint8_t* gba_ResolveCopyDest(uint32_t addr, uint32_t size);
 
 /* Accès à l'IWRAM GBA (0x03000000-0x03007FFF) par offset interne
  * (0x0000-0x7FFF). Utilisé par SOUND_INFO_PTR / INTR_CHECK /

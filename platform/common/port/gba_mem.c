@@ -95,14 +95,14 @@ uint8_t* gba_MemPtr(uint32_t addr) {
 }
 
 void gba_MemClear(uint32_t addr, uint32_t size) {
-    uint8_t* ptr = gba_ResolveCopyDest(addr);
+    uint8_t* ptr = gba_ResolveCopyDest(addr, size);
     if (ptr != NULL) {
         memset(ptr, 0, size);
     }
 }
 
 void gba_MemCopy(uint32_t dest_addr, const void* src, uint32_t size) {
-    uint8_t* dest = gba_ResolveCopyDest(dest_addr);
+    uint8_t* dest = gba_ResolveCopyDest(dest_addr, size);
     if (dest != NULL) {
         memcpy(dest, src, size);
     }
@@ -141,7 +141,15 @@ const void* gba_ResolveCopySrc(const void* src, uint32_t size) {
     return src;
 }
 
-uint8_t* gba_ResolveCopyDest(uint32_t addr) {
+/* Fin de zone routée pour un offset gVram (0 = pas une zone routable). */
+static uint32_t gba_RouteZoneEnd(uint32_t off) {
+    if (off < 0x1000u) return 0x1000u;
+    if (off >= 0x3000u && off < 0x4000u) return 0x4000u;
+    if (off >= 0xD800u && off < 0x10000u) return 0x10000u;
+    return 0;
+}
+
+uint8_t* gba_ResolveCopyDest(uint32_t addr, uint32_t size) {
     /* Symétrique à gba_ResolveCopySrc : une adresse GBA est résolue vers
      * le stockage simulé, un pointeur C NATIF (gOamBuffer,
      * gBG0TilemapBuffer, gPaletteFadeBuffers, ...) est utilisé tel quel.
@@ -158,15 +166,26 @@ uint8_t* gba_ResolveCopyDest(uint32_t addr) {
      * (jamais gVram, qui porte le pool déjà encodé — re-capturer depuis
      * gVram = la "couche qui clignote", bug payé). Pre-capture : ecriture
      * gVram normale + armement du rebuild. L'anneau BG3 (0x8000..0xD800)
-     * n'est pas lu par board_split : ni route ni dirty. */
+     * n'est pas lu par board_split : ni route ni dirty.
+     * BUG PAYÉ (2026-10-29) : la route ignorait la TAILLE — un wipe
+     * DmaFill16(0, VRAM, VRAM_SIZE) routé sur sOrig3 (4 Ko) memset 96 Ko
+     * depuis le store → smash du pool/ombre + store game zéro (FadeOut
+     * en end-of-ball). Une écriture qui déborde la zone n'est plus
+     * routée : elle part en gVram (display, Fill recompose) et le store
+     * game reste intact (le jeu recharge ses maps ensuite). */
     {
+        uint32_t off;
         uint8_t* routed = port_BoardSplit_RouteVram(addr);
         if (routed != NULL) {
-            /* Écriture SEULEMENT à ce point (Dest) : armement précis +
-             * témoin pour le probe GDB (qui écrit à chaque frame ?). */
-            port_BoardSplit_MarkWriteAt(addr);
-            gPortSplitLastWrite = addr;
-            return routed;
+            off = addr - GBA_VRAM_START;
+            if (size <= gba_RouteZoneEnd(off) - off) {
+                /* Écriture SEULEMENT à ce point (Dest) : armement précis +
+                 * témoin pour le probe GDB (qui écrit à chaque frame ?). */
+                port_BoardSplit_MarkWriteAt(addr);
+                gPortSplitLastWrite = addr;
+                return routed;
+            }
+            /* Débordement : tomber dans le chemin gVram ci-dessous. */
         }
     }
     if (addr >= GBA_VRAM_START && addr < GBA_VRAM_END) {

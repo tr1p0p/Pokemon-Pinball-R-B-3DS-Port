@@ -1,9 +1,33 @@
 # TODO — suivi de session
 
-**Session** : Phase C — présentation Citro2D (plan `~/.opencode/plan/PLAN-2026-10-27-rendu-2-bandes.md`)
-**Dernière mise à jour** : 2026-10-27 (Phase C ✅ ; constat utilisateur : 85 % du jeu rend correctement — reste bille/lanceur = P4)
+**Session courante** : stabilisation visuelle (plan `~/.opencode/plan/PLAN-2026-10-29-suite-stabilisation.md`)
+**Dernière mise à jour** : 2026-10-29 (voir bloc ci-dessous ; historique Phase C 2026-10-27)
 
 Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / décision requise
+
+---
+
+## Session 2026-10-29 — stabilisation visuelle ✅ (détail : `docs/HANDOFF.md` §2)
+
+Verdict utilisateur : « Quasi tout est réglé, la board s'affiche bien et
+le jeu se joue, plus de ghost, évolution massive » — 30 FPS constants,
+capture `session_finale_2026-10-29.png`.
+
+- [x] **Bruit BG** : racine = `flipH`/`flipV` non-GBA dans `board_split.c` → flips GBA réels (preuve : `check_board_data.py`)
+- [x] **FPS 30→20** : `ApplyBg1Art` O(dirty×cellules)×4 fills → inversé O(cellules)
+- [x] **Sprites manquants** (lanceur/boxer/linoone) : gates `cameraYViewport` de `ruby_process3_entities.c` (+ saphir ×7 dont formes inversées) ouverts
+- [x] **Softlock catch + cases absentes** : gel `cameraYViewport=80` supprimé (scroll bannières + seuil >138 bloqués) — positions vérifiées indépendantes de YV
+- [x] **Ghosts (FX de mode en position template)** : force-TRUE A4 supprimé → sémantique GBA d'origine + culling ouvert (process0 ×14, indicateurs ×81 `hudSpriteBaseY`, edge/lanceur)
+- [x] **Wipe VRAM smash BSS** (`sOrig3` zéro) : `gba_ResolveCopyDest(addr,size)` — routé seulement si ça tient dans la zone
+- [x] **Durcissement pool** : 1023 / slot 0 transparent / OOM sentinelle / re-capture par zone + invariant `ZoneMapsPristine` (binaires 2 champs)
+- [x] **Outils permanents** : `platform/tools/gdb/{dump_board,check_board_data,obj_state,parks_audit,dma_obj_watch}` ; 82 patchs / 0 échec
+
+- [ ] **L1. Lanceur en « sprite alpha »** : sprites coupés au bord monde x=240 (calcul identique GBA) → **comparer oracle mGBA d'abord**
+- [ ] **L2. Placements d'éléments/animations** : certains en haut au lieu d'en bas (Y monde / straddle 232)
+- [ ] **L3. Field select : éléments manquants** — scène non-split, jamais investiguée
+- [ ] **L4. Traînées FX_BASE + mix DMA inter-champs** : `dma_obj_watch.gdb` prêt, pas déclenché
+- [ ] **L5. Validations** : cycle end-of-ball sans `sOrig3` muet (watch) / `RECAP=0` ; saphir (gates + FX 44-47)
+- [ ] Puis suite plan : straddle 232 → blend R4 → HUD A7 → view_policy/xBRZ → son
 
 ---
 

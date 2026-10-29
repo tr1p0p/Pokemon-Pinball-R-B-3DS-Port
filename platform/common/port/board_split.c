@@ -61,7 +61,10 @@ extern u8 gBoardBGTileBufferAlt[32 * 0x400];
 #define VRAM_POOL 0x8000u       /* blocs char 2-3 : pools par passe */
 #define VRAM_BG1_SRC 0xD800u    /* tuiles BG1 lignes 22..31 (source) */
 
-#define POOL_MAX_TILES 900      /* mesuré 785 max + slots ombre */
+/* 1023 = plafond utile : l'entry de map porte l'idx sur 10 bits et 1023
+ * slots laissent TOUJOURS au moins 1 bucket libre dans sHt[1024] (100 %
+ * de charge = probing infini). Mesuré 785 max + slots ombre. */
+#define POOL_MAX_TILES 1023
 #define OAM_SLOTS 128
 
 /* Clé-ombre : BG_ADDR_FOR_BOARD_WRAP patché = 0x06020000 + d*1024 + x*32
@@ -86,6 +89,7 @@ static u8 sShadow[SHADOW_BYTES];
 static int sCurBand;             /* bande en construction (Reencode) */
 static int sLastFillBand = -1;   /* derniere bande remplie (verif gVram) */
 static u64 sBg1ArtDirty[5];      /* bits 0..319 : tuiles art BG1 modifiées */
+static int ZoneMapsPristine(int zone); /* garde re-capture (déf. plus bas) */
 
 /* Sources BG1 en ROM (liées dans l'ELF, cf. data/board_data/*.inc). */
 extern const u8 gRubyBoardBG1Tiles[];
@@ -94,6 +98,12 @@ extern const u8 gSapphireBoardBG1Tiles[];
 /* Diagnostics lus via GDB (perf_probe) : OAM packé par bande, rebuilds. */
 volatile unsigned gPortOamBandCount[BOARD_BAND_COUNT];
 volatile unsigned gPortSplitRebuilds;
+/* Filets (session 2026-10-29) : pool saturé (cellules dégradées en tuile
+ * zéro) + tentatives de re-capture depuis nos propres maps encodées
+ * (racine du « bruit BG » — refusées par ZoneMapsPristine). */
+volatile unsigned gPortSplitPoolOom;
+volatile unsigned gPortSplitRecaptures;
+volatile unsigned gPortSplitPoolCount[BOARD_BAND_COUNT];
 
 /* --- API de contrôle --------------------------------------------------- */
 
@@ -177,17 +187,30 @@ void port_BoardSplit_MarkWriteAt(uint32_t addr) {
 
 /* --- canonicalisation des tuiles (groupe {t, h, v, hv}) ---------------- */
 
+/* Flips GBA RÉELS : le renderer applique le miroir pixel (pix0 = nibble
+ * BAS de l'octet 0). BUG PAYÉ (2026-10-29) : les versions « nibble seul »
+ * (flipH) et « renverse les 16 premiers octets » (flipV) formaient un
+ * groupe de canonisation auto-cohérent MAIS qui n'était pas le groupe
+ * GBA → pool + entries cohérents entre eux, faux à l'affichage
+ * (55 % des cellules = « bruit BG massif » sur PPU et natif). */
 static void flipH(u8* t) {
-    for (int i = 0; i < 32; i++) {
-        u8 b = t[i];
-        t[i] = (u8)((b << 4) | (b >> 4));
+    for (int r = 0; r < 8; r++) {
+        u8* p = t + r * 4;
+        u8 a = p[0], b = p[1], c = p[2], d = p[3];
+        p[0] = (u8)((d << 4) | (d >> 4));
+        p[1] = (u8)((c << 4) | (c >> 4));
+        p[2] = (u8)((b << 4) | (b >> 4));
+        p[3] = (u8)((a << 4) | (a >> 4));
     }
 }
 
 static void flipV(u8* t) {
-    for (int i = 0; i < 16; i += 4) {
-        u8 a = t[i], b = t[i + 1], c = t[i + 2], d = t[i + 3];
-        t[i] = d; t[i + 1] = c; t[i + 2] = b; t[i + 3] = a;
+    for (int r = 0; r < 4; r++) {
+        u8* p = t + r * 4, * q = t + (7 - r) * 4;
+        u8 tmp;
+        for (int k = 0; k < 4; k++) {
+            tmp = p[k]; p[k] = q[k]; q[k] = tmp;
+        }
     }
 }
 
@@ -216,10 +239,22 @@ static void flipsToGet(const u8* rep, const u8* t, int* h, int* v) {
 
 /* --- pool (hachage ouverture linéaire) --------------------------------- */
 
+/* 0xFFFF = OOM. JAMAIS 0 : le slot 0 est la tuile transparente réservée
+ * (BuildBand) — y retomber affichait la tuile 0 en boucle (« tuiles 8×8
+ * parasites en régions »). La saturation est testée AVANT le probing :
+ * sinon, à 100 % de charge, la boucle ne trouve plus jamais bucket vide. */
 static u16 PoolFindOrAdd(int band, const u8* tile) {
     u16 h = 0;
     for (int i = 0; i < 32; i++) h = (u16)(h * 3 + tile[i]);
     h &= 1023;
+    if (sPoolCount[band] >= POOL_MAX_TILES) {
+        for (;;) {
+            u16 e = sHt[band][h];
+            if (e == 0) return 0xFFFF;
+            if (memcmp(&sPage[band][(e - 1) * 32], tile, 32) == 0) return (u16)(e - 1);
+            h = (u16)((h + 1) & 1023);
+        }
+    }
     for (;;) {
         u16 e = sHt[band][h];
         if (e == 0) break;
@@ -228,7 +263,6 @@ static u16 PoolFindOrAdd(int band, const u8* tile) {
     }
     {
         u16 slot = sPoolCount[band];
-        if (slot >= POOL_MAX_TILES) return 0;   /* OOM : écran visible + resserrement */
         memcpy(&sPage[band][slot * 32], tile, 32);
         sPoolCount[band] = (u16)(slot + 1);
         sHt[band][h] = (u16)(slot + 1);
@@ -246,6 +280,10 @@ static u16 Reencode(u16 entry, const u8* art, u8* work) {
     canonOf(work, rep);
     {
         u16 slot = PoolFindOrAdd(sCurBand, rep);
+        if (slot == 0xFFFF) {
+            gPortSplitPoolOom++;
+            slot = 0;           /* cellule -> tuile zéro : invisible, jamais du garbage */
+        }
         flipsToGet(rep, work, &h, &v);
         return (u16)((entry & 0xF000u) | slot | ((u16)h << 10) | ((u16)v << 11));
     }
@@ -271,30 +309,29 @@ static int StoreMatchesGvram(void) {
 
 /* Re-encode CIBLÉ des cellules BG1 qui pointent les tuiles d'art
  * modifiées (anim écrites en direct dans sBg1Src par la route) : quelques
- * cellules, pas les 1792 d'un rebuild. */
+ * cellules, pas les 1792 d'un rebuild.
+ * INVERSION (perf 2026-10-29) : la boucle d'origine était
+ * O(tuiles sales × cellules) par fill — depuis l'ouverture des gates
+ * indicateurs (~150 DMA d'art/frame au lieu de ~7) cela coûtait
+ * ~25 ms/frame (FPS 30 → 20). O(cellules) équivalent : chaque cellule a
+ * au plus un t (idx-704), le résultat est identique. */
 static void ApplyBg1Art(int band) {
     const u16 lo = (band == BOARD_BAND_TOP) ? 0 : (BOARD_SPLIT_Y / 8);
     const u16 hi = (band == BOARD_BAND_TOP) ? (BOARD_SPLIT_Y / 8) : BOARD_ROWS;
     u8 work[32];
-    int w;
-    for (w = 0; w < 5; w++) {
-        u64 bits = sBg1ArtDirty[w];
-        while (bits) {
-            int tz = __builtin_ctzll(bits);
-            u16 t = (u16)((w << 6) + tz);
-            u16 d, c;
-            bits &= bits - 1;
+    u16 d, c;
+    sCurBand = band;
+    for (d = lo; d < hi; d++) {
+        for (c = 0; c < 32; c++) {
+            u16 entry = sOrig1[d * 32 + c];
+            u16 idx = entry & 0x3FF;
+            u16 t;
+            if (idx < 704) continue;
+            t = (u16)(idx - 704);
             if (t >= 320) continue;
-            sCurBand = band;
-            for (d = lo; d < hi; d++) {
-                for (c = 0; c < 32; c++) {
-                    u16 entry = sOrig1[d * 32 + c];
-                    u16 idx = entry & 0x3FF;
-                    if (idx != (u16)(704 + t)) continue;
-                    sMap1[band][d * 32 + c] =
-                        Reencode(entry, &sBg1Src[t * 32], work);
-                }
-            }
+            if (!(sBg1ArtDirty[t >> 6] & ((u64)1 << (t & 63)))) continue;
+            sMap1[band][d * 32 + c] =
+                Reencode(entry, &sBg1Src[t * 32], work);
         }
     }
 }
@@ -317,8 +354,21 @@ static void BuildBand(int band) {
         }
     }
     if (!sOrigValid) {
-        memcpy(sOrig3, &gVram[VRAM_BG3_MAP], MAP_U16 * 2);
-        memcpy(sOrig1, &gVram[VRAM_BG1_MAP], MAP_U16 * 2);
+        /* Re-capture PAR ZONE, protégée par l'invariant : l'ancien code
+         * recapturait les 2 zones en bloc dès qu'UNE DIFFÉRAIT — l'autre
+         * reprenait gVram = nos maps encodées → sOrig poisonné → bruit
+         * BG en régions. Si une zone n'est pas pristine, on garde le
+         * store (il porte les vraies écritures jeu routées ici). */
+        if (ZoneMapsPristine(0)) {
+            memcpy(sOrig3, &gVram[VRAM_BG3_MAP], MAP_U16 * 2);
+        } else {
+            gPortSplitRecaptures++;
+        }
+        if (ZoneMapsPristine(1)) {
+            memcpy(sOrig1, &gVram[VRAM_BG1_MAP], MAP_U16 * 2);
+        } else {
+            gPortSplitRecaptures++;
+        }
         sOrigValid = 1;
     }
     {   /* BG1 : capture depuis LE ROM, jamais gVram — des le premier fill,
@@ -342,6 +392,10 @@ static void BuildBand(int band) {
     sPoolCount[band] = 0;
     memset(sHt[band], 0, sizeof(sHt[band]));
     memset(sPage[band], 0, sizeof(sPage[band]));
+    /* Slot 0 réservé = tuile zéro (transparente) : filet OOM, hash d'une
+     * tuile nulle = 0 → sHt[0] = slot+1 = 1. */
+    sPoolCount[band] = 1;
+    sHt[band][0] = 1;
 
     sCurBand = band;
 
@@ -383,6 +437,31 @@ static void BuildBand(int band) {
 }
 
 /* --- remplissage gVram par passe --------------------------------------- */
+
+/* gVram porte-t-il les tilemaps DU JEU (et pas nos maps encodées) ?
+ * Invariants mesurés sur ruby ET sapphire (data/board_data + binaires
+ * graphics/stage/<field>/{bg3,bg1}_tilemap.bin) :
+ *   BG3 : idx == ((d+10)%22)*32 + c sur les 56 rangées board, 0 au-delà ;
+ *   BG1 : idx >= 704 partout (704 = tuile zéro transparente).
+ * Une entry « slot de pool » (= notre propre écriture) ferait échouer
+ * l'invariant : re-capturer depuis là = sOrig = pool encodé → art
+ * désindexé en régions = le « bruit BG ». Refusée : on garde le store. */
+static int ZoneMapsPristine(int zone) {
+    const u16* map = (const u16*)&gVram[zone ? VRAM_BG1_MAP : VRAM_BG3_MAP];
+    int d, c;
+    for (d = 0; d < 64; d++) {
+        for (c = 0; c < 32; c++) {
+            u16 idx = map[d * 32 + c] & 0x3FFu;
+            if (zone) {
+                if (idx < 704) return 0;
+            } else {
+                u16 expect = (d < BOARD_ROWS) ? (u16)(((d + 10) % 22) * 32 + c) : 0;
+                if (idx != expect) return 0;
+            }
+        }
+    }
+    return 1;
+}
 
 void port_BoardSplit_Fill(int band) {
     const u16 lo = (band == BOARD_BAND_TOP) ? 0 : (BOARD_SPLIT_Y / 8);
@@ -426,6 +505,12 @@ void port_BoardSplit_Fill(int band) {
             {
                 u16 slot = PoolFindOrAdd(band, cell);
                 u16* mapE = &((u16*)&gVram[VRAM_BG3_MAP])[row * 32 + c];
+                if (slot == 0xFFFF) {
+                    /* Saturation : laisser la cellule terrain (jamais
+                     * réécrire le slot 0 = filet des OOM). */
+                    gPortSplitPoolOom++;
+                    continue;
+                }
                 memcpy(&gVram[VRAM_POOL + slot * 32], cell, 32);
                 *mapE = (u16)((*mapE & 0xF000u) | slot);
                 /* Miroir dans sMap3 : la verif d'inactivité compare gVram
@@ -435,6 +520,7 @@ void port_BoardSplit_Fill(int band) {
             }
         }
     }
+    gPortSplitPoolCount[band] = sPoolCount[band];
 
     /* Les 2 bandes ont appliqué les bits (fill = bande 0 puis 1). */
     if (band != BOARD_BAND_TOP) {

@@ -108,7 +108,7 @@ D2 split Y=232 · caméra supprimée (monde absolu) · xBRZ/view_policy = Axe 4 
 HUD 3 modes (D8), défaut = bande basse · audio agbplay_core · cible 3DS+ROM USA ·
 PRATIQUES.md fait foi (hot paths entiers, pas de div flottant, arch flags R10).
 
-## 5. État au 2026-10-28 — dette ouverte
+## 5. État au 2026-10-29 — dette ouverte
 
 **Fait** : Phase C Citro2D (blit 23,5 → 7,9-12,9 ms), P4 mix de sprites corrigé
 (padding `OamDataSimple`), A4 split 2 bandes opérationnel (restage OAM, pages de
@@ -178,28 +178,67 @@ chaque frame sur toute la table, quelle que soit la position de la bille
 `YV=80` (gelé, camBase=62), `perf_frame=33441 µs = 30 FPS stable`,
 `gpustats=0e4f0505`. Résultat : sprites corrects partout sur le board quel
 que soit le mouvement de la bille.
+⚠️ **Gel SUPPRIMÉ le 2026-10-29** : il bloquait la logique clé sur
+`cameraYViewport` (scroll des bannières = séquence catch, seuil
+`>138` de `CheckCatchTileRevealState`) → softlock. Remplacé par
+**l'ouverture systématique des gates de culling** (voir ci-dessous).
 
-**Dette ouverte (état 2026-10-29, capture `session_finale_s2`)** :
-- **Bruit BG massif** : couche BG dégradée sur les 2 écrans — suspect n°1 :
-  le store d'écritures dynamiques (`port_BoardSplit_RouteVram`/shadow keys
-  fusionnées à chaque `Fill`).
-- **Traînées/cadres glitchés** (SAVE/CATCH...) : panneaux OBJ — même famille
-  que le scramble de panneaux (décodage tuiles multi-lettres ou écriture
-  buffer locale), à auditor.
-- **Glitches « venus d'autres terrains »** : DMA OBJ croisés sur régions VRAM
-  partagées (ex. tuile bumpers 372 écrasée à 0 par un autre écrivain) — audit
-  des plages `OBJ_VRAM_ADDR_*` par champ.
-- Sprites « hold » côté gauche écran haut (restants de l'ère caméra) — à
-  re-vérifier après les fixes ci-dessus.
-- `hudSpriteBaseY` suit YV=80 (chaîne HUD : à surveiller si HUD positionnel
-  dérive).
-- straddle couture Y=232 (sprites traversants coupés — cas Pinball-NS).
-- `y=200/244` littéraux restants hors patchs (parks écran non déwrapés).
+**Session 2026-10-29 — stabilisation visuelle (7 racines, tous
+confirmés par dump/recon offline) :**
+1. **Bruit BG = `flipH`/`flipV` non-GBA** dans `board_split.c`
+   (nibble-swap sans ordre d'octets / 16 premiers octets) — canon
+   auto-cohérent mais faux à l'affichage, **identique PPU et natif** →
+   flips GBA réels (509/928 cellules réparées en bande 0).
+2. **FPS 30→20 = `ApplyBg1Art`** O(tuiles sales × cellules) ×4 fills
+   après l'ouverture des gates indicateurs → inversé en O(cellules).
+3. **Sprites manquants = gates `cameraYViewport >115/>130/>168`** de
+   `ruby_process3_entities.c` (boxer/linoone/lanceur jamais appelés à
+   YV=80) + saphir ×7 dont **formes inversées `if (0x76 < YV)`**.
+4. **Softlock catch/cases absentes = gel YV** (scroll bannières +
+   seuil >138) → gel supprimé ; vérifié : `cameraYViewport` ne sert
+   qu'aux gates/`hudSpriteBaseY`/debug, **jamais aux positions**
+   (`cameraYOffset=0` A4 + `cameraXOffset≈0` restent les termes de
+   position).
+5. **Ghosts = force-TRUE A4** (tous groupes actifs chaque frame =
+   écrasement de la machine d'état GBA, FX de mode en position
+   template) → patches force-TRUE **supprimés**, sémantique d'origine
+   restaurée + culling ouvert : process0 ×14, indicateurs ×81
+   `hudSpriteBaseY`, edge/lanceur, ruby/saphir process3.
+6. **Wipe VRAM (`FadeOutScreen` 0x18000) routé sans la taille** →
+   memset 96 Ko depuis `sOrig3` = smash BSS + store zéro →
+   `gba_ResolveCopyDest(addr,size)` : routé seulement si l'écriture
+   tient dans la zone (sinon gVram display).
+7. **Durcissement pool** : 1023 tuiles (10 bits − bucket libre), slot 0
+   = tuile zéro réservée, OOM → sentinelle 0xFFFF, re-capture **par
+   zone** garde par invariant (`ZoneMapsPristine`, mesuré sur les
+   binaires des 2 champs). Outils : `platform/tools/gdb/`
+   (`dump_board.gdb` + `check_board_data.py` = **assert de la couche
+   données BG** — invisible au diff PPU-vs-GPU, `obj_state` +
+   `parks_audit`, `dma_obj_watch`).
+Résultat utilisateur : « Quasi tout est réglé, le jeu se joue, plus de
+ghost, évolution massive » — capture `session_finale_2026-10-29.png`,
+30 FPS constants (`frame=33441`).
 
-**À venir (prochaine session)** : bruit BG (RouteVram/Fill) → traînées
-panneaux → mix DMA inter-champs → straddle → diff PPU-vs-GPU par bascule
-`gPortNativeGpu` → blend BLDCNT/BLDY (R4) → batching FastCells si Old3DS
-(R6) → A7 HUD natif + view_policy (Axe 4) → son.
+**Dette ouverte (état 2026-10-29, capture `session_finale_2026-10-29`)** :
+- **Lanceur en « sprite alpha »** : ses 3 sprites (monde x 231/235/247)
+  sont coupés par le bord x=240 — **le calcul est identique GBA**
+  (camX≈0) → comparer à l'oracle mGBA avant tout patch.
+- **Placements d'éléments/animations** : certains en haut au lieu d'en
+  bas (constat utilisateur) — suspects : straddle Y=232 / Y monde.
+- **Écran de terrain (field select) : éléments manquants** — scène
+  non-split, jamais investiguée.
+- Traînées/cadres FX_BASE (panneaux SAVE/CATCH) — à re-vérifier après
+  les fixes (ball-save revenu ✓) ; `dma_obj_watch.gdb` prêt.
+- **Mix DMA inter-champs** (tuile bumpers 372 écrasée — audit plages
+  `OBJ_VRAM_ADDR_*`) — outil prêt, pas déclenché.
+- Validation **saphir** (gates inversées + FX 44-47 saphir) et
+  confirmation wipe en fin de partie (`watch &sOrig3` doit rester muet).
+- straddle couture Y=232 (sprites traversants — cas Pinball-NS).
+
+**À venir (prochaine session)** : placements Y + lanceur (vs oracle) →
+field select → traînées FX_BASE + mix DMA inter-champs (watchs prêts) →
+straddle → blend BLDCNT/BLDY (R4) → batching FastCells si Old3DS (R6) →
+A7 HUD natif + view_policy (Axe 4) → son.
 
 ## 6. Outils
 
