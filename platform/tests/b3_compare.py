@@ -243,9 +243,14 @@ def gen_gdb(syms, ticks, schedule, path):
             L.append(f"dump binary memory {p} 0x{addr:08x} 0x{addr + size:08x}")
         # Pixels rendus par le PPU (ABGR8888 240x160) : pour le diff
         # pixel-identique vs emu_screenshot de l'oracle (M2).
+        # sFrame est un POINTEUR vers le linear heap (fix Phase C) : le
+        # déréférencer dans GDB, sinon le dump lit le .bss et déborde.
         sf = syms["sFrame"]
         p = os.path.join(OUTDIR, f"port_t{t:05d}_sframe.raw")
-        L.append(f"dump binary memory {p} 0x{sf:08x} 0x{sf + 240 * 160 * 4:08x}")
+        L.append(f"set $sf = *(unsigned int*)0x{sf:08x}")
+        L.append(f'if ($sf != 0)')
+        L.append(f"dump binary memory {p} $sf $sf + {240 * 160 * 4}")
+        L.append("end")
         L.append("end")
     L += gen_key_lines(schedule, key_addr, 0)
     L += ["continue",

@@ -18,9 +18,10 @@
 #ifndef GUARD_GBA_C_DEFINES
 #define GUARD_GBA_C_DEFINES
 
+#ifndef __ASSEMBLER__ /* data .s : pas de C inline (2026-10-30) */
 #include <stddef.h>
-
 #include "port/gba_mem.h"
+#endif
 
 /* Sections de données.
  *

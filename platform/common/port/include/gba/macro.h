@@ -19,8 +19,10 @@
 #ifndef GUARD_GBA_MACRO_H
 #define GUARD_GBA_MACRO_H
 
+#ifndef __ASSEMBLER__ /* data .s : pas de C inline (2026-10-30) */
 #include "port/gba_dma.h"
 #include "port/gba_mem.h"
+#endif
 
 /* --- Contrôle CPU (CpuSet / CpuFastSet) : remplis par port_bios.c --- */
 

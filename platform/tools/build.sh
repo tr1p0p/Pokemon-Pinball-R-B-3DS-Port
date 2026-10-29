@@ -244,8 +244,15 @@ assemble_data() {
     for src in "$DECOMP"/data/*.s; do
         local name
         name="$(basename "$src" .s)"
+        # -I "$OVERLAY/include" : les DATA portent les macros du port (notamment
+        # BG_ADDR_FOR_BOARD_WRAP -> clé-ombre 0x0602xxxx de board_split). Sans
+        # cet include, cpp résolvait gba/defines.h depuis $DECOMP = macro
+        # anciennes "ring" 0x06008xxx = zone jamais routée -> blink (lamps,
+        # hole/trap indicators) écrit mort (2026-10-30). L'overlay d'abord,
+        # l'include décomp en secours (l'overlay a déjà toute l'arborescence).
         ( cd "$DECOMP" && "$DECOMP/tools/preproc/preproc" "$src" charmap.txt \
-            | "$CPP" -I include \
+            | "$CPP" -x assembler-with-cpp -std=gnu11 -I "$COMMON_INC" -I "$PORT_INC" \
+                     -iquote "$OVERLAY/include" -I "$OVERLAY/include" \
             | "$AS" $ARCH_AS -o "$OBJ/data/$name.o" ) \
             || die "Echec assemblage $src"
         data_count=$((data_count+1))

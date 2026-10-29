@@ -108,6 +108,70 @@ D2 split Y=232 · caméra supprimée (monde absolu) · xBRZ/view_policy = Axe 4 
 HUD 3 modes (D8), défaut = bande basse · audio agbplay_core · cible 3DS+ROM USA ·
 PRATIQUES.md fait foi (hot paths entiers, pas de div flottant, arch flags R10).
 
+## 4.5 Données, patchs IPS & langues — structure validée (2026-10-29)
+
+**État actuel** : le build **ne consomme aucune ROM** — les assets sont
+générés depuis les PNG/WAV versionnés du décomp (gbagfx/wav2agb) ; la ROM
+USA ne sert que d'oracle de référence. Le port est **recompilé depuis la
+décomp** : le code ARM du ROM n'existe pas dans notre binaire — conséquence
+directe sur la portée IPS (ci-dessous).
+
+**Références étudiées (`Refs/`, session 2026-10-29) :**
+- **emerald-3ds** : ses « patches » = *git-diff du décomp épinglé*
+  (`upstream.lock` + `bootstrap.py`) — notre `patches.json` ≈ l'équivalent
+  en substitutions exactes. Les **données** ne sont pas dans l'exécutable :
+  un `builder/` séparé reconstruit un `.pak` **depuis la cartouche du
+  joueur** en recettes auto-vérifiées (ops `C` copie / `F` fill / `Z` LZ77 /
+  `R` remap bits / `L` littéraux + CRC-32 par fichier + *engine ABI*),
+  **SHA-1 strict** par profil (ROM patchée = refusée), une **variante de
+  build par langue** (`GAME_LANGUAGE` compilé, textes venus de la
+  cartouche correspondante — pas de language pack runtime).
+- **gbarecomp** : supporte **IPS/IPS32/BPS** via son launcher — la ROM
+  *source* est vérifiée par SHA-1 (stock), le patch est appliqué dans un
+  cache (`mods/rom-patches/`), **le ROM n'est jamais réécrit** ; un build
+  « traduction » peut imposer le SHA-1 exact de sortie
+  (`launcher_required_patch_sha1`) ; règle : *data-only = ouvert, patch
+  code = corpus à regénérer*.
+
+**Notre structure — 4 modules indépendants** (s'ajoutent sans toucher au
+jeu / machine GBA / hôte des §3) :
+
+1. **Profil ROM** — table `sha1 → {nom, langue, base offsets, flags}`.
+   USA = profil n°1. Tout ajout (Europe, révision, hack data) = **une
+   ligne de plus**. SHA-1 strict à la manière emerald-3ds : message lisible
+   en cas de mismatch, jamais d'acceptation par défaut.
+2. **Pipeline IPS** — module tiers ~100 lignes (IPS / IPS32 / BPS) :
+   applique le patch sur **une copie** du baserom de l'utilisateur,
+   vérifie le SHA-1 de sortie attendu par le profil, expose la ROM
+   patchée en mémoire/cache. La source n'est jamais réécrite (règle
+   gbarecomp).
+3. **Extraction data par offsets** — un IPS modifie **en place** → les
+   offsets sont stables même patchés : recette `{asset ↔ offset+taille
+   ROM}` → les octets extraits **overrident** les assets générés par le
+   décomp (le décomp reste la base bit-exacte pour tout ce que le hack
+   n'a pas touché).
+4. **Couche langues** — le décomp cible le USA mono-langue (D13) :
+   l'Europe 5 langues = **un profil de recettes de plus** dont textes et
+   graphismes sont extraits de la ROM EU (le décomp USA ne contient pas
+   les strings EU). Choix de build par langue (modèle emerald-3ds) à
+   réévaluer à la livraison.
+
+**Portée honnête & refus documentés :**
+- ✅ **data-only** (graphics, palettes, tilemaps, textes, tables) à
+  layout préservé.
+- ❌ **patches code ARM** : notre exécutable est du C recompilé, un
+  patch d'instructions n'a aucune prise. **Mesuré cette session** :
+  `PokemonPinballRSPlus-v1.1.6.ips` modifie **78 % des octets**, passe
+  la ROM de 8 → 16 Mo et **déplace l'entry point ARM** = hack
+  code+data → **hors périmètre de l'extraction data** ; le faire
+  tourner demanderait un recompilateur de ROM (modèle gbarecomp, projet
+  distinct) ou un fork source du hack.
+- Décision utilisateur : priorité aux **hacks data / tweaks graphiques /
+  traductions** (RS PLUS = documenté, pas promis).
+
+**Ordre** : partie « B » — après les items visuels (N1 magasin, L3 field
+select…), suivi dans `docs/TODO.md`.
+
 ## 5. État au 2026-10-29 — dette ouverte
 
 **Fait** : Phase C Citro2D (blit 23,5 → 7,9-12,9 ms), P4 mix de sprites corrigé
@@ -219,26 +283,49 @@ Résultat utilisateur : « Quasi tout est réglé, le jeu se joue, plus de
 ghost, évolution massive » — capture `session_finale_2026-10-29.png`,
 30 FPS constants (`frame=33441`).
 
-**Dette ouverte (état 2026-10-29, capture `session_finale_2026-10-29`)** :
-- **Lanceur en « sprite alpha »** : ses 3 sprites (monde x 231/235/247)
-  sont coupés par le bord x=240 — **le calcul est identique GBA**
-  (camX≈0) → comparer à l'oracle mGBA avant tout patch.
-- **Placements d'éléments/animations** : certains en haut au lieu d'en
-  bas (constat utilisateur) — suspects : straddle Y=232 / Y monde.
-- **Écran de terrain (field select) : éléments manquants** — scène
-  non-split, jamais investiguée.
-- Traînées/cadres FX_BASE (panneaux SAVE/CATCH) — à re-vérifier après
-  les fixes (ball-save revenu ✓) ; `dma_obj_watch.gdb` prêt.
-- **Mix DMA inter-champs** (tuile bumpers 372 écrasée — audit plages
-  `OBJ_VRAM_ADDR_*`) — outil prêt, pas déclenché.
-- Validation **saphir** (gates inversées + FX 44-47 saphir) et
-  confirmation wipe en fin de partie (`watch &sOrig3` doit rester muet).
-- straddle couture Y=232 (sprites traversants — cas Pinball-NS).
+**Session 2026-10-29 (2) — lanciers board (94 patchs / 0 échec) :**
+1. **L1 lanceur « sprite alpha » clos** : X OAM identiques oracle/port
+   (la coupure x=240 est légitime GBA) ; racine réelle = **palette slot 11
+   partagée** (`PAL_IX_HATCH_EGG == PAL_IX_SPOINK == 11`, un seul gagnant
+   par frame choisi par `if (cameraYViewport < 170)`) — 2 patchs « culling »
+   déguisés forçaient la mauvaise frame → restauration. Glitch ~1 s
+   pendant l'envol = GBA-pur (oracle identique ; visible seulement chez
+   nous car les 2 écrans montrent tout) → **accepté** (même racine que les
+   bugs « feu du nid »).
+2. **Grille capture** : seuil de culling `baseY >= 200` exprimé en écran
+   GBA (160 px) devenait un park en coord **monde** avec `cameraYOffset=0`
+   → positions monde [200,448) parkées 600. **13 sites → `>= 448`**
+   (portrait/catch/launcher) — cases à Y monde 292-333 retrouvées.
+3. **Blinks board** : `build.sh` assemblait `data/*.s` avec l'include
+   décomp **non patché** → macro anneau morte `0x6008xxx` (zone non
+   routée, réécrite par `Fill`) ; fix = includes overlay + guards
+   `__ASSEMBLER__` sur les 3 surcouches + macro sans suffixes C (GAS) →
+   **149 clés `0x0602xxxx` dans `rom_2.o`** (preuve), lamps/holes/trap/
+   power-up/saver/flèches clignotent.
+4. **Jauge pikachu** : park GBA `baseY=180` (OAM y=164 ≥ 160 = caché) hors
+   du sweep A4 `200→600` → repos `180→600` (l'event slide reste) ;
+   `parks_audit` élargi `{160,164,168,180,184,200,244}`.
 
-**À venir (prochaine session)** : placements Y + lanceur (vs oracle) →
-field select → traînées FX_BASE + mix DMA inter-champs (watchs prêts) →
-straddle → blend BLDCNT/BLDY (R4) → batching FastCells si Old3DS (R6) →
-A7 HUD natif + view_policy (Axe 4) → son.
+**Dette ouverte (état fin session 2026-10-29 (2))** :
+- **N1 — Barre UI magasin (evo shop) collée sur l'écran bas** : persiste
+  jusqu'à un événement « clean » (catch'em) → **1er item prochaine session**
+  (scène à faire reproduire ; suspect = groupe UI shop jamais désactivé
+  à la sortie du shop).
+- **Field select : éléments manquants** — scène non-split, jamais
+  investiguée (L3).
+- **Famille de parks non convertie** (surveillance) : `to_be_split`
+  632/672/674/711/…, `pichu_entity` 283/391, clamps `>=180` de
+  `portrait_display`, `groudon/kyogre/rayquaza` (`>= 200` en écran,
+  scènes bonus non exposées) — voir HANDOFF §2.4 ; `parks_audit` élargi.
+- **Straddle couture Y=232** (sprites traversants — cas Pinball-NS).
+- Validation **saphir** (gates inversées + FX 44-47) et confirmation wipe
+  fin de partie (`watch &sOrig3` muet, `RECAP=0`).
+- **Partie B — IPS/data/langues** : structure §4.5 ci-dessus, à implémenter
+  après les items visuels.
+
+**À venir** : N1 magasin → field select → straddle → blend BLDCNT/BLDY
+(R4) → batching FastCells si Old3DS (R6) → A7 HUD natif + view_policy
+(Axe 4) → son (agbplay) → **Partie B (§4.5)**.
 
 ## 6. Outils
 

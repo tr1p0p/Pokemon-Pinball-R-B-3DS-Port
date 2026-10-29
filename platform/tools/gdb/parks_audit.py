@@ -52,7 +52,10 @@ def main():
             flags = []
             if a1 & 0x1FF >= 256:
                 flags.append("PARKED_X")
-            if yb in (200, 244):
+            # littéraux de park GBA visibles en monde : 200/244 (sweep A4)
+            # + famille 180->OAM 164/168 et 160 (parks non convertis, ex :
+            # jauge charge = baseY 180 -> y 164, detruit 2026-10-30)
+            if yb in (200, 244, 160, 164, 168, 180, 184):
                 flags.append("LIT_Y200")
             if not (0 <= oy < 448):
                 flags.append("OUT_WORLD")

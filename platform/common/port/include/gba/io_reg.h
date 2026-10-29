@@ -29,7 +29,9 @@
 #ifndef GUARD_GBA_IO_REG_H
 #define GUARD_GBA_IO_REG_H
 
+#ifndef __ASSEMBLER__ /* data .s : pas de C inline (2026-10-30) */
 #include "port/gba_mem.h"
+#endif
 #define REG_BASE 0x4000000 // I/O register base address
 
 // I/O register offsets

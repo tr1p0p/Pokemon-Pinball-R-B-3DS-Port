@@ -7,6 +7,42 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / dé
 
 ---
 
+## Session 2026-10-29 (2) — lanciers board ✅ (détail : `docs/HANDOFF.md` §2)
+
+Validation utilisateur : « Les blinks marchent ! Charge pikachu normale,
+cadre des terrains au bon endroit, capture fonctionne ! C'est un succès ! »
+— 94 patchs / 0 échec.
+
+- [x] **L1 lanceur « sprite alpha » CLOS** : coupure x=240 = légitime GBA
+  (X OAM identiques oracle/port) ; racine réelle = palette **slot 11
+  partagée** (`PAL_IX_HATCH_EGG == PAL_IX_SPOINK == 11`) + 2 patchs
+  `YV<170 → TRUE` déguisés en culling → restauration. Glitch ~1 s
+  pendant l'envol = GBA-pur (oracle identique, visible chez nous car
+  2 écrans) → **accepté par l'utilisateur**.
+- [x] **Grille capture** : seuil culling `baseY >= 200` (écran GBA
+  160 px) en coord monde → `>= 448` sur **13 sites** (portrait/catch×2/
+  launcher) — les cases (Y monde 292-333) étaient parkées à 600.
+- [x] **Blinks board** : `build.sh` data assemblait avec l'include
+  décomp **non patché** → macro anneau morte `0x6008xxx` ; fix includes
+  overlay + guards `__ASSEMBLER__` (3 surcouches) + macro sans suffixes
+  C (GAS) — **149 clés `0x0602xxxx` dans `rom_2.o`** (preuve).
+- [x] **Jauge pikachu** : park GBA `baseY=180` (OAM y=164 ≥ 160 = caché)
+  manqué par le sweep A4 → repos `180 → 600` ; `parks_audit` élargi
+  `{160,164,168,180,184,200,244}`.
+- [x] **Outillage** : `b3_compare.py` sFrame = pointeur à déréférencer ;
+  recettes watch GDB légères (jamais watch sur champs qui oscillent à
+  chaque frame).
+
+- [ ] **N1. Barre UI magasin (evo shop) collée sur l'écran bas** — reste
+  jusqu'à un événement « clean » (catch'em) → **1er item prochaine
+  session** ; scene à faire reproduire par l'utilisateur.
+- [ ] **L2 placements Y restants** : famille des parks non convertis
+  (liste HANDOFF §2.4) en surveillance via parks_audit élargi.
+- [ ] **Partie B — IPS/data/langues (validée)** : voir **ARCHITECTURE
+  §4.5** — ne pas commencer avant les items visuels.
+
+---
+
 ## Session 2026-10-29 — stabilisation visuelle ✅ (détail : `docs/HANDOFF.md` §2)
 
 Verdict utilisateur : « Quasi tout est réglé, la board s'affiche bien et
@@ -22,10 +58,10 @@ capture `session_finale_2026-10-29.png`.
 - [x] **Durcissement pool** : 1023 / slot 0 transparent / OOM sentinelle / re-capture par zone + invariant `ZoneMapsPristine` (binaires 2 champs)
 - [x] **Outils permanents** : `platform/tools/gdb/{dump_board,check_board_data,obj_state,parks_audit,dma_obj_watch}` ; 82 patchs / 0 échec
 
-- [ ] **L1. Lanceur en « sprite alpha »** : sprites coupés au bord monde x=240 (calcul identique GBA) → **comparer oracle mGBA d'abord**
+- [x] **L1. Lanceur « sprite alpha » CLOS** (session 2) : x=240 = légitime GBA ; racine = palette slot 11 + gates `YV<170` restaurées
 - [ ] **L2. Placements d'éléments/animations** : certains en haut au lieu d'en bas (Y monde / straddle 232)
 - [ ] **L3. Field select : éléments manquants** — scène non-split, jamais investiguée
-- [ ] **L4. Traînées FX_BASE + mix DMA inter-champs** : `dma_obj_watch.gdb` prêt, pas déclenché
+- [x] **L4. Traînées FX_BASE** : **sans objet — plus de traînées** (constat utilisateur, session 2) ; mix DMA inter-champs = surveillé via le même outil si régression
 - [ ] **L5. Validations** : cycle end-of-ball sans `sOrig3` muet (watch) / `RECAP=0` ; saphir (gates + FX 44-47)
 - [ ] Puis suite plan : straddle 232 → blend R4 → HUD A7 → view_policy/xBRZ → son
 
