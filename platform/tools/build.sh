@@ -27,6 +27,9 @@
 #   DEVKITPRO   (défaut /opt/devkitpro)
 #   DEVKITARM   (défaut $DEVKITPRO/devkitARM)
 #   JOBS        (défaut nproc)
+#   MOD         variante de mod, ex. MOD=plus_v1_1_6 (dex etendu 205 -> 249,
+#               pack d'extraits + pile de correctifs patches_mod_plus.json ;
+#               le build sans MOD reste bit-exact vanilla)
 
 set -euo pipefail
 
@@ -46,6 +49,26 @@ export DEVKITPRO DEVKITARM
 export PATH="$DEVKITARM/bin:$DEVKITPRO/tools/bin:$PATH"
 
 JOBS="${JOBS:-$(nproc)}"
+
+# --- Variante de mod (F3) : pile de correctifs + macro + prérequis ----------
+# Défini AVANT CFLAGS_COMMON (la macro s'y greffe) et avant toute cible
+# (sauf clean). Le pack est (ré)extrait avant la première étape qui en
+# a besoin : portes SHA-1 base/patch/sortie + frontières de régions.
+MOD="${MOD:-}"
+MOD_PATCHES=""
+MOD_MACRO=""
+if [ -n "$MOD" ]; then
+    case "$MOD" in
+        plus_v1_1_6)
+            MOD_PATCHES="$REPO_ROOT/platform/common/port/patches_mod_plus.json"
+            MOD_MACRO="-DPORT_MOD_PLUS"
+            ;;
+        *)
+            echo "[x] MOD inconnu : $MOD (attendu : plus_v1_1_6)" >&2
+            exit 1
+            ;;
+    esac
+fi
 
 PREFIX="arm-none-eabi-"
 CC="${PREFIX}gcc"
@@ -81,8 +104,9 @@ ARCH_AS="-march=armv6k"
 # -O3 : parity avec le TMC (leur CMakeLists passe tout en -O3 ; la
 # logique du jeu = 2e poste de coût mesuré ~20 ms/frame en -O2).
 # Aucun -ffast-math / -Ofast (R10) — -O3 ne change pas la sémantique.
+# ${MOD_MACRO} : vide sans MOD, -DPORT_MOD_PLUS en variante mod (F3).
 CFLAGS_COMMON="-std=gnu11 -O3 -ffunction-sections -fdata-sections \
--fno-strict-aliasing -fno-strict-overflow -mword-relocations -w"
+-fno-strict-aliasing -fno-strict-overflow -mword-relocations -w ${MOD_MACRO}"
 
 log()  { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[!]\033[0m %s\n' "$*" >&2; }
@@ -117,7 +141,9 @@ build_assets() {
 # ---------------------------------------------------------------------------
 prepare_overlay() {
     log "Copie du decompilation et application des correctifs"
-    python3 "$REPO_ROOT/platform/tools/apply_port_patches.py" "$DECOMP" "$OVERLAY"
+    # ${MOD_PATCHES:+...} : pile variante ajoutée seulement en mode MOD.
+    python3 "$REPO_ROOT/platform/tools/apply_port_patches.py" \
+        "$DECOMP" "$OVERLAY" ${MOD_PATCHES:+"$MOD_PATCHES"}
 
     # On copie aussi charmap.txt ( necessaire au pipeline preproc) et le
     # repertoire constants/ utilise par les .s.
@@ -225,6 +251,13 @@ assemble_data() {
 
     mkdir -p "$OBJ/data" "$OBJ/sound"
 
+    # Variante mod : rom_1.s regénéré avec le .incbin du dex extra (F3).
+    local rom1="$DECOMP/data/rom_1.s"
+    if [ -n "$MOD" ]; then
+        python3 "$REPO_ROOT/platform/tools/gen_mod_rom1.py" "$MOD"
+        rom1="$BUILD/mod/data/rom_1.s"
+    fi
+
     # Les .s du decomp sont preprocesses par `preproc` (charmap) puis par
     # `cpp`, exactement comme la regle du Makefile du decomp :
     #     $(PREPROC) $< charmap.txt | $(CPP) -I include | $(AS)
@@ -244,6 +277,16 @@ assemble_data() {
     for src in "$DECOMP"/data/*.s; do
         local name
         name="$(basename "$src" .s)"
+        # L'overlay d'abord : les patchs de DONNEES (patches.json -> data/*.s)
+        # sont ecrits dans l'overlay ; l'assemblage lisait le DECOMP et les
+        # ignorait silencieusement (sprite set was-caught 2026-11-04).
+        if [ -f "$OVERLAY/data/$name.s" ]; then
+            src="$OVERLAY/data/$name.s"
+        fi
+        # Variante mod : rom_1 = la copie regénérée (dex extra incbiné).
+        if [ "$name" = "rom_1" ] && [ -n "$MOD" ]; then
+            src="$rom1"
+        fi
         # -I "$OVERLAY/include" : les DATA portent les macros du port (notamment
         # BG_ADDR_FOR_BOARD_WRAP -> clé-ombre 0x0602xxxx de board_split). Sans
         # cet include, cpp résolvait gba/defines.h depuis $DECOMP = macro
@@ -429,13 +472,44 @@ build_3dsx() {
         "$smdh" \
         || die "Echec smdhtool"
 
+    # Packs de langues (B2b) : embarqués en romfs dans le .3dsx
+    # (romfs:/<lang>/..., chargeur platform/common/port/lang_data.c).
+    # Génération si absents (ROM EU requise) ; sinon revérification
+    # manifeste (taille + crc32). Sans packs = build anglais seul.
+    local romfs_args=()
+    if [ ! -f "$BUILD/lang_packs/en/manifest.json" ]; then
+        log "Packs de langues absents : generation (ROM EU requise)"
+        if python3 "$REPO_ROOT/platform/tools/extract_lang_packs.py"; then
+            romfs_args=(--romfs="$BUILD/lang_packs")
+        else
+            warn "Packs de langues indisponibles : build SANS packs (anglais embarque)"
+        fi
+    else
+        python3 "$REPO_ROOT/platform/tools/extract_lang_packs.py" --verify \
+            || die "Packs de langues invalides (build/lang_packs vs manifest)"
+        romfs_args=(--romfs="$BUILD/lang_packs")
+    fi
+
     ( cd "$appdir" && "$DEVKITPRO/tools/bin/3dsxtool" \
         "$BUILD/pinball_port.elf" \
         "$appdir/pinball.3dsx" \
-        --smdh="$smdh" ) || die "Echec 3dsxtool"
+        --smdh="$smdh" "${romfs_args[@]}" ) || die "Echec 3dsxtool"
 
     log "3DSX : $(du -h "$appdir/pinball.3dsx" | cut -f1)"
 }
+
+# ---------------------------------------------------------------------------
+# Verrous amont (B0) : décomp épinglé (upstream.lock) + profils SHA-1 stricts.
+# Toute cible sauf clean travaille sur le décomp pinné et les dumps attendus.
+# En mode MOD : extraction/validation du pack (portes + frontières de régions).
+# ---------------------------------------------------------------------------
+if [ "${1:-all}" != "clean" ]; then
+    python3 "$REPO_ROOT/platform/tools/rom_identity.py" check
+    if [ -n "$MOD" ]; then
+        log "Variante de mod $MOD : extraction + validation du pack"
+        python3 "$REPO_ROOT/platform/tools/extract_mod_packs.py" "$MOD"
+    fi
+fi
 
 # ---------------------------------------------------------------------------
 # Cible principale

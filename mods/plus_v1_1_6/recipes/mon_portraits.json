@@ -1,0 +1,10 @@
+{
+ "path": "mon_portraits.bin",
+ "region": "mon_portraits",
+ "offset": 5574208,
+ "size": 195840,
+ "stride": 768,
+ "count": 255,
+ "crc32": "c4a09e3b",
+ "mod_output_sha1": "edba55cdc84cd0d994762d61ed807f33946cd354"
+}

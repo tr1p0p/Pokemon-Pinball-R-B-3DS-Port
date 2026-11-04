@@ -1,0 +1,116 @@
+# Profils ROM — table append-only, SHA-1 strict (docs 05 §M1, 06, 07).
+# Mismatch → erreur dure, jamais d'acceptation par défaut.
+
+[rom.USA]
+sha1      = "9fec81ce2c5df589e0371a0bf2f92a5fe8db730b"
+game_code = "BPPE"
+size      = 8388608
+oracle    = true
+
+[rom.EU]
+sha1      = "b8b7881eaa9856b5ada99078ad1053d31cb79827"
+game_code = "BPPP"
+size      = 16777216
+langs     = ["EN", "FR", "DE", "ES", "IT"]
+
+# Deltas de décalage EU↔USA par segment (07 §1.2), mesurés par
+# platform/tools/build_asset_index.py --toml et figés ici : tout asset dont le
+# delta sort de ce contrat lève 'delta_inconnu' à l'indexation.
+# us/eu = plages d'offsets [start, end] inclusives, delta = eu - us.
+segment_deltas = [
+  { us = [0x058048, 0x05C248], eu = [0x05F0A4, 0x0632A4], delta = 0x00705C, count = 13 },
+  { us = [0x0798C0, 0x07AAE0], eu = [0x0EC95C, 0x0EDB7C], delta = 0x07309C, count = 4 },
+  { us = [0x07BAE0, 0x080500], eu = [0x0EF37C, 0x0F3D9C], delta = 0x07389C, count = 5 },
+  { us = [0x081D20, 0x082720], eu = [0x0F75BC, 0x0F7FBC], delta = 0x07589C, count = 3 },
+  { us = [0x087340, 0x087340], eu = [0x10FC5C, 0x10FC5C], delta = 0x08891C, count = 1 },
+  { us = [0x088F60, 0x088F60], eu = [0x112C9C, 0x112C9C], delta = 0x089D3C, count = 1 },
+  { us = [0x089760, 0x090360], eu = [0x113C9C, 0x11A89C], delta = 0x08A53C, count = 22 },
+  { us = [0x099FC0, 0x09DFE0], eu = [0x14857C, 0x14C59C], delta = 0x0AE5BC, count = 4 },
+  { us = [0x0A2400, 0x0A2400], eu = [0x163A5C, 0x163A5C], delta = 0x0C165C, count = 1 },
+  { us = [0x0A4820, 0x0A4820], eu = [0x16EB5C, 0x16EB5C], delta = 0x0CA33C, count = 1 },
+  { us = [0x0A8040, 0x0A8C40], eu = [0x172B7C, 0x17377C], delta = 0x0CAB3C, count = 4 },
+  { us = [0x0B3AA0, 0x120A80], eu = [0x18F65C, 0x1FC63C], delta = 0x0DBBBC, count = 67 },
+  { us = [0x137700, 0x137B3C], eu = [0x2537FC, 0x253C38], delta = 0x11C0FC, count = 2 },
+  { us = [0x138014, 0x13A1B4], eu = [0x25414C, 0x2562EC], delta = 0x11C138, count = 12 },
+  { us = [0x13A854, 0x13C1D4], eu = [0x25EA0C, 0x26038C], delta = 0x1241B8, count = 4 },
+  { us = [0x13C874, 0x13DC74], eu = [0x268AAC, 0x269EAC], delta = 0x12C238, count = 5 },
+  { us = [0x13E894, 0x13E894], eu = [0x272B4C, 0x272B4C], delta = 0x1342B8, count = 2 },
+  { us = [0x1408B4, 0x1408B4], eu = [0x27CBEC, 0x27CBEC], delta = 0x13C338, count = 2 },
+  { us = [0x1428D4, 0x159844], eu = [0x286C8C, 0x29DBFC], delta = 0x1443B8, count = 26 },
+  { us = [0x1B0DE4, 0x1B4784], eu = [0x2F925C, 0x2FCBFC], delta = 0x148478, count = 25 },
+  { us = [0x15A6A4, 0x15C224], eu = [0x2A56BC, 0x2A723C], delta = 0x14B018, count = 82 },
+  { us = [0x1B5784, 0x1B5784], eu = [0x301BFC, 0x301BFC], delta = 0x14C478, count = 1 },
+  { us = [0x15C6C4, 0x1B6784], eu = [0x2ACB3C, 0x306BFC], delta = 0x150478, count = 51 },
+  { us = [0x1B7784, 0x1B7784], eu = [0x30BBFC, 0x30BBFC], delta = 0x154478, count = 1 },
+  { us = [0x1B8784, 0x1B8984], eu = [0x310BFC, 0x310DFC], delta = 0x158478, count = 2 },
+  { us = [0x1B9984, 0x1B9984], eu = [0x315DFC, 0x315DFC], delta = 0x15C478, count = 1 },
+  { us = [0x1BA984, 0x1BA984], eu = [0x31ADFC, 0x31ADFC], delta = 0x160478, count = 1 },
+  { us = [0x1BB984, 0x1BB984], eu = [0x31FDFC, 0x31FDFC], delta = 0x164478, count = 1 },
+  { us = [0x1BC984, 0x24DD60], eu = [0x324DFC, 0x3B61D8], delta = 0x168478, count = 31 },
+  { us = [0x250934, 0x250934], eu = [0x3C3C44, 0x3C3C44], delta = 0x173310, count = 2 },
+  { us = [0x252B10, 0x259C10], eu = [0x3D52A4, 0x3DC3A4], delta = 0x182794, count = 4 },
+  { us = [0x260930, 0x260D30], eu = [0x3F01C4, 0x3F05C4], delta = 0x18F894, count = 2 },
+  { us = [0x262650, 0x262650], eu = [0x3F4F44, 0x3F4F44], delta = 0x1928F4, count = 1 },
+  { us = [0x265C10, 0x2D523C], eu = [0x402284, 0x4718B0], delta = 0x19C674, count = 20 },
+  { us = [0x2D8998, 0x2D8998], eu = [0x482D44, 0x482D44], delta = 0x1AA3AC, count = 2 },
+  { us = [0x2DF840, 0x2DFC40], eu = [0x4AA280, 0x4AA680], delta = 0x1CAA40, count = 2 },
+  { us = [0x3A704C, 0x3A8D8C], eu = [0x57D46C, 0x57F1AC], delta = 0x1D6420, count = 13 },
+  { us = [0x3A562C, 0x3A69EC], eu = [0x57BC2C, 0x57CFEC], delta = 0x1D6600, count = 11 },
+  { us = [0x3A340C, 0x3A340C], eu = [0x579BEC, 0x579BEC], delta = 0x1D67E0, count = 1 },
+  { us = [0x3A29EC, 0x3A320C], eu = [0x5793AC, 0x579BCC], delta = 0x1D69C0, count = 4 },
+  { us = [0x2E4EE0, 0x3A248C], eu = [0x4BBA80, 0x57902C], delta = 0x1D6BA0, count = 100 },
+  { us = [0x3A8EEC, 0x3BABEC], eu = [0x58038C, 0x59208C], delta = 0x1D74A0, count = 92 },
+  { us = [0x3BB16C, 0x3EB84C], eu = [0x5DA38C, 0x60AA6C], delta = 0x21F220, count = 72 },
+  { us = [0x3ED64C, 0x3FF04C], eu = [0x61226C, 0x623C6C], delta = 0x224C20, count = 11 },
+  { us = [0x3FFD8C, 0x47FF0C], eu = [0x6249EC, 0x6A4B6C], delta = 0x224C60, count = 416 },
+  { us = [0x480E0C, 0x48108C], eu = [0x6A966C, 0x6A98EC], delta = 0x228860, count = 2 },
+  { us = [0x483D8C, 0x4B7E0C], eu = [0x6B79EC, 0x6EBA6C], delta = 0x233C60, count = 49 },
+  { us = [0x4ED0CC, 0x4ED0CC], eu = [0x7223CC, 0x7223CC], delta = 0x235300, count = 1 },
+  { us = [0x4B7FEC, 0x4ECC6C], eu = [0x6ED44C, 0x7220CC], delta = 0x235460, count = 216 },
+  { us = [0x4EDACC, 0x4F61EC], eu = [0x7239CC, 0x72C0EC], delta = 0x235F00, count = 3 },
+  { us = [0x4F6B0C, 0x4F6B0C], eu = [0x72D32C, 0x72D32C], delta = 0x236820, count = 1 },
+  { us = [0x4FA20C, 0x4FEF0C], eu = [0x73E62C, 0x74332C], delta = 0x244420, count = 7 },
+  { us = [0x4FF30C, 0x50200C], eu = [0x743B2C, 0x74682C], delta = 0x244820, count = 5 },
+  { us = [0x5028CC, 0x5028CC], eu = [0x74BB2C, 0x74BB2C], delta = 0x249260, count = 1 },
+  { us = [0x50398C, 0x504F8C], eu = [0x74E4AC, 0x74FAAC], delta = 0x24AB20, count = 5 },
+  { us = [0x505BCC, 0x505BCC], eu = [0x7577CC, 0x7577CC], delta = 0x251C00, count = 1 },
+  { us = [0x509F4C, 0x509F4C], eu = [0x76C94C, 0x76C94C], delta = 0x262A00, count = 1 },
+  { us = [0x50A34C, 0x51096C], eu = [0x76D14C, 0x77376C], delta = 0x262E00, count = 5 },
+  { us = [0x510CAC, 0x510CAC], eu = [0x77D22C, 0x77D22C], delta = 0x26C580, count = 1 },
+  { us = [0x510E4C, 0x5223AC], eu = [0x77DA0C, 0x78EF6C], delta = 0x26CBC0, count = 10 },
+  { us = [0x5267CC, 0x528828], eu = [0x7A440C, 0x7A6468], delta = 0x27DC40, count = 7 },
+  { us = [0x52A048, 0x52A848], eu = [0x7AFD08, 0x7B0508], delta = 0x285CC0, count = 2 },
+  { us = [0x52B468, 0x52B868], eu = [0x7B4D88, 0x7B5188], delta = 0x289920, count = 3 },
+]
+
+# --- Mods (patchs contre rom.USA) : base + patch + sortie, SHA-1 stricts ----
+# (05 §M2). La sortie est une image d'oracle locale, JAMAIS distribuée : elle
+# sert uniquement à vérifier le pipeline (cache build/rom-patches/, source et
+# patch jamais réécrits — platform/tools/apply_rom_patch.py).
+# Classe A/B/C : verdict de platform/tools/classify_ips.py (05 §3).
+
+[mod.plus_v1_1_6]
+label       = "Pokemon Pinball: Ruby & Sapphire PLUS v1.1.6"
+base        = "USA"
+patch       = "mods/PokemonPinballRSPlus-v1.1.6.ips"
+patch_sha1  = "5eb14d611055b2c14cd016e802504e5a531de40b"
+output_sha1 = "edba55cdc84cd0d994762d61ed807f33946cd354"
+output_size = 16777216
+# Décision (analyse 2026-10-30) : rebuild depuis la même décomp — contenu
+# vanilla retrouvé à 90 % (chunks 2 Ko), code modifié ~43 % en k-mers.
+verdict     = "B"
+verdict_note = "rebuild data+code modere : extraction par contenu + voie S ciblee (F4)"
+
+[mod.dx_v1_2_1]
+label       = "Pokemon Pinball DX v1.2.1"
+base        = "USA"
+patch       = "mods/PokemonPinballDX.bps"
+patch_sha1  = "f13688119817352e38eb22ffb73e4bf506318536"
+output_sha1 = "7da7d71d23d630f55e10d137991a0047ec023f76"
+output_size = 19120408
+# Décision (analyse 2026-10-30) : fork de code déclaré par l'auteur (« full
+# code rewrite », fiche romhacking 10087) : audio engine, save v3, suppression
+# intro/e-Reader — incohérent sans SON code. La classe C est une décision
+# d'analyse, pas une mesure d'octets (cf. docs/arch/05 §4).
+verdict     = "C"
+verdict_note = "fork source requis — documente, pas promis (05 §4)"

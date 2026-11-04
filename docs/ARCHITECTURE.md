@@ -1,339 +1,92 @@
 # Architecture — Port 3DS de Pokémon Pinball (Ruby & Sapphire)
 
-*Document de stratégie vivant — mis à jour en fin de session 2026-10-28.*
-*Références : `docs/PLAN.md` (décisions D1-D13, §4-6), `Refs/emerald-3ds/docs/ARCHITECTURE.md` (modèle).*
+*Document d'index — refactorisé en session 2026-10-30 : chaque brique de
+l'architecture a son fichier dans `docs/arch/`. Ce fichier = carte du projet.*
+*Références : `docs/PLAN.md` (décisions D1-D13), `docs/TODO.md` (suivi),*
+*`docs/PRATIQUES.md` (règles du code), `docs/HANDOFF.md` (passage de session).*
 
-## 1. Vision
+## 1. Le projet en une phrase
 
-Un **port natif**, pas un émulateur : la décompilation pret (`Refs/pokepinballrs`,
-même auteur que pokeemerald) est recompilée pour l'ARM11 et tourne **telle quelle**.
-La couche `platform/` fournit ce que le hardware GBA faisait : RAM GBA (registres,
-VRAM, OAM, palettes), DMA/entrées, et surtout le **rendu**.
+**Port natif 3DS** (pas un émulateur) : la décompilation pret `Refs/pokepinballrs`
+est recompilée pour l'ARM11 ; la couche `platform/` remplace le hardware GBA
+(mémoire, DMA, entrées, rendu GPU Pica200) et compose la table 240×448 sur les 2
+écrans 3DS (split à Y=232).
 
-Deux principes :
+## 2. Carte des documents
 
-1. **Rendu 100 % GPU Pica200** (Citro2D/Citro3D), moteur natif inspiré d'emerald-3ds.
-   Le PPU logiciel (VirtuaPPU, vendu de zelda-tmc-3ds) reste comme **fallback** et
-   référence de pixels (diff interne PPU vs GPU).
-2. **Split board** : la table de flipball fait 240×448 px. Elle est composée sur
-   les 2 écrans 3DS : haut = monde 0..231, bas = monde 232..447 + HUD GBA
-   (D2 frontière à Y=232 alignée tuile). Scènes classiques : image GBA 240×160
-   étirée en haut (FIT), miroir en bas (le HUD natif A7/D8 remplacera).
+| Doc | Brique |
+|---|---|
+| [`arch/01-vision-et-decisions.md`](arch/01-vision-et-decisions.md) | Vision, principes, décisions D1-D13, invariants, ordre de travail |
+| [`arch/02-jeu-overlay-patchs.md`](arch/02-jeu-overlay-patchs.md) | Le jeu : décomp → overlay → `patches.json` (94 subs), invariants de layout |
+| [`arch/03-memoire-split-board.md`](arch/03-memoire-split-board.md) | Machine GBA : `gba_mem`/`gba_ram`, split board, monde absolu, parks, culling, NoSplit |
+| [`arch/04-rendu-presentation.md`](arch/04-rendu-presentation.md) | Pipeline de frame, rendu natif GPU (Axe R), fallback VirtuaPPU, présentation, perf |
+| [`arch/05-rom-identite-mods-ips.md`](arch/05-rom-identite-mods-ips.md) | **Partie B/1** : identité ROM (profils SHA-1), pipeline IPS, taxonomie des hacks, mods source |
+| [`arch/06-donnees-recettes-langues.md`](arch/06-donnees-recettes-langues.md) | **Partie B/2** : couche données (tiers A/B/C), recettes, engine ABI, langues runtime, séquencement B0-B4 |
+| [`arch/07-extraction-eu-gbarecomp.md`](arch/07-extraction-eu-gbarecomp.md) | **Partie B/3** : extraction ROM Europe par décompilation gbarecomp vs base US (mesures + workflow) |
+| [`arch/08-etat-dette-et-outils.md`](arch/08-etat-dette-et-outils.md) | État, journal des sessions, dette ouverte, outils |
+| [`arch/09-session-2026-10-30-extraction-eu.md`](arch/09-session-2026-10-30-extraction-eu.md) | **Session 2026-10-30 (Partie B)** : extraction EU réalisée → 5 packs de langues générés, outils, structures EU mesurées, hypothèses, **plan d'intégration B2b** |
+| [`arch/10-plan-couverture-traductions-eu.md`](arch/10-plan-couverture-traductions-eu.md) | **Plan de reprise** : couverture réelle des traductions EU (banques par langue), bugs ouverts (corruption, mélange d'espèces, `.sav` US/EU), étapes 1→5 |
 
-## 2. Pipeline de frame
+## 3. Les deux moitiés du projet
+
+**Partie A — le port (statut : ~95 % rendu stabilisé, 30 FPS)**
+Jeucode inchangé (overlay `02`) → machine GBA + split (`03`) → rendu GPU natif
+(`04`) avec fallback PPU. *Priorité déclarée 2026-10-31 : **les boards sur les
+deux écrans** (D14,* `03` *§6) — ordre en cours :* **B1 boards vanilla sur
+split** (spheal/kecleon/dusclops + légendes déjà compilés, field select L3,
+Q6 BG3/frame) → **B2 perf 60 FPS** (mesure + cuisson BG, `04` §6) → **B3
+boards PLUS** (décompilation ciblée) ; side quests : numéros dex, save
+persistance, N1 magasin, straddle, R4 blend, A7 HUD, son — suivi
+`docs/TODO.md`.
+
+**Partie B — gestion de ROM, mods & langues (démarrée le 2026-10-30, F1-F3a
+livrés ; le code des mods se porte via les lanes B1-B3 de la Partie A)**
+Modules s'ajoutant **sans toucher** au jeu ni au rendu :
+
+```
+B0 identité ROM (rom_profiles.toml stricte, upstream.lock)      → 05 §M1   [✅ 2026-10-31 : upstream.lock + rom_identity.py hook build.sh]
+B1 pipeline IPS/BPS build-time + classify_ips (verdicts A/B/C)  → 05 §M2   [✅ 2026-10-31 : apply_rom_patch.py + classify_ips.py]
+B2 extraction par recettes + engine ABI (hook build.sh)         → 06 §3-4   [PARTIEL : build_asset_index + recettes ; reste hook build.sh + ABI]
+B2b couture lang_data (buffers textes/art, fallback anglais)    → 06 §5.2   [✅ 2026-11-01 : lang_data + écran de langue + packs en romfs]
+B3 extraction EU → 5 packs de langues runtime                   → 07        [~ packs 30 fichiers, mais couverture incomplète : banques par langue non extraites → plan arch/10]
+B4 squelette mods/<hack>/ (recettes + patches source)           → 05 §M4    [✅ squelette ouvert pour PLUS : mods/plus_v1_1_6/]
+```
+
+> **État Partie B après sessions 2026-10-30/31** : la campagne **PLUS v1.1.6**
+> (classe **B**) est lancée : **F1** identité + pipeline IPS/BPS (cache,
+> SHA-1 stricts) ; **F2** pack data (`extract_mod_packs.py` : dex_extra 44
+> espèces + portraits 255, couverture 98,2 %, recettes) ; **F3a** variante
+> `MOD=plus_v1_1_6 ./build.sh all` (dex 205→249, 108 patchs/0, vanilla
+> 94/0 bit-exact). **DX v1.2.1 = classe C (fork déclaré)** — documenté, pas
+> promis. Resterait F2.3/F3b (data) et le portage code (boards = lane B3).
+
+Principes Partie B (décisions 2026-10-30, complétées 2026-10-31) :
+- **Hybride build-time + ABI** : assets de base embarqués (build sans ROM,
+  inchangé) ; extraction ROM optionnelle au build ; format de recettes +
+  engine ABI d'emerald-3ds adoptés (migration future `.pak` = transport seulement).
+- **Langues = packs runtime** (un seul build, langue système 3DS + surcharge ;
+  fallback anglais bit-exact).
+- **Hacks** : le verdict A/B/C est **déclaré** (analyse sémantique, jamais
+  déduit d'une mesure d'octets — prouvé le 2026-10-30) ; data = recettes ;
+  code = **port source** (décompilation ciblée), jamais exécuté. PLUS = **B**
+  (rebuild, campagne en cours) ; DX = **C** (fork, non promis).
+- **Une ROM n'est jamais réécrite** ; SHA-1 strict, échec lisible, jamais
+  d'acceptation par défaut.
+
+## 4. Pipeline de frame (rappel)
 
 ```
 jeu (décomp, logique inchangée)
-  │ écritures : gIoMem, gVram, gOamMem, gPltt (RAM — gba_mem.c)
-  │ hooks copies (gba_ResolveCopyDest/RouteVram) → dirty + shadow keys
+  │ écritures RAM GBA (gba_mem.c) → dirty + shadow keys
   ▼
-┌─ rendu ─────────────────────────────────────────────────────────────┐
-│ ACTIF  : gpu_render_3ds.c (Axe R) — quads natifs Pica200            │
-│ FALLBK : VirtuaPPU 2 passes CPU (232/216) → buffers ABGR → GX       │
-└─────────────────────────────────────────────────────────────────────┘
+  ACTIF  : gpu_render_3ds.c — quads natifs Pica200      (04)
+  FALLBK : VirtuaPPU 2 passes CPU (232/216) → GX
   ▼
-presenter_3ds.c : 2 cibles Citro2D — haut 400×240 / bas 320×240
-  (sFrame en linearMemAlign : GX ne traduit pas le .bss — piège connu)
+presenter_3ds.c : 2 cibles Citro2D (haut 400×240 / bas 320×240)   (04)
 ```
 
-## 3. Les couches
+## 5. État & dette
 
-### 3.1 Jeu — `build/overlay` (jamais `Refs/`)
-
-Les 77 `.c` du décomp sont copiés puis corrigés par
-`platform/tools/apply_port_patches.py` + `platform/common/port/patches.json`
-(**63 patchs** substitutions exactes, échec bruyant si le motif manque).
-Exemples : padding `OamDataSimple` (`__attribute__((aligned(4)))` — bug GCC15 vs
-agbcc, racine du « mix de sprites »), `gOamBuffer[512]`, caméra neutralisée
-(`cameraYOffset = 0`), bille/traînée en Y monde, parks `baseY = 200 → 600`
-(convention « caché » GBA qui devenait visible en bande 0), `ballInLowerHalf 232`,
-`UpdateScrollingBackgroundTiles` → no-op, `BG_ADDR_FOR_BOARD_WRAP` → shadow key.
-
-Invariant layout garanti par `_Static_assert` dans `platform/common/port/gba_ram.c` :
-`OamDataSimple == 8`, `SpriteGroup == 0xB8`, `oam @ 0x08`, `spriteGroups @ 0x2F8`.
-
-### 3.2 Mémoire GBA — `platform/common/port/`
-
-`gba_mem.c` : `gIoMem/gEwram/gIwram/gBgPltt+gObjPltt/gVram/gOamMem` + résolution
-des copies (D1 : DMA vers symboles natifs via `gba_ResolveCopyDest`).
-`gba_ram.c` : symboles IWRAM/EWRAM/SRAM que les ld scripts GBA placeraient.
-`board_split.c/h` (A4) : gestionnaire de split.
-
-### 3.3 Split board — `board_split.c`
-
-- **Monde absolu (Option A)** : caméra neutralisée, `baseY` = monde partout ;
-  restage OAM par bande `wy = yOffset + baseY`, wrap Y à la sortie.
-- **Pages de tuiles par bande** : les 56 rangées de la board sont résidentes en
-  RAM (`gBoardBGTileBuffer/Alt`), le ring GBA (WRAP_ROW %22) est abandonné ;
-  `BuildBand` ré-encode les cellules dans un pool par bande (dépalette/flips),
-  `Fill(band)` écrit pool+map dans `gVram` (plage de lignes de la bande).
-- **Écritures dynamiques** (lumières, pieges) : macro `BG_ADDR_FOR_BOARD_WRAP`
-  → clé `0x06020000 + d*1024 + x*32` routée dans un store (RouteVram), fusionnée
-  dans la map à chaque fill.
-- **Restage Oam** : sprites groupés par bandes, matrices affines dans les blocs
-  réservés 24..31 (entrées 96..127), sprites plafonnés à 96.
-
-### 3.4 Rendu — `platform/3ds/source/gpu_render_3ds.c` (Axe R, en cours)
-
-Modèle emerald-3ds (`3ds_video.c`) :
-
-- **Atlas** 1024×1024 RGBA5551 (linear heap), 16384 slots 8×8, écriture Morton ;
-  flushing mémoire linéaire une fois par `C3D_FrameEnd` (pas de flush par tuile).
-- **Cache de tuiles** : clé `(adresse/32, banque palette, page)` — `page` (0/1)
-  espace de noms par bande car le split réécrit `gVram` entre deux passes ;
-  décodage 4/8 bpp + palette à la demande, invalidation par `memcmp` des octets +
-  version de banque de palette. Pas de reset en cours de frame (16384 slots
-  suffisent largement).
-- **BG** : un quad texturé 8×8 par tuile (flips = échelle négative C2D ;
-  `C2Di_CalcQuad` étend de `|scale|·8` depuis `pos` — le flip est un swap
-  d'UV, pas un décalage). Scroll/wrap GBA exacts
-  (TextMapOffset).
-- **OBJ** : parcours 127→0, ordre GBA priorité 3→0 puis BG3..BG0 puis OBJ ;
-  non-affine = cellules 8×8 ; affine = **M⁻¹** (GBA échantillonne
-  `src = centre + M·(dst−centre)`), diagonal exact en quads axis-aligned,
-  rotation via `C2D_DrawImageAtRotated` (cisaillage ignoré — limite connue).
-  Wrap Y signé (y ≥ hauteur → −256).
-- **Fallback** : VirtuaPPU conservé (`gPortNativeGpu = 0` si init GPU échoue).
-
-### 3.5 Présentation — `presenter_3ds.c`
-
-Citro2D/Citro3D : `C3D_FrameBegin(SYNCDRAW)` → draws → `C3D_FrameEnd` ; deux
-`C2D_CreateScreenTarget` (haut 400×240, bas 320×240). Chemin historique (PPU →
-`C3D_SyncDisplayTransfer` texture 512×256 → `C2D_DrawImage`) gardé pour le
-fallback. PERF : `gPortPerfFrameUs/RenderUs/BlitUs` (moyennes 120 frames).
-
-## 4. Décisions clés (rappel PLAN)
-
-D2 split Y=232 · caméra supprimée (monde absolu) · xBRZ/view_policy = Axe 4 ·
-HUD 3 modes (D8), défaut = bande basse · audio agbplay_core · cible 3DS+ROM USA ·
-PRATIQUES.md fait foi (hot paths entiers, pas de div flottant, arch flags R10).
-
-## 4.5 Données, patchs IPS & langues — structure validée (2026-10-29)
-
-**État actuel** : le build **ne consomme aucune ROM** — les assets sont
-générés depuis les PNG/WAV versionnés du décomp (gbagfx/wav2agb) ; la ROM
-USA ne sert que d'oracle de référence. Le port est **recompilé depuis la
-décomp** : le code ARM du ROM n'existe pas dans notre binaire — conséquence
-directe sur la portée IPS (ci-dessous).
-
-**Références étudiées (`Refs/`, session 2026-10-29) :**
-- **emerald-3ds** : ses « patches » = *git-diff du décomp épinglé*
-  (`upstream.lock` + `bootstrap.py`) — notre `patches.json` ≈ l'équivalent
-  en substitutions exactes. Les **données** ne sont pas dans l'exécutable :
-  un `builder/` séparé reconstruit un `.pak` **depuis la cartouche du
-  joueur** en recettes auto-vérifiées (ops `C` copie / `F` fill / `Z` LZ77 /
-  `R` remap bits / `L` littéraux + CRC-32 par fichier + *engine ABI*),
-  **SHA-1 strict** par profil (ROM patchée = refusée), une **variante de
-  build par langue** (`GAME_LANGUAGE` compilé, textes venus de la
-  cartouche correspondante — pas de language pack runtime).
-- **gbarecomp** : supporte **IPS/IPS32/BPS** via son launcher — la ROM
-  *source* est vérifiée par SHA-1 (stock), le patch est appliqué dans un
-  cache (`mods/rom-patches/`), **le ROM n'est jamais réécrit** ; un build
-  « traduction » peut imposer le SHA-1 exact de sortie
-  (`launcher_required_patch_sha1`) ; règle : *data-only = ouvert, patch
-  code = corpus à regénérer*.
-
-**Notre structure — 4 modules indépendants** (s'ajoutent sans toucher au
-jeu / machine GBA / hôte des §3) :
-
-1. **Profil ROM** — table `sha1 → {nom, langue, base offsets, flags}`.
-   USA = profil n°1. Tout ajout (Europe, révision, hack data) = **une
-   ligne de plus**. SHA-1 strict à la manière emerald-3ds : message lisible
-   en cas de mismatch, jamais d'acceptation par défaut.
-2. **Pipeline IPS** — module tiers ~100 lignes (IPS / IPS32 / BPS) :
-   applique le patch sur **une copie** du baserom de l'utilisateur,
-   vérifie le SHA-1 de sortie attendu par le profil, expose la ROM
-   patchée en mémoire/cache. La source n'est jamais réécrite (règle
-   gbarecomp).
-3. **Extraction data par offsets** — un IPS modifie **en place** → les
-   offsets sont stables même patchés : recette `{asset ↔ offset+taille
-   ROM}` → les octets extraits **overrident** les assets générés par le
-   décomp (le décomp reste la base bit-exacte pour tout ce que le hack
-   n'a pas touché).
-4. **Couche langues** — le décomp cible le USA mono-langue (D13) :
-   l'Europe 5 langues = **un profil de recettes de plus** dont textes et
-   graphismes sont extraits de la ROM EU (le décomp USA ne contient pas
-   les strings EU). Choix de build par langue (modèle emerald-3ds) à
-   réévaluer à la livraison.
-
-**Portée honnête & refus documentés :**
-- ✅ **data-only** (graphics, palettes, tilemaps, textes, tables) à
-  layout préservé.
-- ❌ **patches code ARM** : notre exécutable est du C recompilé, un
-  patch d'instructions n'a aucune prise. **Mesuré cette session** :
-  `PokemonPinballRSPlus-v1.1.6.ips` modifie **78 % des octets**, passe
-  la ROM de 8 → 16 Mo et **déplace l'entry point ARM** = hack
-  code+data → **hors périmètre de l'extraction data** ; le faire
-  tourner demanderait un recompilateur de ROM (modèle gbarecomp, projet
-  distinct) ou un fork source du hack.
-- Décision utilisateur : priorité aux **hacks data / tweaks graphiques /
-  traductions** (RS PLUS = documenté, pas promis).
-
-**Ordre** : partie « B » — après les items visuels (N1 magasin, L3 field
-select…), suivi dans `docs/TODO.md`.
-
-## 5. État au 2026-10-29 — dette ouverte
-
-**Fait** : Phase C Citro2D (blit 23,5 → 7,9-12,9 ms), P4 mix de sprites corrigé
-(padding `OamDataSimple`), A4 split 2 bandes opérationnel (restage OAM, pages de
-tuiles, store d'écritures), caméra neutralisée, parks corrigés, matrices dans
-blocs réservés. 95 % de rendu correct côté jeu (constat utilisateur) ; résidu :
-bille derrière le cadre pendant le *ball save* (priorité OBJ/BG).
-
-**En cours — Axe R** : `gpu_render_3ds.c` — **rendu natif validé** (captures
-`azahar_shots/r9_fixed.png`, `r12_native3.png` : écran titre complet sur les
-2 écrans). Racines du « rouge plein / bas noir » :
-(1) `C2D_Init(128)` → 128 quads/frame PARTAGÉS entre les 2 écrans — `C2D_DrawImage`
-rejetait silencieusement (budget emerald : `MAX_DRAWS 12288`) ;
-(2) `C3D_FrameEnd(GX_CMDLIST_FLUSH)` **supprime** le flush du tas linéaire
-citro3d (`if (!(flags & GX_CMDLIST_FLUSH)) GSPGPU_FlushDataCache(heap)` —
-l'atlas et la géo y vivent) → `C3D_FrameEnd(0)` comme emerald ;
-(3) depth test GEQUAL de `C2D_Prepare` arbitrait z mixtes → `Flat2D()`
-(`C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR)`) ;
-(4) **bug fatal** : `slotImage()` retournait un `C2D_Image.subtex` pointant
-dans SA propre frame — lecture après retour = UV écrasées ≈ (0,0) →
-tout échantillonné au coin de l'atlas (invisible/dégradé). Fix : subtex
-dans la frame de l'appelant (pattern emerald `DrawSlotTinted`) ;
-(5) palId 256c BG : `c256 ? 32 : entry>>12` ; flips : supprimer le `+8`
-(`C2Di_CalcQuad` étend de `|scale|·8`, fabs côté affine).
-L'hypothèse TexEnv ABGR est **réfutée** : `C2D_Prepare` ne touche que les
-stages 4/5 et `C2Di_Update` reconfigure 0-3 à chaque changement de mode.
-Probes live (GDB stub :34567) : `gPortNativeGpu` (bascule PPU/natif en
-cours de session), `gPortGpuStats/GpuDispcnt/GpuDrops`. Atlas : reset
-complet en début de frame si plein (`GpuRender_BeginFrame`, sûr via
-SYNCDRAW) — sans ça, sessions longues = fond nu après ~16384 slots.
-
-**Objectif NoSplit (réaffirmé 2026-10-28)** : comme `Refs/Pinball-NS`
-(mod GBC « table complète »), la table entière = **un seul champ** en
-continu ; sur 3DS, les 2 écrans composent le monde 0..447 (bandes 232/216,
-D2) — c'est exactement ce que faisait le build PPU antérieur et la **base
-du port**. Architecture de référence (session *« Autopsie Pinball-NS single
-field »*, `ses_e809088a7ffeu7G9muCZiazQsC`) : composition par bandes
-(136+144+10 lignes), copie 1:1 sans échelle, crop explicite en tête de
-bande haute, un OAM par page, Y locaux par bande, HUD en bande dédiée,
-frontière gérée côté sprites (halo bille).
-
-**Split board restructuré (2026-10-28, fin de session)** : la préparation
-par bande (registres VOFS 0/232, `Fill`, `RestageOam`) est passée
-**dans** la frame native, bande après bande, avec draw immédiat — avant,
-les 2 fills tournaient avant la frame (le restage bande 1 écrasait
-l'OAM staging de la bande 0) et les 2 draws lisaient les registres jeu
-restaurés (= miroir sur les 2 écrans). A/B PPU vs natif (`gPortNativeGpu`)
-donne la même image = bug dans la chaîne split, pas dans les renderers.
-Sondes à l'instant du draw (`GpuRender_DrawScene`, break 0x180610) :
-staging OAM bande 0 présent (96 sprites, cap saturé), tuiles OBJ
-remplies, matrices block 24 vide (bande 0 sans affine). Tests OBJ-only
-(via GDB) : les sprites de la bande 0 existent — le « bruit BG »
-top-left est en réalité des **panneaux OBJ mal positionnés**.
-
-**Axe S — pipeline sprites natif (2026-10-29, RÉSOLU)** : le staging OAM
-(`RestageOam` = cap/slots) est **retiré du chemin natif**. Le renderer lit
-directement les structures jeu :
-`buildObjWindow(worldY0,height)` 1×/bande (filtre `!active`, fenêtre monde)
-→ `gOamBuffer[id].y + (group->baseY & ~0xFF)` (position écrite CHAQUE FRAME
-par le process de l'entité + reconstruction du u8 GBA : bille 362 → 106+256,
-parks `baseY 600` naturellement hors fenêtre) → `drawStagedObjs(prio)` (ids
-décroissants, ordre GBA). `RestageOam` reste pour le fallback PPU seul.
-**Gel caméra (Axe C, patch64)** : `UpdateFrameProcess2_CameraShakeDrain_
-MainBoards` force `cameraYViewport = 80` → gates `UpdateFrameProcess0`
-(<110/<168/<220/>63) toujours ouverts → gfx/positions des entités rafraîchis
-chaque frame sur toute la table, quelle que soit la position de la bille
-(recette des « bumpers seulement si bille en haut »). Confirmé live :
-`YV=80` (gelé, camBase=62), `perf_frame=33441 µs = 30 FPS stable`,
-`gpustats=0e4f0505`. Résultat : sprites corrects partout sur le board quel
-que soit le mouvement de la bille.
-⚠️ **Gel SUPPRIMÉ le 2026-10-29** : il bloquait la logique clé sur
-`cameraYViewport` (scroll des bannières = séquence catch, seuil
-`>138` de `CheckCatchTileRevealState`) → softlock. Remplacé par
-**l'ouverture systématique des gates de culling** (voir ci-dessous).
-
-**Session 2026-10-29 — stabilisation visuelle (7 racines, tous
-confirmés par dump/recon offline) :**
-1. **Bruit BG = `flipH`/`flipV` non-GBA** dans `board_split.c`
-   (nibble-swap sans ordre d'octets / 16 premiers octets) — canon
-   auto-cohérent mais faux à l'affichage, **identique PPU et natif** →
-   flips GBA réels (509/928 cellules réparées en bande 0).
-2. **FPS 30→20 = `ApplyBg1Art`** O(tuiles sales × cellules) ×4 fills
-   après l'ouverture des gates indicateurs → inversé en O(cellules).
-3. **Sprites manquants = gates `cameraYViewport >115/>130/>168`** de
-   `ruby_process3_entities.c` (boxer/linoone/lanceur jamais appelés à
-   YV=80) + saphir ×7 dont **formes inversées `if (0x76 < YV)`**.
-4. **Softlock catch/cases absentes = gel YV** (scroll bannières +
-   seuil >138) → gel supprimé ; vérifié : `cameraYViewport` ne sert
-   qu'aux gates/`hudSpriteBaseY`/debug, **jamais aux positions**
-   (`cameraYOffset=0` A4 + `cameraXOffset≈0` restent les termes de
-   position).
-5. **Ghosts = force-TRUE A4** (tous groupes actifs chaque frame =
-   écrasement de la machine d'état GBA, FX de mode en position
-   template) → patches force-TRUE **supprimés**, sémantique d'origine
-   restaurée + culling ouvert : process0 ×14, indicateurs ×81
-   `hudSpriteBaseY`, edge/lanceur, ruby/saphir process3.
-6. **Wipe VRAM (`FadeOutScreen` 0x18000) routé sans la taille** →
-   memset 96 Ko depuis `sOrig3` = smash BSS + store zéro →
-   `gba_ResolveCopyDest(addr,size)` : routé seulement si l'écriture
-   tient dans la zone (sinon gVram display).
-7. **Durcissement pool** : 1023 tuiles (10 bits − bucket libre), slot 0
-   = tuile zéro réservée, OOM → sentinelle 0xFFFF, re-capture **par
-   zone** garde par invariant (`ZoneMapsPristine`, mesuré sur les
-   binaires des 2 champs). Outils : `platform/tools/gdb/`
-   (`dump_board.gdb` + `check_board_data.py` = **assert de la couche
-   données BG** — invisible au diff PPU-vs-GPU, `obj_state` +
-   `parks_audit`, `dma_obj_watch`).
-Résultat utilisateur : « Quasi tout est réglé, le jeu se joue, plus de
-ghost, évolution massive » — capture `session_finale_2026-10-29.png`,
-30 FPS constants (`frame=33441`).
-
-**Session 2026-10-29 (2) — lanciers board (94 patchs / 0 échec) :**
-1. **L1 lanceur « sprite alpha » clos** : X OAM identiques oracle/port
-   (la coupure x=240 est légitime GBA) ; racine réelle = **palette slot 11
-   partagée** (`PAL_IX_HATCH_EGG == PAL_IX_SPOINK == 11`, un seul gagnant
-   par frame choisi par `if (cameraYViewport < 170)`) — 2 patchs « culling »
-   déguisés forçaient la mauvaise frame → restauration. Glitch ~1 s
-   pendant l'envol = GBA-pur (oracle identique ; visible seulement chez
-   nous car les 2 écrans montrent tout) → **accepté** (même racine que les
-   bugs « feu du nid »).
-2. **Grille capture** : seuil de culling `baseY >= 200` exprimé en écran
-   GBA (160 px) devenait un park en coord **monde** avec `cameraYOffset=0`
-   → positions monde [200,448) parkées 600. **13 sites → `>= 448`**
-   (portrait/catch/launcher) — cases à Y monde 292-333 retrouvées.
-3. **Blinks board** : `build.sh` assemblait `data/*.s` avec l'include
-   décomp **non patché** → macro anneau morte `0x6008xxx` (zone non
-   routée, réécrite par `Fill`) ; fix = includes overlay + guards
-   `__ASSEMBLER__` sur les 3 surcouches + macro sans suffixes C (GAS) →
-   **149 clés `0x0602xxxx` dans `rom_2.o`** (preuve), lamps/holes/trap/
-   power-up/saver/flèches clignotent.
-4. **Jauge pikachu** : park GBA `baseY=180` (OAM y=164 ≥ 160 = caché) hors
-   du sweep A4 `200→600` → repos `180→600` (l'event slide reste) ;
-   `parks_audit` élargi `{160,164,168,180,184,200,244}`.
-
-**Dette ouverte (état fin session 2026-10-29 (2))** :
-- **N1 — Barre UI magasin (evo shop) collée sur l'écran bas** : persiste
-  jusqu'à un événement « clean » (catch'em) → **1er item prochaine session**
-  (scène à faire reproduire ; suspect = groupe UI shop jamais désactivé
-  à la sortie du shop).
-- **Field select : éléments manquants** — scène non-split, jamais
-  investiguée (L3).
-- **Famille de parks non convertie** (surveillance) : `to_be_split`
-  632/672/674/711/…, `pichu_entity` 283/391, clamps `>=180` de
-  `portrait_display`, `groudon/kyogre/rayquaza` (`>= 200` en écran,
-  scènes bonus non exposées) — voir HANDOFF §2.4 ; `parks_audit` élargi.
-- **Straddle couture Y=232** (sprites traversants — cas Pinball-NS).
-- Validation **saphir** (gates inversées + FX 44-47) et confirmation wipe
-  fin de partie (`watch &sOrig3` muet, `RECAP=0`).
-- **Partie B — IPS/data/langues** : structure §4.5 ci-dessus, à implémenter
-  après les items visuels.
-
-**À venir** : N1 magasin → field select → straddle → blend BLDCNT/BLDY
-(R4) → batching FastCells si Old3DS (R6) → A7 HUD natif + view_policy
-(Axe 4) → son (agbplay) → **Partie B (§4.5)**.
-
-## 6. Outils
-
-- `platform/tools/build.sh` — chaîne complète (assets/overlay/compile/data/link/3dsx) ;
-  patchs dans `platform/common/port/patches.json` ; lien `-lcitro2d -lcitro3d -lctru`.
-- `platform/tools/azahar_debug.sh` — run/shot/stop (⚠️ jamais `pkill -f azahar`,
-  utiliser les motifs `[a]zahar` ; captures vers `/tmp/opencode/azahar_shots/`).
-- `/tmp/opencode/b3/` — harness B3 vs mGBA (`b3_compare.py`, `--offset 370`),
-  probes GDB (`probe_a4s1.gdb`, stub `:34567`, symboles `gPort*`).
-- Références : `Refs/emerald-3ds` (moteur vidéo natif), `Refs/zelda-tmc-3ds`
-  (VirtuaPPU, patterns Citro3D), `Refs/Pinball-NS` (split GBC), `Refs/3dbrew`.
+Voir [`arch/08-etat-dette-et-outils.md`](arch/08-etat-dette-et-outils.md) —
+dette de tête : N1 barre magasin, field select, parks non convertis, straddle
+Y=232, validation saphir.

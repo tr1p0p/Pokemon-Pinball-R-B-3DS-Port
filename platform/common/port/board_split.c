@@ -118,7 +118,16 @@ void port_BoardSplit_Set(int active) {
     sActive = active;
 }
 
-int port_BoardSplit_Active(void) { return sActive; }
+int port_BoardSplit_Active(void) {
+    /* La découpe n'a de sens QUE sur un écran de board : l'état de jeu fait
+     * foi. Les écrans menu (intro/titre/scores) qui suivent une board ne
+     * repassent jamais par SetupDisplayRegistersForField — sans ce gate, le
+     * split restait actif, leurs écritures VRAM (tilemap BG2 du high score
+     * @0x0000) étaient routées dans le store et l'écran s'affichait en
+     * garbage dès son affichage (corruption post-partie). */
+    return sActive && (gMain.mainState == STATE_GAME_MAIN
+                       || gMain.mainState == STATE_GAME_IDLE);
+}
 
 /* Marqueurs : JAMAIS de re-capture ici (bug paye — la re-capture lisait
  * le pool deja encode = "couche qui clignote"). Capture unique a la
@@ -147,7 +156,7 @@ uint8_t* port_BoardSplit_ShadowPtr(uint32_t key) {
 #define GBA_VRAM_START 0x06000000u   /* miroir local (gba_mem.c ne l'exporte pas) */
 #endif
 uint8_t* port_BoardSplit_RouteVram(uint32_t addr) {
-    if (!sActive || sOrigValid <= 0) return NULL;
+    if (!port_BoardSplit_Active() || sOrigValid <= 0) return NULL;
     if (addr >= GBA_VRAM_START && addr < GBA_VRAM_START + 0x1000u) {
         return (uint8_t*)sOrig3 + (addr - GBA_VRAM_START);
     }

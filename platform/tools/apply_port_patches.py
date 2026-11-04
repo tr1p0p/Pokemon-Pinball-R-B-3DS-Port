@@ -21,7 +21,9 @@ Les correctifs sont des substitutions de texte exactes, vérifiées : si le
 texte d'origine ne correspond plus, le script échoue (pas de patch
 silencieux).
 
-Usage : python3 platform/tools/apply_port_patches.py <decomp_dir> <out_dir>
+Usage : python3 platform/tools/apply_port_patches.py <decomp_dir> <out_dir> [patches_variante.json]
+        (la pile variante — ex. patches_mod_plus.json — est appliquée APRÈS
+        la pile de base, motifs visant le texte déjà patché)
 """
 
 import json
@@ -33,7 +35,7 @@ PATCHES = REPO / "platform/common/port/patches.json"
 
 
 def main() -> int:
-    if len(sys.argv) != 3:
+    if len(sys.argv) not in (3, 4):
         print(__doc__, file=sys.stderr)
         return 2
 
@@ -45,6 +47,16 @@ def main() -> int:
         return 1
 
     patches = json.loads(PATCHES.read_text(encoding="utf-8"))
+    # 3e argument = pile de correctifs VARIANTE (ex. patches_mod_plus.json),
+    # appliquée APRÈS la pile de base : les motifs « mod » visent le texte
+    # déjà patché par la base. Même schéma, même comptage count==1.
+    if len(sys.argv) == 4:
+        extra = Path(sys.argv[3]).resolve()
+        if not extra.exists():
+            print(f"ERREUR: correctifs variante introuvables: {extra}", file=sys.stderr)
+            return 1
+        for rel_path, edits in json.loads(extra.read_text(encoding="utf-8")).items():
+            patches.setdefault(rel_path, []).extend(edits)
     applied = 0
     failed = 0
 
