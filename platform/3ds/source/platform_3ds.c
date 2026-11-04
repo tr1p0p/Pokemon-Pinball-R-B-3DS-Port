@@ -75,6 +75,23 @@ extern void AgbMain(void);
 static uint16_t buildKeyInput(void) {
     uint32_t keys = hidKeysHeld();
 
+    /* Circle pad : mêmes directions que le D-Pad (seuil numérique — le
+     * GBA n'a que 4 directions ; le D-Pad reste actif). */
+    circlePosition pos;
+    hidCircleRead(&pos);
+    if (pos.dx > 20) {
+        keys |= KEY_DRIGHT;
+    }
+    if (pos.dx < -20) {
+        keys |= KEY_DLEFT;
+    }
+    if (pos.dy > 20) {
+        keys |= KEY_DUP;
+    }
+    if (pos.dy < -20) {
+        keys |= KEY_DDOWN;
+    }
+
     uint16_t reg = 0x03FF; /* active-low : tout relache */
 
     if (keys & KEY_A) {

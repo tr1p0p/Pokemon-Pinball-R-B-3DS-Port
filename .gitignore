@@ -10,6 +10,7 @@ build/
 # ROMs (non versionnees)
 *.gba
 *.ips
+*.bps
 
 # Python
 __pycache__/
@@ -25,3 +26,6 @@ platform/tools/bin/
 *.gba
 *.ips
 *.sav
+Refs/
+*.sps
+saves/

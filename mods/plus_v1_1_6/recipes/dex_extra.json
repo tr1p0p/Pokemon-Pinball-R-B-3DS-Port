@@ -1,0 +1,10 @@
+{
+ "path": "pokedex_entries_extra.bin",
+ "region": "dex_extra",
+ "offset": 9439776,
+ "size": 25168,
+ "stride": 572,
+ "count": 44,
+ "crc32": "cdf90f29",
+ "mod_output_sha1": "edba55cdc84cd0d994762d61ed807f33946cd354"
+}

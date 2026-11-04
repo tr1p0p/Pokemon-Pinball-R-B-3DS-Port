@@ -1,11 +1,236 @@
 # TODO — suivi de session
 
-**Session courante** : stabilisation visuelle (plan `~/.opencode/plan/PLAN-2026-10-29-suite-stabilisation.md`)
-**Dernière mise à jour** : 2026-10-29 (voir bloc ci-dessous ; historique Phase C 2026-10-27)
+**BRANCHES (depuis 2026-11-04) : master = port natif US sans langues
+(94 patches, 7,1 Mo — l'état « qui fonctionne ») · eu-integration = toute
+l'intégration EU/langues (mixup nom/portrait/sprite NON résolu, documenté).
+Les blocs EU ci-dessous = le travail de la branche eu-integration.**
+
+**Session courante** : langues — plan `arch/10` (Étapes 1→5)
+**Dernière mise à jour** : 2026-11-02 (bloc 2026-11-02 ci-dessous)
 
 Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / décision requise
 
 ---
+
+## Session 2026-11-02 — Étape 1 + RACINE de la corruption post-partie ✅
+
+- [x] **Étape 1a — validation `.sav`** (`loadUserSav()`, `main_3ds.c`) :
+  signature `POKEPINAGB` @`0x268` + checksum pliant à `0xFFFF` (miroir
+  `save.c`), sur les 2 copies (stride `0x2A0`) ; refus propre = log + SRAM
+  à zéro + boot normal ; `.sav` EU identifiée (signature @`0x26C`).
+  Vérifié hors cible ET en émulateur (US injectée bit-exact ; EU rejetée).
+- [x] **Corruption post-partie CORRIGÉE (racine trouvée)** : le split
+  board (`port_BoardSplit_Set(1)` à l'init Ruby/Sapphire) n'était jamais
+  désactivé hors board → les écrans menu suivants (high score surtout)
+  écrivent leur tilemap en VRAM `0x0000` = zone détournée par
+  `port_BoardSplit_RouteVram` → avalée dans le store du split, presenter
+  en 2 bandes sur maps board périmées = garbage dès l'affichage.
+  Correctif `board_split.c` : split actif seulement en
+  `STATE_GAME_MAIN`/`STATE_GAME_IDLE`. Vérifié : cycle attract complet
+  (intro/titre/démo/high score) + re-entrées = tout propre. **Ni packs
+  ni `.sav` en cause** (le plan disait « bug d'écran préexistant »).
+- [~] **Parties de contrôle post-correctif** : A (EN + `.sav` US) démarrée
+  (menus + board Ruby propres ; `mainState=02` = mode joueur — la remarque
+  « init board → mode démo » n'est PAS reproduite sur l'état de jeu).
+  Bloquée : entrée B (lancement/roulette) non reçue à
+  `BOARD_INTRO_SUBSTATE_WAIT_FOR_LAUNCH` alors que A/START passent —
+  piste suivante : `gMain.buttonConfigs` (la `.sav` pilote
+  `SetButtonConfigInputs(buttonConfigType)`) vs masque `JOY_HELD`.
+  B (FR sans `.sav`) non faite.
+- [~] **Étape 2 (mixup espèces) — 2 causes sources corrigées 2026-11-02
+  (nuit)** :
+  1. **Mauvaise extraction (racine du mixup original)** :
+     `extract_lang_packs.py` construisait `gSpeciesInfo.bin` en lisant les
+     offsets US **dans la ROM EU** (octets non-coïncidents) →
+     `catchIndex`/`eggIndex`/`evolutionTarget`/`speciesIdRS` garbage →
+     sprites OOB (`gCatchSpriteGfxPtrs[garbage/5]`,
+     `gMonHatchSpriteGroupGfx[garbage/6]`), sélection biaisée (marche
+     `evolutionTarget` u8 jamais négative), crisp/cries faux. Correctif :
+     record = ROM **USA** (sha1 vérifié) + nom = slot EU de la langue.
+     Validé hôte : 5 packs, `bad_rest=0 bad_name=0` ; runtime GDB :
+     `gLangSpeciesInfo` = ARCKO/MASSKO + têtes US.
+  2. **`save_and_restore_game.c` sans redirection** (insert 112) : le
+     dispatcher FX (`FX_MON_SELECTION_NAME`/`FX_MON_WAS_CAUGHT_CUTSCENE`)
+     re-tamponnait les lettres depuis la table US embarquée pendant que
+     `main_board_to_be_split.c` tamponnait depuis le pack FR.
+  - Suspects **écartés par lecture code + données** : poids `.sav`
+    full-dex bénins (`gCommonAndEggWeights=[10,10,15,15,2,0]`, flags 4 →
+    poids 2, pas de div-by-0 ; `gEggLocations[...][25]` = PICHU =
+    slot rare légitime) ; `gSpeciesInfo` = 205 exact (buffer pile) ;
+    noms FR 100 % A-Z (lookup `c-'A'` sûr) ; ordre pick→load sprites
+    correct (substates séquentiels) ; restore = post-copie snapshot.
+  - Reste à confirmer **en jeu normal** (sans protocole) : cohérence
+    nom/sprite/portrait sur Ruby FR ; le texte du bandeau was-caught
+    (« CLTCH!!Q » vu en 02:57, avant l'insert 112) ; note : la boucle
+    attract (démo) joue sur le MÊME board avec le même pipeline FR —
+    ne pas confondre entité de démo et entité joueur.
+- [x] **Mixup sprite/portrait — 2 mécanismes VRAM partagée corrigés
+  (2026-11-02, nuit, `patches.json` 113-114)** :
+  1. **Entité catch == portraits** : `CATCH_MON_ENTITY_TILES` =
+     `PORTRAIT0_TILES` = tuile 101 (macros US identiques !) — la région
+     101-136 appartient au dernier chargeur ; l'entité n'est (re)chargée
+     que par le DMA gated `revealFrameId>2` / frames exactes du flash
+     (20/24/200) / `randomSpriteVariantSeed==5` → gate manqué = l'entité
+     affiche le contenu **périmé** (entité/portrait de la démo attract :
+     Pichu, Torchic…). Correctif : DMA palette+tiles **dès l'activation**
+     du groupe (`PlayCatchMonAppearsAnimation`).
+  2. **Lettres du nom == FX_BASE** : `MON_NAME_TEXT_CHAR(0)` =
+     `FX_BASE` = `TILE_INDEX(1,6,0)` (tuiles 704+) — scratchpad partagé
+     avec l'art du **bandeau de mode** (re-DMA par frame,
+     `all_board_banners.c:175`), burst (8-10 Ko), absorb, puff → le
+     stamp unique d'`InitWasCaughtBanner` écrasé entre frames («
+     CLTCH!!Q », « Vacilys » persistant au hatch suivant = tuiles du
+     banner précédent). Correctif : re-stamp des 20 lettres **chaque
+     frame** dans `AnimateWasCaughtBanner`.
+  - Vérifié lectures code : DMA port = memcpy immédiat (ordre OK) ;
+    walker hatch = re-DMA par frame (déjà robuste) ; `gEggLocations[25]`
+    = PICHU (slot rare légitime) ; poids full-dex bénins.
+- [!] **Divergence layout agbcc/GCC15 trouvée (non corrigée)** :
+  `struct ReplayInputFrame` (3×u8) = stride **4** dans les données
+  (`replay_input_*.bin` = 3600 frames × 4, octets de pad à 0) mais **3**
+  compilé → le replay de la démo lit des entrées décalées/garbage. Même
+  famille qu'`OamDataSimple` (`types.h`) → correctif = `aligned(4)` via
+  `patches.json`. Aussi : blocs parasites sur les vignettes FIELD_SELECT
+  (+ vignette Sapphire noire) et coutures blanches jonction des bandes
+  board — bugs séparés à comparer aux refs.
+- [x] **Piste écartée** : `sizeof(struct PinballGame)` = `0x1410` =
+  correct (`game_state_*.bin` = 0x1410 utiles + 20 o padding zéro) — la
+  piste « sizeof vs fenêtre SRAM `0x544` » du plan est écartée.
+- [x] **RACINE « EST ATTRAP » (2026-11-04, nuit)** : `build.sh:assemble_data`
+  assemblait `data/*.s` depuis le **DECOMP (lecture seule)** — les patchs
+  de DONNÉES (patches.json → `data/rom_2.s`) étaient **silencieusement
+  ignorés** (le sprite set 11 n'a jamais atteint le binaire, count=10
+  vérifié in-ELF). Fix : `assemble_data` préfère `overlay/data/*.s` quand
+  il existe. Vérifié : **count=11 in-ELF**. Leçon : un patch appliqué à
+  l'overlay mais pas consommé par le build = patch muet — vérifier le
+  binaire, pas le patcher.
+- [~] **Suspect restant (si le 11e slot manque encore)** : budget OAM du
+  restage A4 (239 candidats > 128 slots, éjection en fin d'index — les
+  sprites ajoutés en fin de groupe sautent). L'observateur v3 expose
+  maintenant `gPortOamBandCount` (oa0/oa1) + les flags actifs des groupes
+  name/caught/entity → données pendant 1 catch + 1 hatch.
+- Note Étape 4 : `Refs/board-sprites-fr-ref/` = **ROM EU officielle**
+  (confirmé utilisateur) — extraction libre.
+- [x] **Étape 3 — outil d'audit M4** (`platform/tools/audit_lang_banks.py`,
+  2026-11-04) : TOUTES les copies EU pleine-taille par asset (fini le
+  leurre `both`) → **37 banques ×5 détectées** (slot_options stride
+  0x12000, HUD 0x420, travel 0x25E0, board_action 0x2420, bonus_clear
+  0x2020, spheal_results 0x800 ; les `*_filler` ×5 = frontières des
+  segments de langue) ; `us_only` = 28 confirmés ; **102 banques de
+  chaînes candidates** (bruit graphique à filtrer). Sortie :
+  `build/lang_banks_audit.json`.
+- [x] **Étape 4 — 1ère vague intégrée (packs 30 → 33 fichiers, build 120/0)** :
+  1. **Récap fin de ball** (`gBonusSummaryTextTemplates`, rom_2.s
+     0x6B0128) : EU = 5 sections ×0x1A4 @0x94BFFC, ordre **décodé direct
+     EN,FR,IT,DE,ES** (IT avant DE — règle « ordre par banque » encore !).
+     Redirect + buffer 3D s8[7][3][20]. Vérifié runtime (FR chargé).
+  2. **Phrase was-caught** (`gCaughtTextChars`) : **design EU DÉCODÉ du code
+     (thumb @0x25D44, lift M3 ciblé sur littéraux)** : le stamp EU lit
+     **11 s16** par langue (`cmp #10/ble`) depuis le début de section,
+     mapping **`c-'A'`×64 sur la fonte 84 entrées**, sections partageant
+     leur padding. FR = **« EST ATTRAPE » (11)** — la 1ère extraction (13,
+     espaces de séparation inclus) affichait « EST ATTRA » sur 10 slots.
+     Intégration coordinée corrigée sur 11 : redirect s16[11] + 4 loops
+     de stamp + 3 loops de positionnement + sprite set rom_2.s 10→11.
+     La catégorie d'accents = codes ASCII réutilisés 0x75+ → entrées
+     52-83 de la fonte (le 'u' de l'ES = '!'/'¡' — entrée 52 rendue
+     visuellement : deux barres verticales).
+  3. **Fonte board EU** (`gAlphabetTilesGfx`) : 84 entrées = 52 US +
+     **32 accents appendus = la catégorie spéciale FR/ES** (intuition
+     utilisateur confirmée par la mesure). Commune aux 5 packs.
+  - **Convention d'encodage des textes EU** (documentée) : ASCII game où
+    `^` (0x5E) = é, `_` (0x5F) = espace (special-case code), `u` (0x75) =
+    ¡ (ES) — les accents passent par le mapping fonte, pas par des codes
+    >127.
+- [~] **Vagues suivantes (détectées par l'audit, non intégrées)** :
+  `catch_mode_banner` ×5 @0x78EF6C+k×0x4420 (« MODE CAPTURE », ordre à
+  valider écran — rendu linéaire illisible sans tilemap/palette),
+  slot_options ×5 (0x12000), HUD ×5, travel ×5, board_action ×4,
+  bonus_clear ×5/×15, spheal_results ×4 ; tri des 102 banques de chaînes.
+
+---
+
+## Session 2026-11-01/02 — packs de langues (B2b) + écran de langue + audit EU ✅
+(détail : `docs/HANDOFF.md` §1-2 · plan de reprise : `docs/arch/10`)
+
+- [x] **B2b `lang_data`** : buffers (19) + chargeur de packs (romfs, pack
+  atomique, repli US embarqué bit-exact) + redirection par macros
+  (`lang_data_redirect.h`, 17 inserts `patches.json`). `EN` = aucun pack.
+- [x] **Écran de langue** (citro2d, à chaque boot, curseur = langue
+  système) + circle pad (jeu + écran). Packs embarqués `3dsxtool --romfs`.
+- [x] **Corrections d'extraction** : ordre réel des sprites titlescreen
+  `[de,en,fr,it,es]` (`lang_order`), `realign_menu_words()` (grille OAM US),
+  garde-fous `--verify` (CRC) + feuille de glyphes.
+- [x] **`gSpeciesInfo.name`** (noms de board) extrait + intégré (packs =
+  30 fichiers) — mais mélange d'espèces en hatch à diagnostiquer.
+- [x] **Chargeur `.sav`** (`sdmc:/3ds/pinball.sav`, validée par le jeu) —
+  le hack « dex complet » supprimé à la demande.
+- [x] **Audit EU** : +8,4 Mo de couches non packagées (art par banques de
+  5 langues, chaînes, tables) — leçon : `both` ≠ non traduit.
+- [ ] **Étape 1** (`arch/10`) : validation de format `.sav` dans le
+  chargeur + 2 parties de contrôle (EN avec `.sav` / FR sans `.sav`) →
+  isole la **corruption post-partie** (bug ouvert).
+- [ ] **Étape 2** : diagnostiquer le **mélange d'espèces** hatch/catch
+  (sprite Pichu / nom Raichu / portrait Stalgimin).
+- [ ] **Étape 3** : outil d'audit « banques par langue » (M4) → inventaire
+  complet (art + chaînes + tables, ordre par banque).
+- [ ] **Étape 4** : extraction + intégration par écran (modes de jeu + fin
+  de ball d'abord, puis board, high score, options).
+- [ ] **Étape 5** : docs (`07` leçon `both`, `README_lang_packs` matrice de
+  couverture, `PIEGES.md` : 0x544 état de partie / `.sav` US-EU / `both`).
+
+---
+
+## Session 2026-10-30/31 — campagne PLUS (F1-F3a) + évaluation boards ✅
+(détail : `docs/HANDOFF.md` §1-2 · arch/01 D14 · arch/03 §6 · arch/04 §6 · arch/05 §5-6)
+
+- [x] **F1 identité + pipeline** : `upstream.lock` (décomp épinglé + ROM
+  bâtie == oracle, hook `build.sh`), `rom_identity.py` (chargeur strict),
+  `rom_profiles [mod.*]` (base/patch/sortie SHA-1 + **verdicts déclarés**),
+  `apply_rom_patch.py` (IPS+BPS, cache `build/rom-patches/`, source et patch
+  jamais réécrits), `classify_ips.py` (auditeur de métriques). Découverte :
+  le « classe C » de PLUS était un **faux positif** (rebuild : 91,8 % des
+  chunks retrouvés déplacés) → la classe est **déclarée**, jamais mesurée :
+  PLUS = **B**, DX = **C** (fork « full code rewrite » déclaré).
+- [x] **F2 pack data PLUS** : `extract_mod_packs.py` + `plus_regions.toml`
+  (gates sha1 + frontières revalidées par ancres) → dex_extra 44 espèces
+  (`0x900A20`, format US 0x23C) + portraits 255×768 (`0x550E40`, 45 neufs)
+  + recettes `mods/plus_v1_1_6/recipes/` + couverture assets **98,2 %**.
+- [x] **F3a capacity dex** : `MOD=plus_v1_1_6 ./platform/tools/build.sh all`
+  (`patches_mod_plus.json` 14 edits, `gen_mod_rom1.py`, `-DPORT_MOD_PLUS`)
+  → dex 205→249, **108 patchs/0** mod, **94/0** vanilla bit-exact, pack
+  bit-exact dans l'ELF, boot Azahar OK.
+- [x] **Bug trouvé & corrigé** : 5 boucles `saveData.pokedexFlags[i<NUM_SPECIES]`
+  = overflow de struct SaveData en mod (corruption save) → bornées
+  `NUM_SPECIES_SAVE`. Invariant payé : **struct Main verrouillée** (alias
+  `spriteGroups@0x2F8`) → save dex ancré 205, saves vanilla↔mod compatibles.
+- [x] **Évaluation boards (D14)** : split = sandwich logique(mur)/jeu/
+  présentation, orthogonal au board — mais les 94 patchs logique vivent dans
+  le mur → exécuter les ROM patchées (R0) **écarté pour les boards** ;
+  display 100 % code pur écarté → retenu : **contrat GBA + GPU natif +
+  décompilation ciblée (R1)**. Découverte : **6 boards bonus déjà compilés
+  dans le mur** (spheal/kecleon/dusclops + légendes). Chemin 60 FPS chiffré
+  (cuisson BG statiques = levier 30→60).
+
+**Lanes actives (ordre utilisateur : boards sur deux écrans d'abord) :**
+
+- [ ] **B1 — boards vanilla sur split** : L3 field select → exposer
+  spheal/kecleon/dusclops (`*_process3` déjà compilés, data présente) →
+  scènes légendes groudon/kyogre/rayquaza → **Q6** (BG3 réécrit par frame
+  sur Spheal/Kyogre = le cas dur du split). Zéro mod, zéro RE.
+- [ ] **B2 — perf 60 FPS** : probes `gPortPerf*` (budget 16,7 ms) →
+  cuisson BG statiques par bande (versionnée VRAM, `04` §6) → réévaluer
+  présentation à chaque tick sim (59,73 Hz déjà en place).
+- [ ] **B3 — boards PLUS** : anatomie ROM patchée (art non-LZ à identifier,
+  dispatch + `*_process3` neufs) → **décompilation ciblée** (R1) → portage
+  en patches sur le mur (le split tombe tout seul).
+- [ ] Side quests (non bloquants) : numéros dex glitchés (`PrintSelectedMonDexNum`
+  /`PrintDexNumbersFromListPosition` = réécrits par PLUS, couverture k-mers
+  21 %/9 % → portage + F3b portraits) ; P1 persistance save + P2 `craft_sav`
+  (injecter `roms/(USA).sav` = testeur dex) ; F2.3 (13 assets modifiés) ;
+  N1 barre magasin.
+- [ ] Surveillance : parks famille (HANDOFF §6), wipe (`watch &sOrig3`
+  muet), saphir (gates inversées + FX 44-47).
 
 ## Session 2026-10-29 (2) — lanciers board ✅ (détail : `docs/HANDOFF.md` §2)
 
@@ -34,12 +259,13 @@ cadre des terrains au bon endroit, capture fonctionne ! C'est un succès ! »
   chaque frame).
 
 - [ ] **N1. Barre UI magasin (evo shop) collée sur l'écran bas** — reste
-  jusqu'à un événement « clean » (catch'em) → **1er item prochaine
-  session** ; scene à faire reproduire par l'utilisateur.
+  jusqu'à un événement « clean » (catch'em) → side quest (lanes B1-B3
+  prioritaires, bloc 2026-10-30/31) ; scene à faire reproduire par
+  l'utilisateur.
 - [ ] **L2 placements Y restants** : famille des parks non convertis
-  (liste HANDOFF §2.4) en surveillance via parks_audit élargi.
-- [ ] **Partie B — IPS/data/langues (validée)** : voir **ARCHITECTURE
-  §4.5** — ne pas commencer avant les items visuels.
+  (liste HANDOFF §6) en surveillance via parks_audit élargi.
+- Partie B IPS/data/mods → **bloc 2026-10-30/31** ci-dessus (F1-F3a
+  livrés, lanes B1-B3).
 
 ---
 

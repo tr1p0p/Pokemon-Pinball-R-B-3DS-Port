@@ -16,6 +16,24 @@
 #include <stdbool.h>
 #include <string.h>
 
+/* Sonde DMA : toute ecriture dans la region des lettres du nom/phrase
+ * (OBJ tiles 704-749 = 0x06015800..0x06015A80) est comptee et tracee.
+ * La region est un scratchpad PARTAGE (art FX, bandeau de mode, stamps) —
+ * ces compteurs identifient QUI ecrit et avec quoi, lu via GDB. */
+volatile uint32_t gPortLetterDmaCount;
+volatile uint32_t gPortLetterDmaLastSrc;
+volatile uint32_t gPortLetterDmaLastDest;
+volatile uint32_t gPortLetterDmaLastSize;
+
+static inline void port_LetterProbe(uint32_t dest_addr, uint32_t src_addr, uint32_t total_bytes) {
+    if (dest_addr >= 0x06015800u && dest_addr < 0x06015A80u) {
+        gPortLetterDmaCount++;
+        gPortLetterDmaLastSrc = src_addr;
+        gPortLetterDmaLastDest = dest_addr;
+        gPortLetterDmaLastSize = total_bytes;
+    }
+}
+
 void port_DmaTransfer(uint32_t src_addr, uint32_t dest_addr, uint32_t control) {
     const uint32_t cnt = control >> 16;
     const uint32_t units = control & 0xFFFFu;
@@ -63,6 +81,7 @@ void port_DmaTransfer(uint32_t src_addr, uint32_t dest_addr, uint32_t control) {
     if (s == NULL) {
         return;
     }
+    port_LetterProbe(dest_addr, src_addr, total_bytes);
 
     if (src_fixed) {
         /* Mode fill : la source est une valeur scalaire de la taille de
