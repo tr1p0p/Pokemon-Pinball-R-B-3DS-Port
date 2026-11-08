@@ -17,17 +17,34 @@ bool GpuRender_Init(void);
 void GpuRender_BeginFrame(void);
 
 /*
- * Dessine la scène GBA (240 x height) dans la cible C2D courante, en
- * coordonnées GBA (le caller fournit l'échelle vers la cible 400x240 /
- * 320x240). page = 0/1 : espace de noms des slots d'atlas (le split réécrit
- * gVram par bande entre deux DrawScene, même adresse = contenu différent).
+ * Dessine la scène GBA dans la cible C2D courante, en coordonnées de la
+ * canvas (width × height), transformée par l'échelle (sx, sy) puis la
+ * translation écran (ox, oy). page = 0/1 : espace de noms des slots
+ * d'atlas (le split réécrit gVram par bande entre deux DrawScene, même
+ * adresse = contenu différent).
  *
  * worldY0 : fenêtre monde pour les OBJ (Axe S). >= 0 = les sprites sont
  * lus directement dans les structures jeu (spriteGroups + gOamBuffer) et
  * filtrés sur [worldY0, worldY0+height) — c'est le chemin split board
- * (0 = bande haute, BOARD_SPLIT_Y = bande basse). < 0 = legacy OAM GBA
- * (gOamMem, scènes non-split, écran = monde).
+ * (0 = bande haute, BOARD_SPLIT_Y = bande basse). Ils sont décalés de
+ * `cameraBaseX` (+ delta X) : leur valeur vient de `world −
+ * cameraXOffset` (cameraXOffset inclut cameraBaseX = pan fenêtre GBA,
+ * 0..16), alors que la table est peinte à scroll 0 sur les 32 colonnes
+ * → canvas = monde pur (modèle jvppbport). < 0 = legacy OAM GBA
+ * (gOamMem, scènes non-split, écran = monde, aucun delta).
+ *
+ * largeur 256 = table complète (BOARD_WIDTH 240 reste le monde de jeu) ;
+ * 240 = fenêtre GBA (scènes non-split).
  */
-void GpuRender_DrawScene(int worldY0, int height, float sx, float sy, int page);
+void GpuRender_DrawScene(int worldY0, int height, int width, float sx,
+                         float sy, float ox, float oy, int page);
+/* HUD natif (P1) : score (map BG0 rows 62-63) + timer (rows 11-12)
+ * lus dans la map BG0 et redessinés à leur place TABLE (modèle
+ * jvppbport TakeHudPixels/DrawHud, voir le bloc dans le .c). Appelé
+ * APRÈS le DrawScene de chaque bande avec sa fenêtre [worldY0,
+ * worldY0+height) et sa transform (sx,sy,ox,oy) — le timer tombe en
+ * bande haute, le score en bande basse. */
+void GpuRender_DrawHudBoard(int worldY0, int height, float sx, float sy,
+                            float ox, float oy, int page);
 
 #endif /* GPU_RENDER_3DS_H */

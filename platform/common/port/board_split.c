@@ -552,8 +552,51 @@ void port_BoardSplit_Fill(int band) {
  * entrées 96..127 (8 matrices) et le champ est renuméroté.
  */
 
+/* --- Drain : la bille quitte la table (modèle jvppbport DrainFall) -----
+ *
+ * Le jeu gare la bille au drain (ballDrainY = 448) pendant ~80 frames
+ * avant la fin de partie. Sur GBA, la caméra masquait la zone ; ici la
+ * bille resterait figée sur le bord bas de l'écran. Comme jvppbport
+ * (staticview.c DrainFall) : chute accélérée ajoutée au Y d'affichage —
+ * la bille sort par le bas de la bande (clip) pendant le délai.
+ * Remise à zéro dès que la bille remonte ou en ball saver.
+ * Avance 1×/frame de jeu : appelable des 2 renderers, N fois par frame. */
+int port_BoardSplit_DrainFall(void) {
+    static int fall, speed;   /* 1/16 px */
+    static uint32_t sFrame = 0xFFFFFFFFu;
+    int y = gCurrentPinballGame->ballStates[0].positionQ0.y;
+
+    if (sFrame != gMain.systemFrameCount) {
+        sFrame = gMain.systemFrameCount;
+        if (y < gBoardConfig.fieldLayout.ballDrainY
+            || (gMain.modeChangeFlags & MODE_CHANGE_BALL_SAVER)) {
+            fall = 0;
+            speed = 48;        /* DRAIN_START_SPEED : 1/16 px/frame */
+        } else if (fall < BOARD_HEIGHT * 16) {
+            fall += speed;
+            speed += 4;        /* DRAIN_GRAVITY : 1/16 px/frame² */
+        }
+    }
+    return fall / 16;
+}
+
+/* Valeur congruent à `value` (mod `period`) la plus proche de `near`
+ * (jvppbport staticview.c Nearest) — la reconstruction signée naïve
+ * casse sur les offsets de pièces hors de leur page u8 (grotte à
+ * offsets négatifs, bases non alignées). */
+static int NearestMod(int value, int near, int period) {
+    int diff = (value - near) % period;
+
+    if (diff < -period / 2)
+        diff += period;
+    else if (diff >= period / 2)
+        diff -= period;
+    return near + diff;
+}
+
 void port_BoardSplit_RestageOam(int band) {
     const int origin = BOARD_BAND_ORIGIN_Y(band);
+    const int drainFall = port_BoardSplit_DrainFall();
     const int height = (band == BOARD_BAND_TOP) ? BOARD_BAND_TOP_HEIGHT
                                                 : BOARD_BAND_BOTTOM_HEIGHT;
     /* Blocs matrice réservés 24..31 = entrées 96..127 (lit aussi le GPU).
@@ -596,7 +639,9 @@ void port_BoardSplit_RestageOam(int band) {
             const u16* src;
             if (id >= 512) continue;
             covered[id] = 1;
-            wy = (int)(s16)(s8)(grp->oam[j].yOffset & 0xFF) + (int)grp->baseY;
+            wy = NearestMod((int)(s16)(s8)(grp->oam[j].yOffset & 0xFF), grp->baseY, 256);
+            if (grp == gMain.fieldSpriteGroups[FIELD_SG_BALL])
+                wy += drainFall;   /* chute hors table (jvppbport) */
             if (wy < origin || wy >= origin + height) continue;
             if (kept >= OAM_SLOTS) break;
             src = (const u16*)&gOamBuffer[id];

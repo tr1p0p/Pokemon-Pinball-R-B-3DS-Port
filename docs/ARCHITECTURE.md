@@ -1,6 +1,6 @@
 # Architecture — Port 3DS de Pokémon Pinball (Ruby & Sapphire)
 
-*Document de stratégie vivant — mis à jour en fin de session 2026-10-28.*
+*Document de stratégie vivant — mis à jour en fin de session 2026-11-05.*
 *Références : `docs/PLAN.md` (décisions D1-D13, §4-6), `Refs/emerald-3ds/docs/ARCHITECTURE.md` (modèle).*
 
 ## 1. Vision
@@ -327,6 +327,24 @@ ghost, évolution massive » — capture `session_finale_2026-10-29.png`,
 (R4) → batching FastCells si Old3DS (R6) → A7 HUD natif + view_policy
 (Axe 4) → son (agbplay) → **Partie B (§4.5)**.
 
+## 5.5 Passerelles jvppbport — items visuels (2026-11-08)
+
+*Comparaison item par item du `Refs/jvppbport/` (vue table statique, CC0)
+contre nos items ouverts, et du pont à construire dans notre architecture.*
+
+| # | Item | Chez jvppbport | Notre écart | Pont |
+|---|------|----------------|-------------|------|
+| 1 | **Cadre field select qui déborde pendant la roulette** | `layouts.c` re-laye toute la scène (dont « Field Select's border ») ; leurs `#ifdef` dans `field_select.c` = **balle FAST uniquement** — aucun fix du cadre | Scène non-split = fenêtre GBA ; suspect = reconstruction Axe S `gOamBuffer[id].y + (group->baseY & ~0xFF)` : un park `baseY=200` donne `&~0xFF = 0` → le wrap u8 du template ressort **visible en haut** | Diagnostiquer les SG_FIELD_SELECT_* (positions écrites frame par frame) ; si wrap = corriger la règle de reconstruction ou ranger la scène en « screen » comme leur classement `PORT_SPRITE_SCREEN` |
+| 2 | **Glitch sur certains bouts du terrain** | Canvas 256 px de large (pas de fenêtre 240) + `PortOamSetX/Y` **16 bits pleins** (jamais de wrap 9 bits X) | Notre RestageOam : `ox ≥ 256 → ox−512`, cull `ox ≥ 240` (chemin PPU) ; natif = wrap Y signé | **Précision demandée à l'utilisateur** (gauche ? droite ? couture ?) avant de fixer |
+| 3 | **Board collée au bas → boule figée** | `DrainFall` (staticview.c) : la bille accélère vers le bas en quittant la table (gravité, `DRAIN_START_SPEED/GRAVITY`) | Bande basse étirée 216→240 (`sy=1.111`) : bille drain `441` → coupée **exactement au bord d'écran**, 80 frames de délai → « figée » | (a) dessiner la bande basse en **1:1 vertical** (`h=216`, marge noire 24 px sous le drain) + (b) porter `DrainFall` (déjà analysé P1) : la bille glisse dans la marge et sort |
+| 4 | **Germignon (Chikorita) coupé** | Pas de couture : canvas unique 448 px + `PortPopupWindow` aligne la fenêtre GBA sur la caméra pendant les scènes cadrées (catch/evolution/trou central) | Ancres portrait `267/300/333 − cameraYOffset` (monde, bande basse ✓) mais les scènes sur trous **haut** (141/214) + les **46 parks `baseY=180`** non convertis (L2) → hors-bandes/ghosts | **Décision = choisir la bande** (l'utilisateur) : re-ancrer les portraits de capture/évoluton dans la bande choisie (type `PortPopupWindow` : position fixe + snap), + conversion famille L2 (`180/200 → 600`) |
+| 5 | **Timer des phases manquant** | ppu.c ~1281-1360 : **extraction explicite du HUD depuis BG0 par lignes de map** — score = rangées 62-63 (positionné par le handler VCount du jeu), **timer = rangées 11-12, colonnes 25-28**, dessiné à `PortHudSpot` si `PortHudTimerShown()` (`eventTimerType != NONE`) | Notre HUD = BG0 entier échantillonné **une fois** par frame à VOFS figé (352−232) → les rangées 11-12 (timer) tombent **hors fenêtre** : invisibles | Porter **leur extracteur de HUD** (score + timer par rangées de map, au moment du draw) → destination = notre ancre HUD écran bas ; couvre aussi une partie de N1 (contenus BG0 hors fenêtre) |
+| 6 | **Zones bumpers actives sans bumpers** | **Rien** : leurs `#ifdef` dans `process6_collision.c` = balle FAST + `wallSteps` — collision = jeu pur | Jeu pur aussi chez nous (nos 2 patchs bumpers = parks FX électricité Minun/Plusle) → **divergence = logique entité vs collision** : les gardes `cameraYViewport` ouvertes (sweep A4/process3) ou l'état `pondBumperStates`/positions à lire | Diagnostic dans `ruby/sapphire_collision.c` + `main_board_bumpers.c` : qui active/désactive la zone, et quel gate maison l'a retiré — **pas un fix d'affichage** |
+
+**Ordre proposé** : 3 (mécanique, autonome) → 5 (extracteur HUD, indépendant) →
+4 (décision bande requise) → 1 (diagnostic field select) → 6 (diagnostic
+logique) → 2 (précision requise).
+
 ## 6. Outils
 
 - `platform/tools/build.sh` — chaîne complète (assets/overlay/compile/data/link/3dsx) ;
@@ -337,3 +355,24 @@ ghost, évolution massive » — capture `session_finale_2026-10-29.png`,
   probes GDB (`probe_a4s1.gdb`, stub `:34567`, symboles `gPort*`).
 - Références : `Refs/emerald-3ds` (moteur vidéo natif), `Refs/zelda-tmc-3ds`
   (VirtuaPPU, patterns Citro3D), `Refs/Pinball-NS` (split GBC), `Refs/3dbrew`.
+- **Fork Retnuhytnuob** (`github.com/Retnuhytnuob/pokepinballrs`, remote
+  `retnuhyt` ajouté dans `Refs/pokepinballrs`, lecture seule) — même master que
+  notre référence (`33ad42e8`) ; ses branches WIP = mine de savoir, **jamais
+  fusionnées dans `Refs/`** (oracle). Pertinentes pour le port :
+  `mem_consts` + `board_tile_addressing` + `bg0tilemapbuffer_addressing`
+  (consts d'adressage tilemap/VRAM par board — indexation BG0, swaps Ruby),
+  `travel-tracker-state` (états Pelipper/Spoink/Plusle-Minun/Makuhita/Gulpin),
+  `sapphire-hatch-states` (machine d'éclosion, phases catch-burst), `spheal`
+  (steps flipper/proc). Le reste (`move_externs`, `oamPackedDataType`,
+  `mul_sin_cos`, `general_cleanup`, `switch_case_cleanup`,
+  `directsound_emerald_names`, `cleanup_data_dump_comments`) = renommage
+  cosmétique sans effet logique. **Rien sur ROM PAL/EU** (les branches
+  `pal_*` = palettes, pas la région).
+- **`platform/tools/gfx_segmenting/`** — outils gfx importés du fork (branche
+  `interactive_segmenting_tool`) : `segment_gfx.py` (interactif, découpe un
+  `.4bpp` en PNG nommés + `gfx_segments.json` via `split_gfx.py`/`gbagfx` de la
+  décomp — chemins résolus depuis la racine du repo) et `split_pal.py` (éclate
+  un `.gbapal` multi-palettes en `_N.gbapal`). Sert la Partie B (§4.5) :
+  découpage/nommage des assets graphiques pour les recettes d'extraction.
+  La famille `split_gfx`/`convert`/`prune`/`init_gfx_json` existe déjà dans
+  `Refs/pokepinballrs/tools/gbagfx/oam_helper_scripts/` (fusionnée en amont).

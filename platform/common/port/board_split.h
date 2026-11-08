@@ -96,6 +96,14 @@ void port_BoardSplit_MarkWriteAt(uint32_t addr);
 void port_BoardSplit_Fill(int band);
 void port_BoardSplit_RestageOam(int band);
 
+/* Drain (modèle jvppbport staticview.c DrainFall) : pendant que la bille
+ * est au drain (et pas en ball saver), décalage vers le bas ajouté au Y
+ * d'affichage de la bille — elle glisse hors de la table pendant les ~80
+ * frames du délai au lieu de rester figée sur le bord bas de l'écran.
+ * Avance une fois par frame de jeu (verrou systemFrameCount), appelable
+ * depuis les 2 renderers. */
+int port_BoardSplit_DrainFall(void);
+
 #ifdef __cplusplus
 }
 #endif

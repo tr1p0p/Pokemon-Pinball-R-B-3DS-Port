@@ -48,6 +48,18 @@
    "note": "PORT : park GBA 'baseY = 180' (OAM y=164 >= 160 = hors écran GBA) non converti par le sweep A4 200→600 — la jauge de charge s'affichait en permanence en monde 164 centré (2026-10-29)",
    "old": "    else\n    {\n        group->baseY = 180;\n    }\n\n    group->baseX = 119 + gCurrentPinballGame->chargeIndicatorXOffset;\n",
    "new": "    else\n    {\n        group->baseY = 600;\n    }\n\n    group->baseX = 119 + gCurrentPinballGame->chargeIndicatorXOffset;\n"
+  },
+  {
+   "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
+   "old": "if (group->baseY > 180)\n            group->baseY = 180;",
+   "new": "if (group->baseY > 448)\n            group->baseY = 600;",
+   "all": true
+  },
+  {
+   "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
+   "old": "group->baseY = 160;",
+   "new": "group->baseY = 600;",
+   "all": true
   }
  ],
  "src/m4a.c": [
@@ -99,9 +111,9 @@
  ],
  "include/gba/defines.h": [
   {
-   "note": "PORT A4 : BG_ADDR_FOR_BOARD_WRAP devient une clé-ombre hôte (0x06020000 + d*1024 + x*32, d = rangée de map = y+1). L'anneau %22 n'existe plus (board_split remplit les pools par passe). Couvre aussi data/rom_2.s (preproc | cpp -I include | as).",
+   "note": "PORT A4 : BG_ADDR_FOR_BOARD_WRAP devient une clé-ombre hôte (0x06020000 + d*1024 + x*32, d = rangée de map = y+1 — convention éprouvée, REPOSÉE 2026-11-08 : le retrait du +1 a renversé le décalage au lieu de le supprimer, preuve que y asm = rangée MAP, d = y+1 ; la vraie racine du décalage visuel est ailleurs — stale ombre). Couvre data/rom_2.s.",
    "old": "#define BG_ADDR_FOR_BOARD_WRAP(y, x)  BG_TILE_ADDR(TILE_INDEX(2, WRAP_ROW(y), (x)))",
-   "new": "/* PORT A4 : clé-ombre -> tampon board_split (gba_mem.c routage).\n * d = y + 1 : coordonnée \"board\" du jeu = rangée de map + 1.\n * Sans suffixe u / cast u32 : la macro est aussi consommée par les\n * data .s assemblés par GAS (suffixes C = erreur d'assembleur).\n * 0x06020000 est déjà unsigned en C, aucun warning.\n */\n#define BG_ADDR_FOR_BOARD_WRAP(y, x) \\\n    (0x06020000 + (((y) + 1) * 1024) + ((x) * 32))"
+   "new": "/* PORT A4 : clé-ombre -> tampon board_split (gba_mem.c routage).\n * d = y + 1 : coordonnée \"board\" du jeu = rangée de map + 1.\n * Sans suffixe u / cast u32 : la macro est aussi consommée par les\n * data .s assemblés par GAS (suffixes C = erreur d'assembleur).\n */\n#define BG_ADDR_FOR_BOARD_WRAP(y, x) \\\n    (0x06020000 + (((y) + 1) * 1024) + ((x) * 32))"
   }
  ],
  "include/main.h": [
@@ -109,6 +121,23 @@
    "note": "PORT A4 : avec culling supprimé, ~364 entrées chargées (84 sets) ; DMA VBlank copie 128, restage par bande repacke. Def = gba_ram.c.",
    "old": "extern IWRAM_DATA struct OamData gOamBuffer[128];",
    "new": "extern IWRAM_DATA struct OamData gOamBuffer[512];"
+  }
+ ],
+ "include/gba/m4a_internal.h": [
+  {
+   "note": "P2 : la moitié C du lecteur (m4a_port.c, origine jvppbport CC0) lit keySplitTable sur les voix à clé divisée (TONEDATA_TYPE_SPL) — même octets que l'enveloppe, vue alternative. Union modèle jvppbport : en ARM32 le pointeur fait 4 o = taille GBA INCHANGÉE (12 o) — aucun décalage de layout, les tables de voix indexées restent justes (pin via _Static_assert dans audio_stubs.c).",
+   "old": "struct ToneData\n{\n    u8 type;\n    u8 key;\n    u8 length; // sound length (compatible sound)\n    u8 pan_sweep; // pan or sweep (compatible sound ch. 1)\n    struct WaveData *wav;\n    u8 attack;\n    u8 decay;\n    u8 sustain;\n    u8 release;\n};",
+   "new": "struct ToneData\n{\n    u8 type;\n    u8 key;\n    u8 length; // sound length (compatible sound)\n    u8 pan_sweep; // pan or sweep (compatible sound ch. 1)\n    struct WaveData *wav;\n    union\n    {\n        struct\n        {\n            u8 attack;\n            u8 decay;\n            u8 sustain;\n            u8 release;\n        };\n        // Key split voices (TONEDATA_TYPE_SPL) keep their keysplit table's\n        // address where the envelope goes (jvppbport m4a_port.c).\n        const u8 *keySplitTable;\n    };\n};"
+  },
+  {
+   "note": "P2 : protos de la moitié assembleur traduite en C (m4a_port.c) — les args sont ceux que l'asm GBA reçoit en registres. SoundMainBTM(p) efface une piste ; MPlayMain(mi) = un tick de lecteur (m4a.c:582 l'assigne en (u32) : la signature ne change rien à l'appel indirect via soundInfo->func) ; MidiKeyToFreq est définie dans m4a.c:22 et appelée par m4a_port.c (GCC 15 = implicit-decl = erreur, là où le PC compilait en warning).",
+   "old": "u32 umul3232H32(u32 multiplier, u32 multiplicand);\nvoid SoundMain(void);\nvoid SoundMainBTM(void);\nvoid TrackStop(struct MusicPlayerInfo *mplayInfo, struct MusicPlayerTrack *track);\nvoid MPlayMain(void);",
+   "new": "u32 umul3232H32(u32 multiplier, u32 multiplicand);\nu32 MidiKeyToFreq(struct WaveData *wav, u8 key, u8 fineAdjust);\nvoid SoundMain(void);\nvoid SoundMainBTM(void *p);\nvoid TrackStop(struct MusicPlayerInfo *mplayInfo, struct MusicPlayerTrack *track);\nvoid MPlayMain(struct MusicPlayerInfo *mplayInfo);"
+  },
+  {
+   "note": "P2 : ply_note prend l'index de note en 1er argument dans le lecteur C (m4a_port.c) — m4a.c:364 ne fait que (u32)ply_note (adresse), aucun appel direct : le changement de proto est sans effet ailleurs.",
+   "old": "void ply_note(struct MusicPlayerInfo *, struct MusicPlayerTrack *);",
+   "new": "void ply_note(u32 noteIndex, struct MusicPlayerInfo *, struct MusicPlayerTrack *);"
   }
  ],
  "src/all_board_setup.c": [
@@ -138,18 +167,18 @@
    "note": "A4 : traînée — Y monde via group->baseY (s16) au lieu d'écriture u8 directe (wrappait à 256 au-delà de la fenêtre monde, invisible au restage monde).",
    "old": "                oamData->priority = currentBallState->oamPriority;\n                oamData->x = oam->xOffset + (gCurrentPinballGame->ballTrailPosition[(i + 1) * 2].x - gCurrentPinballGame->cameraBaseX);\n\n                if (i == 0)\n                    oamData->y = gCurrentPinballGame->ballTrailPosition[2].y - gCurrentPinballGame->cameraBaseY + oam->yOffset;\n                else if (i == 1)\n                {\n                    if (gMain.systemFrameCount % 2 == 0)\n                        oamData->y = gCurrentPinballGame->ballTrailPosition[4].y - gCurrentPinballGame->cameraBaseY + oam->yOffset;\n                    else\n                        oamData->y = 200;\n                }",
    "new": "                oamData->priority = currentBallState->oamPriority;\n                oamData->x = oam->xOffset + (gCurrentPinballGame->ballTrailPosition[(i + 1) * 2].x - gCurrentPinballGame->cameraBaseX);\n\n                if (i == 0)\n                    spriteGroup->baseY = gCurrentPinballGame->ballTrailPosition[2].y;\n                else if (i == 1)\n                {\n                    if (gMain.systemFrameCount % 2 == 0)\n                        spriteGroup->baseY = gCurrentPinballGame->ballTrailPosition[4].y;\n                    else\n                        spriteGroup->baseY = 600;\n                }"
-  }
- ],
- "src/all_board_process0_sprite_init.c": [
-  {
-   "note": "PORT : gate de culling cameraYViewport ouvert (fenetre-monde 2 ecrans, YV libere pour la logique). Scroll banners / seuil catch >138 NON touches (logique GBA).",
-   "old": "    if (gCurrentPinballGame->cameraYViewport < 110)\n    {\n        gMain.spriteGroups[SG_RUBY_MART_DOOR].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_NUZLEAF].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_RAMP_PRIZE].active = TRUE;\n    }\n\n    if (gCurrentPinballGame->cameraYViewport < 168)\n    {\n        gMain.spriteGroups[SG_RUBY_HATCH_EGG].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_HATCH_CAVE].active = TRUE;\n    }\n\n    if (gCurrentPinballGame->cameraYViewport < 220)\n    {\n        gMain.spriteGroups[SG_RUBY_CYNDAQUIL].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_SHARPEDO].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_PIKA_CHARGING_SPINNER].active = TRUE;\n        if (gCurrentPinballGame->shouldProcessWhiscash)\n            gMain.spriteGroups[SG_RUBY_WHISCASH].active = TRUE;\n        else\n            gMain.spriteGroups[SG_RUBY_BUMPERS].active = TRUE;\n    }\n\n    if (gCurrentPinballGame->cameraYViewport > 63)\n    {\n        gMain.spriteGroups[SG_RUBY_CHIKORITA].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_GULPIN_STACK].active = TRUE;\n    }\n\n    if (gCurrentPinballGame->cameraYViewport > 115)\n        gMain.spriteGroups[SG_RUBY_MAKUHITA].active = TRUE;\n\n    if (gCurrentPinballGame->cameraYViewport > 130)\n    {\n        gMain.spriteGroups[SG_RUBY_LINOONE_LEFT].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_LINOONE_RIGHT].active = TRUE;\n    }\n\n    if (gCurrentPinballGame->cameraYViewport > 216)",
-   "new": "    if (TRUE)\n    {\n        gMain.spriteGroups[SG_RUBY_MART_DOOR].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_NUZLEAF].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_RAMP_PRIZE].active = TRUE;\n    }\n\n    if (TRUE)\n    {\n        gMain.spriteGroups[SG_RUBY_HATCH_EGG].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_HATCH_CAVE].active = TRUE;\n    }\n\n    if (TRUE)\n    {\n        gMain.spriteGroups[SG_RUBY_CYNDAQUIL].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_SHARPEDO].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_PIKA_CHARGING_SPINNER].active = TRUE;\n        if (gCurrentPinballGame->shouldProcessWhiscash)\n            gMain.spriteGroups[SG_RUBY_WHISCASH].active = TRUE;\n        else\n            gMain.spriteGroups[SG_RUBY_BUMPERS].active = TRUE;\n    }\n\n    if (TRUE)\n    {\n        gMain.spriteGroups[SG_RUBY_CHIKORITA].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_GULPIN_STACK].active = TRUE;\n    }\n\n    if (TRUE)\n        gMain.spriteGroups[SG_RUBY_MAKUHITA].active = TRUE;\n\n    if (TRUE)\n    {\n        gMain.spriteGroups[SG_RUBY_LINOONE_LEFT].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_LINOONE_RIGHT].active = TRUE;\n    }\n\n    if (TRUE)"
   },
   {
-   "note": "PORT : gate de culling cameraYViewport ouvert (fenetre-monde 2 ecrans, YV libere pour la logique). Scroll banners / seuil catch >138 NON touches (logique GBA).",
-   "old": "    if (gCurrentPinballGame->cameraYViewport < 90)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_HATCH_EGG].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_HATCH_MACHINE_LOWER_SEGMENT].active = TRUE;\n    }\n    if (gCurrentPinballGame->cameraYViewport < 220)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_PIKA_CHARGING_SPINNER].active = TRUE;\n    }\n    if (gCurrentPinballGame->cameraYViewport < 150)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_PELIPPER].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_MART_SIGN].active = TRUE;\n    }\n    if (gCurrentPinballGame->cameraYViewport < 196)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_SHROOMISH_BUMPERS].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_WAILMER].active = TRUE;\n    }\n    if (gCurrentPinballGame->cameraYViewport < 202)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_MINUN].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_MINUN_ELECTRICITY_FX].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_PLUSLE].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_PLUSLE_ELECTRICITY_FX].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_MART_ELECTRICAL_GATE_FX].active = TRUE;\n    }\n    if (gCurrentPinballGame->cameraYViewport > 118)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_ZIGZAGOON_SPEECH_BUBBLE].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_ZIGZAGOON].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_BASKET_BACK].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_BASKET_FRONT].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_ENTITY_0].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_ENTITY_1].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_ENTITY_2].active = TRUE;\n    }\n    if (gCurrentPinballGame->cameraYViewport > 216)",
-   "new": "    if (TRUE)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_HATCH_EGG].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_HATCH_MACHINE_LOWER_SEGMENT].active = TRUE;\n    }\n    if (TRUE)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_PIKA_CHARGING_SPINNER].active = TRUE;\n    }\n    if (TRUE)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_PELIPPER].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_MART_SIGN].active = TRUE;\n    }\n    if (TRUE)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_SHROOMISH_BUMPERS].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_WAILMER].active = TRUE;\n    }\n    if (TRUE)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_MINUN].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_MINUN_ELECTRICITY_FX].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_PLUSLE].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_PLUSLE_ELECTRICITY_FX].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_MART_ELECTRICAL_GATE_FX].active = TRUE;\n    }\n    if (TRUE)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_ZIGZAGOON_SPEECH_BUBBLE].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_ZIGZAGOON].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_BASKET_BACK].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_BASKET_FRONT].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_ENTITY_0].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_ENTITY_1].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_ENTITY_2].active = TRUE;\n    }\n    if (TRUE)"
+   "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
+   "old": "if (spriteGroup->baseY > 180)\n        spriteGroup->baseY = 180;",
+   "new": "if (spriteGroup->baseY > 448)\n        spriteGroup->baseY = 600;",
+   "all": true
+  },
+  {
+   "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
+   "old": "spriteGroup->baseY = 180;",
+   "new": "spriteGroup->baseY = 600;",
+   "all": true
   }
  ],
  "src/all_board_pinball_game_main.c": [
@@ -171,9 +200,9 @@
  ],
  "src/all_board_process2.c": [
   {
-   "note": "A4 : cameraYOffset = 0 sur la branche champ — flippers/entités baseY = monde pur (les ~135 sites de conversion monde→écran s'annulent seuls).",
+   "note": "A4 : cameraYOffset = tiltYOffset sur la branche champ — le suivi caméra (cameraBaseY + scroll + adjust) reste neutralisé, donc baseY = monde pur (les ~135 sites monde→écran s'annulent seuls), MAIS tiltYOffset est conservé : les sprites ancrés monde (world − cameraYOffset) oscillent avec le tilt = wobble de table (modèle jvppbport PortTableWobble : caméra factice + wobble global). La bille (formule propre, sans cameraYOffset) ne bouge pas au tilt — identique GBA. La variante bonus (screenShakeY) reste intacte.",
    "old": "    gCurrentPinballGame->cameraYOffset = gCurrentPinballGame->cameraBaseY + gCurrentPinballGame->tiltYOffset + gCurrentPinballGame->cameraScrollOffset + gCurrentPinballGame->cameraYAdjust;",
-   "new": "    gCurrentPinballGame->cameraYOffset = 0; /* A4 : monde absolu (la variante bonus (screenShakeY) reste intacte) */"
+   "new": "    gCurrentPinballGame->cameraYOffset = gCurrentPinballGame->tiltYOffset; /* A4 : monde absolu + tilt wobble (voir note) */"
   }
  ],
  "src/all_board_banners.c": [
@@ -223,6 +252,37 @@
    "note": "PORT : seuil culling écran GBA (>=200 = hors écran 160px) converti en seuil MONDE (>=448) — cameraYOffset=0 fait de (X - cam) une position monde ; sans ça la grille catch (Y monde 292-333) restait parkée à 600 (2026-10-29)",
    "old": "    group->baseY = var2 - 8;\n    if (group->baseY >= 200)\n        group->baseY = 600;\n",
    "new": "    group->baseY = var2 - 8;\n    if (group->baseY >= 448)\n        group->baseY = 600;\n"
+  },
+  {
+   "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
+   "old": "if (group->baseY >= 180)\n            group->baseY = 180;",
+   "new": "if (group->baseY >= 448)\n            group->baseY = 600;",
+   "all": true
+  },
+  {
+   "old": "        baseX = 0;\n        var1 = 180;\n        var2 = 180;",
+   "new": "        baseX = 0;\n        var1 = 600; /* PORT : 180/200 = parks en coordonnées ÉCRAN GBA (hors 160) → park MONDE 600 en vue table (modèle jvppbport parks-monde, règle portrewrite r.3) */\n        var2 = 600;",
+   "note": "PORT : etat BANNER (X WAS CAUGHT) — le portrait est parké ÉCRAN (180 > 159 = hors fenêtre GBA) ; en vue monde 180 = AU CENTRE du tableau = debris. Park monde 600 (le contenu visible du BANNER appartient a la couche ecran = P2 popup)."
+  },
+  {
+   "old": "            var1 = 180;\n            var2 = 180;",
+   "new": "            var1 = 600; /* PORT : 180/200 = parks en coordonnées ÉCRAN GBA (hors 160) → park MONDE 600 en vue table (modèle jvppbport parks-monde, règle portrewrite r.3) */\n            var2 = 600;",
+   "note": "PORT : etat SHOP hors animation (slide < 20) — meme park ecran 180 → monde 600."
+  },
+  {
+   "old": "        group = gMain.fieldSpriteGroups[FIELD_SG_MAIN_BOARD_PORTRAIT];\n        group->baseY = 180;",
+   "new": "        group = gMain.fieldSpriteGroups[FIELD_SG_MAIN_BOARD_PORTRAIT];\n        group->baseY = 600; /* PORT : 180/200 = parks en coordonnées ÉCRAN GBA (hors 160) → park MONDE 600 en vue table (modèle jvppbport parks-monde, règle portrewrite r.3) */",
+   "note": "PORT : ClampPortraitSpritesToOffscreen (pause/idle/transitions) — la fonction EXISTE pour masquer ce groupe, mais son park 180 est ecran → visible en monde."
+  },
+  {
+   "old": "        group = gMain.fieldSpriteGroups[FIELD_SG_PORTRAIT0_TRIM];\n        group->baseY = 180;",
+   "new": "        group = gMain.fieldSpriteGroups[FIELD_SG_PORTRAIT0_TRIM];\n        group->baseY = 600; /* PORT : 180/200 = parks en coordonnées ÉCRAN GBA (hors 160) → park MONDE 600 en vue table (modèle jvppbport parks-monde, règle portrewrite r.3) */",
+   "note": "PORT : idem (trim cadre portrait)."
+  },
+  {
+   "old": "        group = gMain.fieldSpriteGroups[FIELD_SG_PORTRAIT1_TRIM];\n        group->baseY = 180;",
+   "new": "        group = gMain.fieldSpriteGroups[FIELD_SG_PORTRAIT1_TRIM];\n        group->baseY = 600; /* PORT : 180/200 = parks en coordonnées ÉCRAN GBA (hors 160) → park MONDE 600 en vue table (modèle jvppbport parks-monde, règle portrewrite r.3) */",
+   "note": "PORT : idem (trim cadre portrait)."
   }
  ],
  "src/groudon_process3.c": [
@@ -235,6 +295,18 @@
    "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
    "old": "        group->baseY = gCurrentPinballGame->rouletteBasePos.y - 8;\n        if (group->baseY >= 200)\n            group->baseY = 200;\n",
    "new": "        group->baseY = gCurrentPinballGame->rouletteBasePos.y - 8;\n        if (group->baseY >= 200)\n            group->baseY = 600;\n"
+  },
+  {
+   "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
+   "old": "if (group->baseY > 180)\n            group->baseY = 180;",
+   "new": "if (group->baseY > 448)\n            group->baseY = 600;",
+   "all": true
+  },
+  {
+   "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
+   "old": "group->baseY = 160;",
+   "new": "group->baseY = 600;",
+   "all": true
   }
  ],
  "src/kyogre_process3.c": [
@@ -257,6 +329,12 @@
    "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
    "old": "            group->baseY = 200;\n\n        frameId = gKyogrefreezeTrapAnimFrameset[gCurrentPinballGame->freezeTrapAnimFrame][2];\n",
    "new": "            group->baseY = 600;\n\n        frameId = gKyogrefreezeTrapAnimFrameset[gCurrentPinballGame->freezeTrapAnimFrame][2];\n"
+  },
+  {
+   "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
+   "old": "group->baseY = 160;",
+   "new": "group->baseY = 600;",
+   "all": true
   }
  ],
  "src/main_board_bumpers.c": [
@@ -311,6 +389,12 @@
    "note": "PORT : seuil culling écran GBA (>=200 = hors écran 160px) converti en seuil MONDE (>=448) — cameraYOffset=0 fait de (X - cam) une position monde ; sans ça la grille catch (Y monde 292-333) restait parkée à 600 (2026-10-29)",
    "old": "        group->baseY = 296 - gCurrentPinballGame->cameraYOffset;\n        if (group->baseY >= 200)\n            group->baseY = 600;\n",
    "new": "        group->baseY = 296 - gCurrentPinballGame->cameraYOffset;\n        if (group->baseY >= 448)\n            group->baseY = 600;\n"
+  },
+  {
+   "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
+   "old": "group->baseY = 190;",
+   "new": "group->baseY = 600;",
+   "all": true
   }
  ],
  "src/main_board_catch_tile_logic.c": [
@@ -370,6 +454,12 @@
    "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
    "old": "            group->baseY = 200;\n\n        if (index > 14)\n",
    "new": "            group->baseY = 600;\n\n        if (index > 14)\n"
+  },
+  {
+   "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
+   "old": "if (group->baseY > 200)\n            group->baseY = 600;",
+   "new": "if (group->baseY > 448)\n            group->baseY = 600;",
+   "all": true
   }
  ],
  "src/main_board_intro_mode.c": [
@@ -377,6 +467,12 @@
    "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
    "old": "                    group->baseY = 200;\n",
    "new": "                    group->baseY = 600;\n"
+  },
+  {
+   "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
+   "old": "if (group->baseY >= 200)\n                    group->baseY = 600;",
+   "new": "if (group->baseY >= 448)\n                    group->baseY = 600;",
+   "all": true
   }
  ],
  "src/main_board_launcher_and_cutscenes.c": [
@@ -391,6 +487,18 @@
    "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
    "old": "                spriteGroup->baseY = 200;\n",
    "new": "                spriteGroup->baseY = 600;\n"
+  },
+  {
+   "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
+   "old": "if (group->baseY > 180)\n                group->baseY = 180;",
+   "new": "if (group->baseY > 448)\n                group->baseY = 600;",
+   "all": true
+  },
+  {
+   "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
+   "old": "spriteGroup->baseY = 180;",
+   "new": "spriteGroup->baseY = 600;",
+   "all": true
   }
  ],
  "src/rayquaza_process3.c": [
@@ -403,6 +511,24 @@
    "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
    "old": "        group->baseY = gCurrentPinballGame->rouletteBasePos.y - 8;\n        if (group->baseY >= 200)\n            group->baseY = 200;\n",
    "new": "        group->baseY = gCurrentPinballGame->rouletteBasePos.y - 8;\n        if (group->baseY >= 200)\n            group->baseY = 600;\n"
+  },
+  {
+   "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
+   "old": "if (group->baseY > 180)\n                group->baseY = 180;",
+   "new": "if (group->baseY > 448)\n                group->baseY = 600;",
+   "all": true
+  },
+  {
+   "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
+   "old": "if (group->baseY > 200)\n                    group->baseY = 180;",
+   "new": "if (group->baseY > 448)\n                    group->baseY = 600;",
+   "all": true
+  },
+  {
+   "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
+   "old": "if (group->baseY > 180)\n                    group->baseY = 180;",
+   "new": "if (group->baseY > 448)\n                    group->baseY = 600;",
+   "all": true
   }
  ],
  "src/sapphire_pond_and_zigzagoon.c": [
@@ -537,5 +663,74 @@
    "new": "    if (TRUE)\n    {\n        UpdatePelipperPondEntity();\n        DrawSapphireShopSignSprite();\n    }\n    if (TRUE)\n    {\n        HandleSapphireBumperHit();\n        AnimateWailmerEntity();\n    }\n    if (TRUE)\n    {\n        DrawSapphireShopGuards();\n    }\n    if (TRUE)\n    {\n        DrawPikachuSpinner();\n    }\n\n    UpdateSapphireSeedotCollection();\n\n    if (TRUE)\n    {\n        DrawZigzagoonAndRouletteStopPrompt();\n        DrawSapphireSeedotAndBasketSprites();\n    }\n\n    UpdateSpoinkAnimation();\n\n    if (TRUE)"
   }
  ],
- "src/main_board_edge.c": []
+ "src/main_board_edge.c": [],
+ "src/ruby_trigger_targets.c": [
+  {
+   "note": "A4-portraits : Chikorita (Germignon) ancré Y monde 221 = à cheval sur la frontière de bandes 232 (sprite 32-64 px : 221+32=253) → coupé par la sélection de bande. Décision utilisateur : scènes de capture/évolution sur l'ÉCRAN BAS → ancre décalée 221 → 232 (écart minimal = bord haut écran bas) : la scène s'étale 232..~280, entièrement dans la bande basse (232..447), couvre le trou central (279). Ancres soeurs (projectile 248+dyn, Gulpin 288, Linoone 301) déjà en bande basse : inchangées. La caméra neutralisée rend le décalage purement cosmétique : la logique (flash/projectile) ne lit pas la position du groupe.",
+   "old": "    group->baseY = 221 - gCurrentPinballGame->cameraYOffset;",
+   "new": "    group->baseY = 232 - gCurrentPinballGame->cameraYOffset; /* A4 : écran bas (voir note) */"
+  },
+  {
+   "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
+   "old": "if (group->baseY > 180)\n            group->baseY = 180;",
+   "new": "if (group->baseY > 448)\n            group->baseY = 600;",
+   "all": true
+  },
+  {
+   "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
+   "old": "if (group->baseY > 190)\n            group->baseY = 190;",
+   "new": "if (group->baseY > 448)\n            group->baseY = 600;",
+   "all": true
+  }
+ ],
+ "src/all_board_process0_sprite_init.c": [
+  {
+   "note": "PORT : gate de culling cameraYViewport ouvert (fenêtre-monde 2 écrans, YV libéré pour la logique). Scroll banners / seuil catch >138 NON touchés (logique GBA). Régénéré 2026-11-08 après écrasement accidentel de la liste. Exclusivité bumpers/Whiscash restaurée (else = éteindre l'autre).",
+   "old": "    if (gCurrentPinballGame->cameraYViewport < 110)\n    {\n        gMain.spriteGroups[SG_RUBY_MART_DOOR].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_NUZLEAF].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_RAMP_PRIZE].active = TRUE;\n    }\n\n    if (gCurrentPinballGame->cameraYViewport < 168)\n    {\n        gMain.spriteGroups[SG_RUBY_HATCH_EGG].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_HATCH_CAVE].active = TRUE;\n    }\n\n    if (gCurrentPinballGame->cameraYViewport < 220)\n    {\n        gMain.spriteGroups[SG_RUBY_CYNDAQUIL].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_SHARPEDO].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_PIKA_CHARGING_SPINNER].active = TRUE;\n        if (gCurrentPinballGame->shouldProcessWhiscash)\n            gMain.spriteGroups[SG_RUBY_WHISCASH].active = TRUE;\n        else\n            gMain.spriteGroups[SG_RUBY_BUMPERS].active = TRUE;\n    }\n\n    if (gCurrentPinballGame->cameraYViewport > 63)\n    {\n        gMain.spriteGroups[SG_RUBY_CHIKORITA].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_GULPIN_STACK].active = TRUE;\n    }\n\n    if (gCurrentPinballGame->cameraYViewport > 115)\n        gMain.spriteGroups[SG_RUBY_MAKUHITA].active = TRUE;\n\n    if (gCurrentPinballGame->cameraYViewport > 130)\n    {\n        gMain.spriteGroups[SG_RUBY_LINOONE_LEFT].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_LINOONE_RIGHT].active = TRUE;\n    }\n\n    if (gCurrentPinballGame->cameraYViewport > 216)",
+   "new": "    if (TRUE)\n    {\n        gMain.spriteGroups[SG_RUBY_MART_DOOR].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_NUZLEAF].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_RAMP_PRIZE].active = TRUE;\n    }\n\n    if (TRUE)\n    {\n        gMain.spriteGroups[SG_RUBY_HATCH_EGG].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_HATCH_CAVE].active = TRUE;\n    }\n\n    if (TRUE)\n    {\n        gMain.spriteGroups[SG_RUBY_CYNDAQUIL].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_SHARPEDO].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_PIKA_CHARGING_SPINNER].active = TRUE;\n        if (gCurrentPinballGame->shouldProcessWhiscash)\n        {\n            gMain.spriteGroups[SG_RUBY_WHISCASH].active = TRUE;\n            gMain.spriteGroups[SG_RUBY_BUMPERS].active = FALSE; /* PORT : exclusifs */\n        }\n        else\n        {\n            gMain.spriteGroups[SG_RUBY_BUMPERS].active = TRUE;\n            gMain.spriteGroups[SG_RUBY_WHISCASH].active = FALSE; /* PORT */\n        }\n    }\n\n    if (TRUE)\n    {\n        gMain.spriteGroups[SG_RUBY_CHIKORITA].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_GULPIN_STACK].active = TRUE;\n    }\n\n    if (TRUE)\n        gMain.spriteGroups[SG_RUBY_MAKUHITA].active = TRUE;\n\n    if (TRUE)\n    {\n        gMain.spriteGroups[SG_RUBY_LINOONE_LEFT].active = TRUE;\n        gMain.spriteGroups[SG_RUBY_LINOONE_RIGHT].active = TRUE;\n    }\n\n    if (TRUE)"
+  },
+  {
+   "note": "PORT : gate de culling cameraYViewport ouvert (fenêtre-monde 2 écrans, YV libéré pour la logique). Scroll banners / seuil catch >138 NON touchés (logique GBA). Régénéré 2026-11-08 après écrasement accidentel de la liste.",
+   "old": "    if (gCurrentPinballGame->cameraYViewport < 90)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_HATCH_EGG].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_HATCH_MACHINE_LOWER_SEGMENT].active = TRUE;\n    }\n    if (gCurrentPinballGame->cameraYViewport < 220)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_PIKA_CHARGING_SPINNER].active = TRUE;\n    }\n    if (gCurrentPinballGame->cameraYViewport < 150)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_PELIPPER].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_MART_SIGN].active = TRUE;\n    }\n    if (gCurrentPinballGame->cameraYViewport < 196)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_SHROOMISH_BUMPERS].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_WAILMER].active = TRUE;\n    }\n    if (gCurrentPinballGame->cameraYViewport < 202)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_MINUN].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_MINUN_ELECTRICITY_FX].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_PLUSLE].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_PLUSLE_ELECTRICITY_FX].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_MART_ELECTRICAL_GATE_FX].active = TRUE;\n    }\n    if (gCurrentPinballGame->cameraYViewport > 118)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_ZIGZAGOON_SPEECH_BUBBLE].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_ZIGZAGOON].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_BASKET_BACK].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_BASKET_FRONT].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_ENTITY_0].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_ENTITY_1].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_ENTITY_2].active = TRUE;\n    }\n    if (gCurrentPinballGame->cameraYViewport > 216)",
+   "new": "    if (TRUE)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_HATCH_EGG].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_HATCH_MACHINE_LOWER_SEGMENT].active = TRUE;\n    }\n    if (TRUE)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_PIKA_CHARGING_SPINNER].active = TRUE;\n    }\n    if (TRUE)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_PELIPPER].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_MART_SIGN].active = TRUE;\n    }\n    if (TRUE)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_SHROOMISH_BUMPERS].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_WAILMER].active = TRUE;\n    }\n    if (TRUE)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_MINUN].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_MINUN_ELECTRICITY_FX].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_PLUSLE].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_PLUSLE_ELECTRICITY_FX].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_MART_ELECTRICAL_GATE_FX].active = TRUE;\n    }\n    if (TRUE)\n    {\n        gMain.spriteGroups[SG_SAPPHIRE_ZIGZAGOON_SPEECH_BUBBLE].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_ZIGZAGOON].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_BASKET_BACK].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_BASKET_FRONT].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_ENTITY_0].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_ENTITY_1].active = TRUE;\n        gMain.spriteGroups[SG_SAPPHIRE_SEEDOT_ENTITY_2].active = TRUE;\n    }\n    if (TRUE)"
+  }
+ ],
+ "src/all_board_process4.c": [
+  {
+   "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
+   "old": "if (spriteGroup->baseY > 180)\n                spriteGroup->baseY = 180;",
+   "new": "if (spriteGroup->baseY > 448)\n                spriteGroup->baseY = 600;",
+   "all": true
+  }
+ ],
+ "src/bonus_complete_scoring_transition.c": [
+  {
+   "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
+   "old": "group->baseY = 160;",
+   "new": "group->baseY = 600;",
+   "all": true
+  }
+ ],
+ "src/dusclops_process3.c": [
+  {
+   "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
+   "old": "spriteGroup->baseY = 180;",
+   "new": "spriteGroup->baseY = 600;",
+   "all": true
+  },
+  {
+   "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
+   "old": "spriteGroup->baseY = 160;",
+   "new": "spriteGroup->baseY = 600;",
+   "all": true
+  }
+ ],
+ "src/kecleon_process3.c": [
+  {
+   "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
+   "old": "spriteGroup->baseY = 180;",
+   "new": "spriteGroup->baseY = 600;",
+   "all": true
+  }
+ ]
 }

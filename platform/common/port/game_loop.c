@@ -85,6 +85,7 @@
 #include "port/platform.h"
 #include "port/game_loop.h"
 #include "port/interrupt_stub.h"
+#include "audio_port.h"
 
 /* Point de reprise côté plateforme : sert UNIQUEMENT à sortir de la
  * boucle infinie d'AgbMain (menu HOME). Posé une fois, dans
@@ -126,7 +127,18 @@ void Port_FrameHook(void) {
         longjmp(sPlatformContext, 1);
     }
 
-    /* 4. Simulation des interruptions GBA de la frame qui commence
+    /* 4. Audio (P2) : mixage de la frame GBA (registres fraîchement
+     *    écrits par le jeu, lecture du buffer PCM du m4a) — AVANT
+     *    CallVBlank, parce que m4aSoundVSync (appelé dans le VBlank du
+     *    jeu) peut relancer le DMA son, exactement comme sur GBA
+     *    (cf. audio.c PortAudioFrame). Une fois par tick, même tick
+     *    sauté par le pacer : la cadence son est indépendante du rendu. */
+    /* 4. Audio (P2) : une fois par tick, AVANT CallVBlank (m4aSoundVSync
+     *    peut relancer le DMA PCM — cf. audio.c). Nul si
+     *    PORT_AUDIO_ENABLED = 0 (mesure : +17 ms/frame). */
+    PORT_AUDIO_TICK();
+
+    /* 5. Simulation des interruptions GBA de la frame qui commence
      *    (sur GBA c'est le hardware qui les déclenche) :
      *      - BeginFrame : port en VBlank (DISPSTAT, VCOUNT=160) ;
      *      - CallVBlank  : VBlankIntr() du jeu (m4aSoundVSync) ;

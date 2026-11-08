@@ -18,6 +18,7 @@
 #include "port/frame_pacer.h"
 #include "view/view_policy.h"
 #include "virtuappu.h"
+#include "audio_port.h"
 #include "cpu/mode1.h"
 
 /* --- Horloge --------------------------------------------------------- */
@@ -201,6 +202,11 @@ void Platform_Init(void) {
         virtuappu_reset();
         virtuappu_mode1_bind_gba_memory(&memory);
     }
+
+    /* P2 : sortie son NDSP (la chaîne m4a tourne déjà dans le jeu —
+     * m4aSoundInit à l'InitGame, mixage par frame via Port_FrameHook).
+     * Nul si PORT_AUDIO_ENABLED = 0. */
+    PORT_AUDIO_INIT(0 /* pas de fast-forward sur ce port */);
 
     Platform_UpdateInput();
 }

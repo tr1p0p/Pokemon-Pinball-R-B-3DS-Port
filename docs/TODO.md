@@ -5,10 +5,142 @@
 l'intégration EU/langues (mixup nom/portrait/sprite NON résolu, documenté).
 Les blocs EU ci-dessous = le travail de la branche eu-integration.**
 
-**Session courante** : langues — plan `arch/10` (Étapes 1→5)
-**Dernière mise à jour** : 2026-11-02 (bloc 2026-11-02 ci-dessous)
+**Session courante** : intégration rendu jvppbport P0→P3 (bloc 2026-11-08 (7)
+du Journal, plus bas)
+**Dernière mise à jour** : 2026-11-08 (Journal, sessions (3)→(7))
 
 Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / décision requise
+
+---
+
+## Session 2026-11-07 — analyse JVPPBPort + P1 (wobble tilt) ✅
+
+**Référence intégrée** : `Refs/jvppbport/` (port PC pret — vue table statique
+448 px, **toute sa couche port = CC0**). Faisceau complet analyssé
+(`docs/ARCHITECTURE.md` du ref, `portrewrite.py`, `staticview.c`, `ppu.c`,
+`layouts.c`, `m4a_port.c`/`audio.c`, licences). Validations d'architecture :
+caméra GBA vivante + rendu décorrélé (= notre D3), OAM 512 + snapshot (=
+A4), gate `mainState ∈ {GAME_MAIN, GAME_IDLE}` (= notre garde corruption),
+ombre de rangées board (`sRowTiles`/`PortStreamedWrite` = notre store
+`sShadow`+fill), monde − caméra aux ~146 sites `baseY` (= notre patch
+`cameraYOffset`). **P1 tranché sur faits :**
+
+- [x] **Wobble tilt Y — FAIT** (2 changements, build 94/0 · 77/77 · boot
+  Azahar 0 exception, intro OK) :
+  1. `patches.json` process2 : `cameraYOffset = 0` → **`= tiltYOffset`** —
+     le suivi caméra reste neutralisé (monde pur), mais les sprites ancrés
+     monde oscillent avec le tilt (modèle jvppbport `PortTableWobble`).
+     La bille (formule propre sans `cameraYOffset`) ne bouge pas au tilt =
+     **authentique GBA** (le jeu ne met pas tilt dans la formule bille) ;
+     rien n'utilise `cameraYOffset` en logique (vérifié : affects/dessin
+     seulement).
+  2. `presenter_3ds.c` : VOFS des 2 bandes = `origine + tiltYOffset`
+     (chemins PPU **et** natif, `& 0x1FF` = wrap 9 bits GBA) — le BG
+     bouge au même rythme que les sprites. **HUD (BG0) ne wobble pas**
+     (le jeu ne touche jamais `bgOffsets[0]` — GBA identique). Le wobble
+     **X** (tilt + shake Whiscash) traversait déjà les HOFS intouchés.
+  - à valider en jeu : SELECT+direction (mappe tilt, `platform_3ds.c`)
+    pendant une partie — verdict utilisateur.
+- [~] **FixSharedPalette = déjà réglé autrement** (L1 : palette slot 11
+  HATCH/SPOINK partagée → 2 gates `YV<170` restaurés, validé user) — ne
+  pas remplacer un fix validé par le mécanisme générique jvppbport ; à
+  réévaluer seulement si un nouveau slot partagé apparaît.
+- [x] **DrainFall = no-op sur notre géométrie** (bille drainée : le drain
+  Y=448 est le bas de la table, le clamp 470 la sort déjà par le bord de
+  l'écran bas — « tomber plus bas » ne rend rien au-delà de 447).
+- [~] **Popup (`PortPopupWindow`) = entrée de design pour A7** : la leçon
+  jvppbport = **BG0 ET sprites écran-fixe doivent bouger ENSEMBLE** au même
+  spot (chez eux : fenêtre centrée sur la table, ou alignée caméra pendant
+  catch/trou central/ball saver). Chez nous les sprites écran-fixe
+  (bannières `baseY=44`, pause 80..108, ball-saver 20+slide, récap 64+…)
+  atterrissent monde 20..160 = **écran haut**, alors que le HUD BG0 est
+  ancré monde 352 = **écran bas** → incohérence entre écrans. À traiter
+  dans A7 (3 modes HUD) : le mode « bas » doit déplacer BG0 **et** les
+  groupes écran-fixe ensemble (coordonnée écran → monde spotHUD), pas le
+  BG0 seul comme le dit le plan actuel.
+- [x] **N1 (barre magasin) = inchangé, nécessite une repro** : suspect
+  `arch/08` = groupe UI jamais désactivé à la sortie du shop (logic —
+  les désactivations `catch_holes.c:325/718` sont sur états `catchModeEventTimer`
+  sans gate caméra ; aucun patch du fichier). Scène à reproduire avec
+  l'utilisateur (entrer/sortir shop sans catch'em) avant tout correctif.
+
+**P2 audio (gareté) — implémenté mais SILENCIEUX** : chaîne `m4a_port.c`
+(lecteur m4a C, origine jvppbport CC0) + `audio.c` (PSG+DirectSound GBA →
+48 kHz) vendorée dans `platform/common/audio/` avec `audio_port.h` →
+sortie **NDSP** (`audio_out_3ds.c`, anneau heap linéaire — NDSP **est**
+la couche du DSP, cf. `Refs/3dbrew/content/DSP_Services.md` ; CSND =
+legacy). Adaptations ARM32 : `ReadAddress` en absolu GBA (nos `.word
+label`), registres → `gIoMem`, source DMA FIFO lue dans `REG_DMA1SAD`
+(hook `PortAudioSetDmaSource` + patch m4a.c inutiles), 3 protos +
+union `ToneData` via patchs `m4a_internal.h` (pin `sizeof == 12`).
+`PortAudioFrame` 1×/tick avant `CallVBlank` (cadence upstream). Build
+97/0, boot 0 exception — **pas de son** (constat utilisateur) →
+**session audio dédiée** avant de toucher à quoi que ce soit d'autre.
+
+**Implémentation affichage board = modèle jvppbport FAITE (session) —
+pool/re-encodage supprimé, rendu à juger par l'utilisateur :**
+- `board_split.c` : `port_BoardSplit_Fill` = cartes du jeu brutes
+  (`sOrig3/sOrig1`, aucune ré-encodage) par plage de bandes + `sRowFull`
+  = rangées board 56×1024 composées (tuiles `gBoardBGTileBuffer*` +
+  lumières `sShadow` par cellule, memcmp avant copie, 1×/frame) ;
+  nouveau **`port_BoardFetchTile(row, idx)`** = 32 o de tuile ou NULL
+  (art BG1 `sBg1Src` si idx≥704, anneau `(idx>>5)==(row+10)%22` sinon)
+  — modèle `PortStreamedTile`. Supprimés : pool dedup, `Reencode`,
+  flips/canon, `ApplyBg1Art`+bits dirty, fusion ombre dans le pool.
+  **La VRAM char 0x8000..0x10000 n'est plus écrite** (zone des coutures).
+  Recapture/gardes `ZoneMapsPristine`/route stores conservés tels quels.
+- `mode1.c` (PPU) : helper `mode1_board_tile(bg, char_base, idx, row)`
+  (gate = split actif && BG≠0 && char block 2) branché sur les 2 sites
+  de fetch 4bpp → lit `port_BoardFetchTile` sinon VRAM.
+- `gpu_render_3ds.c` (natif) : `getTileSlotFrom(addr, src, …)` — source
+  d'octets alternative + **clé d'atlas (rangée, index)** `0x20000 +
+  row*1024 + idx*32` (l'indice d'anneau est partagé par d/d+22/d+44 —
+  clé par addr seul = contenu ambigu) ; invalitation memcmp = source =
+  `sRowFull` → lumières vues sans version dédiée.
+- Build **97 patchs/0, 77/77, ELF 8,4 M, .3dsx 7,1 M, boot 0 exception
+  (Azahar, process vivant)** — le rendu est à juger visuellement par
+  l'utilisateur (instruction explicite : plus de boucles de vérif par
+  l'agent).
+
+**Reste ouvert** : `portrewrite.py` (migration des patchs de vue) =
+non retenu pour l'instant — le modèle fetch ci-dessus couvre l'affichage
+board ; N1 magasin, vignettes field select et straddle 232 restent des
+bugs de rendu à traiter séparément (repro utilisateur pour N1).
+
+---
+
+**Session 2026-11-08 (2) — portraits → écran bas + diagnostic coutures :**
+- [x] **Germignon coupé en 2 + décalages couloirs/grotte — RACINE :
+  reconstruction OAM brute remplacée par Nearest (jvppbport)** : les
+  offsets de pièces sont stockés u8/u9 non signés (LoadSpriteSets,
+  util.c:90) — une pièce à gauche/au-dessus de son groupe (grotte
+  x=-0x18/y=-0x20, pause x=-0x10, moitiés Chikorita) sort 512/256 trop
+  loin avec la reconstruction naïve « y + (baseY & ~0xFF) » / wrap u9
+  direct → moitiés dans 2 bandes (sprite scindé), ancres flottantes.
+  Fix (jvppbport staticview.c Nearest, exact) : valeur congruente mod
+  256 (Y) / mod 512 (X) ramenée au plus près de la base du groupe —
+  branché dans le natif (buildObjWindow + drawOneObj via sObjWin.baseX)
+  ET le fallback PPU (RestageOam). BaseX non aligné (55) couvert.
+  Build 98/0, ELF 8,2 M. **À valider utilisateur** : Germignon entier
+  (écran bas), grotte/couloirs alignés.
+- [x] **Diagnostic coutures (dump GDB OK, check + composites offline)** :
+  - couche données **PROPRE** : `bbuf` = art ROM byte-parfait (les « 88 %
+    diff » = comparaison saphir alors que la session tourne sur **Ruby**) ;
+  - les 28 « divergences » de check_board_data = **faux positifs**
+    (slots > base pool ≈ 630/790 = cellules ombre/lumière `sShadow`,
+    que l'outil ne modélise pas) ; 0 variante retournée = pas de bug
+    flips/canon ; invariants sOrig3/sOrig1 verts ; BG2 (rampes, jamais
+    couvert) = mises à jour palette runtime légitimes ; BG0 = tuile
+    transparente.
+  - la composite offline (BG3+BG2+BG1 du dump) **reproduit les cellules
+    claires** → les données affichées contiennent ces pixels : reste
+    art authentique vs bug renderer — à trancher par B3 (harnais
+    mGBA) ou constat visuel utilisateur sur le build marge.
+- [!] **Grotte de pierre** (capture demandée par l'utilisateur, Azahar
+  était hors écran) — re-demander une capture quand visible.
+- Méthode GDB : ne plus écrire de dump inline — patron `set $var` +
+  `dump` DANS un fichier .gdb finissant par `detach` (le batch aborté
+  a crashé le jeu une fois — user 2026-11-08).
 
 ---
 
@@ -396,3 +528,237 @@ Mesures courtes : FPS = barre de statut Azahar (« App: N FPS ») sur `azahar_de
 | 22:0x | **Phase C ✅** : `presenter_3ds.c` réécrit (citro2d : `C2D_CreateScreenTarget` 2 écrans, texture 512×256, transfert GX `GX_BUFFER_DIM(512,256)` dans la frame, TEV ABGR 3 étages TMC, `svcStoreProcessDataCache` avant DMA), `build.sh` `-lcitro2d -lcitro3d`, écran bas = **miroir** (choix utilisateur). **Piège payé** : `sFrame` en `.bss` codebin → `Unknown virtual address` à chaque transfert GX → 2 écrans noirs ; fix = `linearMemAlign` (GX ne traduit que le heap linéaire). Mesures : blit **23 500 → 7 866-12 858 µs**, render 4 106-4 137 (P2 intact), cadence 30 FPS (vs 20-31 avant). Validé Azahar : 2 écrans, texte droit, couleurs justes, 0 erreur GX (shots `phase_c_01→03`) |
 | 22:3x | **P4 ✅ cause racine corrigée** : 4 `_Static_assert` ajoutés (`gba_ram.c`) → **`OamDataSimple` = 6 o chez GCC 15 vs 8 o agbcc** → `SpriteGroup` 0x8A vs **0xB8** → tables asm `spriteGroupAddrs` (pas 0xB8) au milieu des groupes voisins = « mix bille/pictogramme ». Fix = 10e patch `include/types.h` `__attribute__((aligned(4)))` ; build 77/77. **Validé utilisateur : « plus rien de glitché, tout ce qui manquait est apparu » → 95 % de rendu**. Résidu noté : bille **derrière le cadre pendant le ball save** (priorité de calques) |
 | 23:0x | **A4 analysé, code non commencé** (contexte de session épuisé) : cartographie complète (5 sites caméra, culling seuils, VCountIntr HUD, budget OAM 364>128, formule OAM uniforme `y = yOffset + baseY`) → **brief d'implémentation complet = `docs/HANDOFF.md` §6** ; prochaine session = A4 dans l'ordre 1→6 du brief |
+
+### Session 2026-11-08 (3) — probe GDB : l'écran était le FIELD SELECT
+- Sonde `platform/tools/gdb/probe_state.gdb` (adresses ELF nm, format
+  court, finit par `detach`) : mainState=0 (INTRO — le jeu venait de
+  booter), grp53 (Chikorita) = baseY 252 ✓ patch appliqué, oam[60].y=8
+  (≈252 mod 256 ✓ Nearest en place).
+- **Germignon plus coupé mais mal positionné** (user) + bug visible du
+  field select → captures système prises sur les fenêtres du navigateur
+  (Twitch) : la fenêtre Azahar n'était pas au premier plan au moment
+  du shot. Demander à l'utilisateur d'amener Azahar AVANT chaque shot.
+- Découverte en relisant le patch de culling Ruby : le motif s'arrêtait
+  à `> 216` → la branche flippers/lanceur (SG_MAIN_BOARD_*_FLIPPER,
+  SPOINK_LAUNCHER, KICKBACK) n'était plus activée par le patch →
+  ajoutée au new (build 98/0). Si les flippers ont disparu, c'était ça.
+
+### Session 2026-11-08 (4) — RACINE décalage couloirs/grotte : le '+1' de la clé-ombre
+- Screenshot obtenu (s3_left.png, Azahar devant) : Germignon entier mais
+  mal positionné, grotte décalée, cibles/flèches HATCH/CATCH/SAVER
+  décalées d'UNE rangée de tuiles (8 px) vs le terrain.
+- Sonde OAM (probe_sprites.gdb, gOamBuffer @0x8d5664, nm) : grotte
+  grp52 baseY=144, oam y=112/144 x=48/80 = **coordonnées correctes** ;
+  Chikorita grp53 baseY=252 oam y=28 (284 mod 256 ✓). Les SPRITES sont
+  bons → le décalage vient du **BG (couche dynamique ombre)**.
+- Décodage `gScrollTileUpdateTable` (rom_2.s:8487, 35 entrées
+  `(bufRow, slotDown, bufRowUp, slotUp)`) : **slot(y) = (y+10) % 22**
+  (T[21] charge la rangée 21 au slot 9 ; T[34] la rangée 34 au slot 0).
+  La macro ombre `BG_ADDR_FOR_BOARD_WRAP(y,x) = 0x06020000+(y+1)*1024+x*32`
+  avait un **+1 erroné** (note « d = y+1 ») : le y passé par les tables
+  asm est DÉJÀ la rangée board → toute la couche dynamique (flèches
+  HATCH/BUMPER, lumières catch, trap, SAVER, power-up) était rendue
+  8 px décalée. **Fix : +1 supprimé** (preuve in-ELF : les 6 clés
+  littérales BallPowerUp = y*1024 sans +1, 12*1024+14*32=0x31C0).
+- Invariant `ZoneMapsPristine` (`(d+10)%22`) déjà cohérent avec la
+  table → le BG3 statique était aligné, seul l'ombre décalait.
+- Build 98/0, ELF 8,2 M. **À valider utilisateur** : cibles/flèches/
+  grotte alignées sur le terrain.
+
+### Session 2026-11-08 (5) — Régression s4 + rollback du retrait du +1
+- s4 (macro sans +1) : board démonté (tuiles terrain remplacées par du
+  contenu catch, SAVER doublé, Germignon déplacé) = la combinaison
+  macro-nouvelle + pool ancien (clés ambiguës entre les 2 conventions)
+  → **rollback : `d = y+1` reposé** (convention éprouvée s3, décalage
+  8 px cohérent et reproductible).
+- Analyse d'échelle screenshot (échelle bande ~2.05) : SAVER à Y monde
+  ~360 = rows 44/45 ✓ SA PLACE avec le +1. hatch arrow (25..28) avec
+  +1 = rows map 26..29 = Y 208..240, couloir au-dessus du trou B
+  (214..226) ✓ plausible. **Le +1 est la bonne convention.**
+- Le décalage d'UNE rangée vu en s3 n'est donc PAS un bug de la macro
+  ombre — reste 2 suspects : (a) les ancres 25..28 des tables asm
+  codent la rangée MAP-1 d'une convention différente (asset vs écran),
+  (b) le vrai bug = la grotte catch (catch tile reveal, contenu BG3
+  écrit PAR le jeu dans l'anneau via DmaCopy vers BG_VRAM_ADDR_*,
+  pas via la macro) — à investiguer côté catch_tile_logic (DmaCopy16
+  vers OBJ_VRAM_ADDR_FX_BASE = SPRITES, pas BG).
+- État build : 98/0, retour s3 fonctionnel. Germignon entier (Nearest ✓)
+  mais position à re-valider sur l'écran haut/bas.
+
+### Session 2026-11-08 (6) — diagnostic par sous-agents (le code décomp fait foi)
+- **2 sous-agents d'exploration lancés** (leçon retenue : utiliser les agents,
+  pas des boucles de capture) — verdicts :
+  1. **Couche dynamique (ombre)** : décodage tilemap ruby (base rangée map
+     r = (r−12) mod 22) + scroll table + restore : la macro
+     `BG_ADDR_FOR_BOARD_WRAP(y,x)` (WRAP_ROW=+11) affiche le contenu à la
+     rangée map **y+1** ; notre port `d=y+1` est **FIDÈLE au décomp**.
+     (L'agent a d'abord cru y+1=fix, la re-croisée numérique confirme le
+     rollback : le +1 était bon.) Le ring général (scroll/restore) est en
+     +10 mais UpdateScrollingBackgroundTiles est no-op chez nous — non concerné.
+  2. **Catch/grotte** : le visuel des trous = tuiles board des buffers
+     (streamées par l'anneau), les FX reveal = **OBJ sprites**
+     (OBJ_VRAM_ADDR_FX_BASE, baseY=296−camera) — jamais l'ombre. La
+     grotte décalée/dupliquée ≠ couche ombre non plus.
+- **Conséquence** : le décalage 8px s3 n'est NI la macro NI le ring.
+  Suspects restants (ordre) : ancres sprites des scènes (portrait/catch
+  display), le tilemap saphir (« 1 ligne plus tôt », defines.h:89),
+  la composition renderer (fetch rangées / flips).
+- Harnais B3 : `--split` implémenté (dumps bandes + diff bande 0 vs
+  oracle) ; nécessite fallback PPU forcé (natif ne rasterise pas CPU) ;
+  replay field select corrigé en cours (START+3×A, séquence utilisateur).
+
+### Session 2026-11-08 — CLÔTURE (verdict utilisateur : échec)
+- **Régression corrigée avant fermeture** : mes 3 patchs « portraits à
+  gate de scène » (process0) réactivaient les groupes portrait dont les
+  TUILES ne sont chargées que pendant les vraies scènes → débris au
+  centre de l'écran bas (« grotte saturée »). **Entrées retirées** →
+  build 121/0 = état pré-portraits (culling régénéré intact, prouvé
+  par le haut d'écran complet). Le diagnostic reste bon : les cadres du
+  centre = portraits `active` entre scènes (GBA les masquait par caméra)
+  → à résoudre au prochain round par le chargement des tuiles
+  (LoadPortraitGraphics) ou un park scene-aware, pas par l'activation.
+- **Regressions évitées/revertées cette session** : retrait du +1 ombre
+  (rollback), fetch-rangées (rollback), portraits (rollback),
+  `if (TRUE)` régénéré après écrasement de liste du script.
+- **Ce qui reste dans le build (validé par l'utilisateur ou neutre)** :
+  parks-monde (35 patchs, règle portrewrite jvppbport), Nearest X/Y
+  (jvppbport staticview), DrainFall + marge 24px, timer HUD (extracteur
+  jvppbport), wobble tilt, exclusivité bumpers/Whiscash, Chikorita ancre.
+- **Ouvert pour le prochain round** : bug field select (jamais capturé —
+  un « go » + 1 screen), décalage 8px couloirs (racine non trouvée par
+  les 2 sous-agents — ni macro ombre ni ring), cadres portraits
+  (tiles), N1 magasin, B3 --split (construit ; comparaison présentation
+  à repenser pour le design 2 écrans — remarque utilisateur).
+
+### Session 2026-11-08 (7) — intégration rendu jvppbport (P0→P3)
+
+**Objectif** : atteindre `Refs/img/` (vue table statique complète).
+**Décisions utilisateur** (2026-11-08) : **échelle uniforme ~1.03×**
+(aspect Refs/img, pas d'étirage 400/320) + **modèle popup jvppbport**
+(spot centré ou aligné caméra, straddle assumé). Référence CC0 =
+`JVPPBPort/src/ppu.c` (HUD), `staticview.c` (popup, OAM 16 bits).
+
+**Faits acquis de l'analyse (base de P0)** : la board BG fait **256 de
+large** (32 cols, art 0..255, centre 128 — le GBA affiche une fenêtre
+240 qui **panne** avec `cameraBaseX ∈ [0,16]` suivant la bille,
+process2:148-156) ; le canvas jvppbport = la map entière à scroll 0,
+sprites table = position **monde** (`worldX − cameraXOffset` écrit par
+le jeu), HUD/popup = écran GBA **+8** (POPUP_SPOT_X, centré dans 256).
+`gMain.bgOffsets[1..3]` = `cameraBaseX + tiltX + shakeX` par frame
+(process2:160-175) ; `cameraXOffset` NON patché (tilt X + shake vivent
+dans les écritures sprite).
+
+- [x] **P0 — présentation : canvas 256 + échelle uniforme — FAIT**
+  (build 126/0 · capture validée : contenu 536 phys = 264,8 log aligné
+  sur les 2 écrans, couture invisible, aspect = Refs/img) ;
+  - [x] `gpu_render` : paramètre `width` (drawBg/DrawScene), translation
+    écran (ox,oy) via transform statique, **delta sprite X =
+    cameraBaseX** (compense la fenêtre pan GBA → sprites = monde,
+    alignés sur l'art à scroll 0), **clip canvas [0,256)** des tuiles
+    sprite (règle RenderSprites jvppbport — Chikorita à x≈−13 dans la
+    marge avant fix) ;
+  - [x] `presenter` : HOFS BG1-3 des bandes = `tiltX+shakeX` seul
+    (cameraBaseX retiré du BG, reporté sur les sprites), bandes
+    centrées `k = 240/232` (haut 264.8×240 marge 67.6 ; bas top-aligné
+    264.8×223.5, marge basse 16.5 = drain) ; non-split haut FIT 1.5×
+    centré, miroir bas inchangé ; fallback PPU même projection
+    (art 240 source, centré = position écran identique au natif).
+- [x] **P1 — extracteur HUD — FAIT** (timer « 1:47 » visible en haut
+  droit de l'écran haut) : `GpuRender_DrawHudBoard` remplace
+  `DrawHudTimer` — score map BG0 rows 62-63 →
+  `(8 + col·8 + décalage, hudY + 144)` avec `hudY =
+  cameraScrollMaxY − 80 = 276` (→ rangées 420..435 ; mesuré sur
+  Refs/img : glyphes score ≈ 425..432), décalages +8 (cols 17-28) /
+  +4 (bolt col 29) ; timer rows 11-12 cols 25-28 → `(216, 8)` si
+  `eventTimerType` actif ; **BG0 coupé des 2 bandes** (l'échantillonnage
+  « VOFS figé » + score à faux partent).
+- [x] **FIX couches/plans (bille au-dessus des couloirs) — RACINE
+  TROUVÉE, CORRIGÉE** : `presenter_3ds.c` forçait
+  `io[0x0C>>1] = priorité 3` en croyant toucher **BG3CNT** — **0x0C =
+  BG2CNT** ! BG2 = la couche des **rampes/couloirs** (charblock 1 =
+  `BG_VRAM_ADDR_RUBY_RAMP_TILES`, `TILE_INDEX(1,0,0)` = 0x4000, prio 2
+  native) : la bille « sous-rampes » (prio 3 dynamique,
+  `all_board_process7.c:77-85`) faisait tie → OBJ gagnait → bille au-
+  dessus. BG3 est **déjà** en prio 3 natif (`SetupDisplayRegistersForField`
+  l.216) → force inutile et au mauvais registre : **supprimée des 2
+  blocs** (natif + fallback PPU = à nouveau fidèle aux registres GBA,
+  c'est l'oracle pixel). Réponse à « ce que jvppbport fait » : RIEN de
+  spécial — priorités brutes, `Composite` = OBJ > BG0 > BG1 > BG2 > BG3
+  à égalité (ppu.c:339-368) — notre boucle painter (BG puis OBJ dans
+  chaque pas de priorité) est déjà équivalente.
+- [x] **FIX panneaux persistants (portraits/BANNER/SHOP) — parks
+  écran→monde** : `ClampPortraitSpritesToOffscreen` (pause/idle/
+  transitions) + états BANNER/SHOP utilisaient des parks constants
+  **`180`** = coordonnées ÉCRAN GBA (hors 160 = caché GBA) → **visibles
+  en monde** (au centre du tableau) → 5 patchs → **600** (règle
+  parks-monde r.3, sens = masquer = fidèle GBA, zéro-risque) ;
+  `rouletteBasePos.y` suit (satellites +36/+52 parkés aussi). Les
+  ancres de scène (267/300/333 − `cameraYOffset` ≈ monde 267-333) sont
+  **correctes** (position monde du trou central) — le contenu visible
+  du BANNER (texte/picture « X WAS CAUGHT ») est du contenu **écran =
+  P2 popup**.
+- [~] **Repro résidu panneaux** : si des débris persistent après le fix
+  parks (état entre scènes ≠ BANNER/SHOP) : 1 coup GDB au moment du
+  bug — `portraitDisplayState` + `fieldSpriteGroups[…].active/baseY`
+  (PORTRAIT0/1/TRIM/MAIN_BOARD_PORTRAIT) — **avec l'utilisateur** (il
+  est devant le PC ; ne jamais voler le focus — captures = Ctrl+P
+  interne Azahar → `~/.local/share/azahar-emu/screenshots/`,fenêtre
+  principale WID « Azahar 2126.2 »).
+- [ ] **P2 — couche popup (PortPopupWindow)** : BG0 non-HUD + groupes
+  SCREEN dessinés au spot monde (8,144) ou camera-framed (capteur =
+  `gMain.bgOffsets[3]` ou `cameraBaseY + cameraScrollOffset +
+  cameraYAdjust`), slide 8 px/frame, dessin **par bande** (straddle =
+  même mécanique) ; couvre N1, bannières écran haut, popups capture/
+  BALL SAVE, panneau pause (`PortPauseSpot`), field select — ET le
+  replacer des panneaux d'événement (Refs/img les montre à la popup,
+  pas au centre du tableau).
+- [ ] **P3 — OAM 16 bits** : rewrite `PortOamSetX/Y` adapté de
+  `portrewrite.py` (CC0) + tag « expression caméra » → classification
+  TABLE/SCREEN/HIDDEN ; retirer la reconstruction `NearestMod`
+  (racine item 1 field select : `baseY=200 → &~0xFF = 0`), wrap Y
+  SCREEN seul. Validation : repro field select (« go » + 1 screen) +
+  bords terrain (item 2, précision utilisateur à demander).
+- [ ] **Validation globale** : captures vs Refs/img (titre, table,
+  timer, catch « DODUO WAS CAUGHT », « BALL SAVE »), rejeu field
+  select, budget quads C2D en scène chargée (P6), A/B `gPortNativeGpu`.
+
+**Retour utilisateur (2026-11-08, après fix plans)** : bille/couloirs
+**corrigée** — « board pleinement jouable, très bonne stabilisation ».
+**HUD score re cassé par P1** (corrigé le jour même, à valider) : le Y
+du score était en coords **canvas absolues** (420) transformé comme Y
+**local bande** (bande basse origine 232) → 434 px = sous l'écran →
+invisible ; fix `− worldY0` dans les 2 branches
+(`GpuRender_DrawHudBoard`) — le marchait par chance
+(worldY0=0).
+
+**Bugs restants déclarés par l'utilisateur (ordre de traitement
+proposé)** :
+1. [ ] **Bumpers invisibles** = item 6 ARCHITECTURE §5.5 **confirmé
+   toujours ouvert** : zones de bump actives alors que les Pokémon
+   bumpers ne sont plus « dans la zone étang » — diagnostic logique
+   (`ruby/sapphire_collision.c` + `main_board_bumpers.c` : qui
+   active/désactive la zone, quel gate maison) — pas un fix d'affichage.
+2. [ ] **Grotte (hatch cave)** : affichage toujours faux — héritier du
+   décalage 8 px (suspects : ancres asm tables / tilemap saphir
+   `defines.h:89` / composition renderer).
+3. [ ] **Cadre « BALL SAVE » → écran BAS** (décision utilisateur) :
+   c'est P2 — le panneau est écran-fixe (`SG_BALL_SAVE_BANNER`,
+   baseX=88, baseY=20+slide) et pendant `MODE_CHANGE_BALL_SAVER` la
+   popup est **camera-framed** → caméra en bas de table → spot popup =
+   bande basse ✓ le modèle jvppbport donne exactement la demande.
+4. [ ] **Aspiration torrent manquante** : l'effet d'aspiration du trou
+   central (pokeball) qui aspire la bille n'apparaît pas — contenu
+   dynamique BG de la fenêtre centrale (écritures jeu dans l'anneau /
+   `BG_ADDR_FOR_BOARD_WRAP` → store ombre → merge Fill) — vérifier le
+   chemin de ces écritures (famille grotte/B3, écritures directes
+   0x8000..0xD800 jamais routées = « purge VRAM qui reste » de
+   l'utilisateur).
+
+**Notes** : `view_policy` (common/view) existe mais son FIT = remplissage
+d'écran (≠ choix uniforme) → non branché ici, à réconcilier en Axe 4 ;
+`BOARD_WIDTH 240` = monde (jouabilité), le 256 est la **canvas
+d'affichage** (constante presenter). `test_view_policy` inchangé.
+**Reste ouvert (hors P2/P3)** : décalage 8 px couloirs/grotte (racine
+non trouvée — distinct du fix plans ci-dessus), coutures blanches à la
+jonction, N1 (repro requise), item 6 bumpers (logique), validation
+saphir.

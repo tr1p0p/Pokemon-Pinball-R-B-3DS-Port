@@ -9,13 +9,19 @@ zones à N ticks de référence, rapporte la 1re divergence par région.
   b3_compare.py --ticks 60,300
   b3_compare.py --schedule ""        # sans entrée (intro déterministe)
   b3_compare.py --no-restart-port    # réutilise Azahar en cours (perte du boot)
+  b3_compare.py --split              # + dump des 2 bandes du présentateur
+                                     # (sFrame 240x232 / sFrameBand1 240x216)
+                                     # et diff ligne à ligne vs l'écran mGBA :
+                                     # la bande 0 = lignes GBA 0..231, la bande 1
+                                     # = 232..447 rendues avec VOFS 232+HUD (l'oracle
+                                     # 240x160 ne voit qu'une fenêtre — le diff split
+                                     # compare la PARTIE commune de chaque bande aux
+                                     # lignes écran GBA : band0 lignes 0..159 et le
+                                     # HUD de band1 lignes 152..159 (VOFS 120).
 
-Côté port : GDB écrit KEYINPUT (gIoMem+0x130, actif-bas) à chaque tête de
-boucle AgbMain ( juste avant l'inlined ReadKeys ), dump via
-`dump binary memory`. Tick = gPortTickCounter (compteur de hooks = frames
-complétées), lu au même arrêt.
-Côté oracle : emu_set_keys (actif-haut, même masque GBA) avant chaque
-emu_step_frames(1) ; emu_reset en début de run.
+Le dump mémoire (VRAM/OAM/IO) reste la comparaison de la COUCHE DONNÉES :
+il ne dépend pas de la présentation étendue 2 écrans. Le mode --split
+ajoute la couche PRÉSENTATION (notre extension GBA→2 écrans).
 """
 import argparse
 import json
@@ -64,8 +70,129 @@ IO_OPENBUS = {0x010, 0x012, 0x014, 0x016, 0x018, 0x01A, 0x01C, 0x01E, 0x054}
 
 KEYBITS = {"A": 1, "B": 2, "SELECT": 4, "START": 8, "RIGHT": 0x10,
            "LEFT": 0x20, "UP": 0x40, "DOWN": 0x80, "R": 0x100, "L": 0x200}
-DEFAULT_SCHEDULE = "300-301:A,700-701:START"
-DEFAULT_TICKS = "60,120,300,700,2100"
+# Séquence validée en session passée (docs/TODO journal : "replay 300:A,
+# 700:START, 900:A, 1300:A = field-select des deux côtés") + 3e A
+# demandé par l'utilisateur (2026-11-08) pour confirmer → board.
+# L'A@300 est INDISPENSABLE : sans lui le START@700 tombe pendant l'intro
+# et est avalé (erreur de re-timing — la séquence du journal ne se réinvente
+# pas). Les inputs sont identiques des deux côtés = déterministe.
+DEFAULT_SCHEDULE = "300-301:A,700-701:START,900-901:A,1100-1101:A,1300-1301:A"
+DEFAULT_TICKS = "60,1500,2100"
+
+# Extension 2 écrans (D1/D2) : géométrie du présentateur.
+BAND0_H = 232   # bande haute = monde 0..231
+BAND1_H = 216   # bande basse = monde 232..447 + HUD (VOFS jeu - 232)
+FRAME_W = 240
+
+
+def load_png_rgb(raw_path):
+    """raw ABGR8888 (sFrame : rouge dans le canal alpha) -> [(r,g,b)] rows."""
+    import struct
+    data = open(raw_path, "rb").read()
+    rows = []
+    for y in range(len(data) // (FRAME_W * 4)):
+        row = []
+        for x in range(FRAME_W):
+            b_, g_, r_, _a = data[(y * FRAME_W + x) * 4:
+                                  (y * FRAME_W + x) * 4 + 4]
+            row.append((r_, g_, b_))
+        rows.append(row)
+    return rows
+
+
+def gba_to_rgb(v):
+    """BGR555 -> (r,g,b) — même expansion mGBA (v<<3 | v>>2)."""
+    r = (v & 31)
+    g = ((v >> 5) & 31)
+    b = ((v >> 10) & 31)
+    return ((r << 3) | (r >> 2), (g << 3) | (g >> 2), (b << 3) | (b >> 2))
+
+
+def split_report(tick):
+    """Diff présentation 2 écrans : chaque pixel de l'écran oracle (fenêtre
+    GBA scrollée par sa caméra) est remappé dans NOTRE extension (bande 0 =
+    monde 0..231 à VOFS 0, bande 1 = 232..447) via le BG3VOFS du dump io.
+    wy = (k + vofs) & 511 (wrap 512). Lignes 144..159 exclues : le score GB
+    est repositionné par le VCount handler du jeu (mapping non statique,
+    cf. jvppbport ppu.c). Les bandes sont aussi sauvegardées en PNG."""
+    from PIL import Image
+    import struct
+    f0 = os.path.join(OUTDIR, f"port_t{tick:05d}_band0.raw")
+    f1 = os.path.join(OUTDIR, f"port_t{tick:05d}_band1.raw")
+    fsc = os.path.join(OUTDIR, f"oracle_t{tick:05d}_screenshot.png")
+    fio = os.path.join(OUTDIR, f"oracle_t{tick:05d}_io.bin")
+    if not os.path.exists(f0) or not os.path.exists(fsc):
+        print("  split   MANQUANT (band0 ou screenshot oracle)")
+        return
+    vofs = 0
+    if os.path.exists(fio):
+        io = open(fio, "rb").read()
+        vofs = struct.unpack("<H", io[0x1E:0x20])[0] & 511
+
+    def load(path, h):
+        d = open(path, "rb").read()
+        img = Image.new("RGB", (FRAME_W, h))
+        px = img.load()
+        for y in range(h):
+            for x in range(FRAME_W):
+                b_, g_, r_, _ = d[(y * FRAME_W + x) * 4:
+                                  (y * FRAME_W + x) * 4 + 4]
+                px[x, y] = (r_, g_, b_)
+        return img
+
+    b0 = load(f0, BAND0_H)
+    b1 = load(f1, BAND1_H) if os.path.exists(f1) else None
+    for name, img in (("band0", b0), ("band1", b1)):
+        if img is None:
+            continue
+        img.resize((FRAME_W * 2, img.height * 2), Image.NEAREST).save(
+            os.path.join(OUTDIR, f"split_t{tick:05d}_{name}.png"))
+    ora = Image.open(fsc).convert("RGB")
+    op = ora.load()
+    p0, p1 = b0.load(), b1.load() if b1 else None
+    same = diff = 0
+    byrow = {}
+    for k in range(160):
+        if k >= 144:
+            continue                       # score = VCount handler
+        wy = (k + vofs) & 511
+        if wy >= 448:
+            continue                       # hors board (rows 56+)
+        for x in range(FRAME_W):
+            if wy < 232:
+                p = p0[x, wy]
+            elif p1 is None:
+                continue
+            else:
+                p = p1[x, wy - 232]
+            if p == op[x, k]:
+                same += 1
+            else:
+                diff += 1
+                byrow[wy] = byrow.get(wy, 0) + 1
+    if diff:
+        top = sorted(byrow.items(), key=lambda kv: -kv[1])[:6]
+        print(f"  split   BG {same} ok / {diff} divergents (vofs={vofs}) "
+              f"lignes top: {top}")
+    else:
+        print(f"  split   BG PIXEL-IDENTIQUE (vofs={vofs}, {same} px, "
+              f"144 lignes)")
+    print(f"  split   PNG: split_t{tick:05d}_band0/1.png")
+
+
+def compare(ticks, port_dumps, split_mode=False):
+    print("\n== divergences (oracle attendu vs port obtenu) ==")
+    for t in sorted(ticks):
+        print(f"-- tick {t}")
+        for name in REGION_SIZE:
+            def load(side):
+                p = os.path.join(OUTDIR, f"{side}_t{t:05d}_{name}.bin")
+                return open(p, "rb").read() if os.path.exists(p) else None
+            print(cmp_region(name, load("oracle"), load("port")))
+        if split_mode:
+            # screenshot oracle : le harnais M2 le sauveait via emu_screenshot ;
+            # ici il peut manquer : split_report gère l'absence.
+            split_report(t)
 
 
 def parse_schedule(s):
@@ -148,6 +275,16 @@ class Oracle:
             data += bytes.fromhex(r["data"])
         return bytes(data)
 
+    def screenshot(self, path):
+        """Frame 240x160 RGB888 de l'oracle -> PNG (mode --split)."""
+        from PIL import Image
+        r = self.cmd({"cmd": "emu_screenshot", "id": 5})
+        w, h = r["w"], r["h"]
+        data = bytes.fromhex(r["data"])
+        img = Image.frombytes("RGB", (w, h), data)
+        img.save(path)
+        return w, h
+
     def run(self, ticks, schedule, offset=0):
         """Avance jusqu'à max(ticks)+offset en posant les entrées (calées
         offset frames plus tard) ; dump à chaque offset+tick, nommé par le
@@ -186,6 +323,14 @@ class Oracle:
                     path = os.path.join(OUTDIR, f"oracle_t{want[cur]:05d}_{name}.bin")
                     with open(path, "wb") as fh:
                         fh.write(blob)
+                # Screenshot AU MOMENT du dump (l'état de l'oracle à cet
+                # instant — prendre le screenshot en fin de run donnait le
+                # même état pour tous les ticks = split garbage).
+                try:
+                    self.screenshot(os.path.join(
+                        OUTDIR, f"oracle_t{want[cur]:05d}_screenshot.png"))
+                except Exception as e:
+                    print(f"[oracle] screenshot t={want[cur]} KO: {e}")
                 got.add(want[cur])
         vb = self.cmd({"cmd": "emu_vblank_count", "id": 4})
         print(f"[oracle] vblanks={vb['vblanks']} offset={offset} "
@@ -222,7 +367,7 @@ def loop_head_addr(syms):
     return min(cands)
 
 
-def gen_gdb(syms, ticks, schedule, path):
+def gen_gdb(syms, ticks, schedule, path, split_mode=False):
     tick_addr = syms["gPortTickCounter"]
     key_addr = syms["gIoMem"] + 0x130
     bp = loop_head_addr(syms)
@@ -233,10 +378,19 @@ def gen_gdb(syms, ticks, schedule, path):
          "continue",
          f"set $tick = *(unsigned int*)0x{tick_addr:08x}",
          'printf "B3TICK %u\\n", $tick',
+         # --split : bandes = rasterisation PPU (natif = GPU, sFrame vide).
+         # FORCER à CHAQUE tick : l'init présentateur réécrit gPortNativeGpu
+         # à la première frame, un set unique à l'arrivée était écrasé.
+         *(["set var *(int*)&gPortNativeGpu = 0"] if split_mode else []),
          f"while ($tick <= {maxt})"]
     for t in sorted(ticks):
         L.append(f"if ($tick == {t})")
         L.append(f'printf "B3DUMP %u\\n", $tick')
+        # --split : s'assurer que la présentation qui va suivre (fin de ce
+        # tick) passe par le PPU — et que le buffer affiché (frame t-1)
+        # l'était déjà.
+        if split_mode:
+            L.append("set var *(int*)&gPortNativeGpu = 0")
         for name, size in REGION_SIZE.items():
             addr = syms[PORT_SYM[name]]
             p = os.path.join(OUTDIR, f"port_t{t:05d}_{name}.bin")
@@ -251,6 +405,25 @@ def gen_gdb(syms, ticks, schedule, path):
         L.append(f'if ($sf != 0)')
         L.append(f"dump binary memory {p} $sf $sf + {240 * 160 * 4}")
         L.append("end")
+        # Mode --split : les 2 bandes du présentateur (extension GBA→2 écrans).
+        # sFrame = bande 0 (240x232, monde 0..231) ; sFrameBand1 = bande 1
+        # (240x216, monde 232..447 + HUD VOFS 120). ATTENTION : en chemin
+        # NATIF (gPortNativeGpu=1) sFrame n'est pas rasterisé (les quads
+        # vont au GPU direct) → dump = bandes noires. La capture des
+        # bandes exige le fallback PPU : forcer avant le run (voir --split
+        # dans main : set gPortNativeGpu=0 via GDB au premier stop).
+        if split_mode:
+            sf1 = syms["sFrameBand1"]
+            p0 = os.path.join(OUTDIR, f"port_t{t:05d}_band0.raw")
+            p1 = os.path.join(OUTDIR, f"port_t{t:05d}_band1.raw")
+            L.append(f"set $sf = *(unsigned int*)0x{sf:08x}")
+            L.append(f'if ($sf != 0)')
+            L.append(f"dump binary memory {p0} $sf $sf + {240 * BAND0_H * 4}")
+            L.append("end")
+            L.append(f"set $sf1 = *(unsigned int*)0x{sf1:08x}")
+            L.append(f'if ($sf1 != 0)')
+            L.append(f"dump binary memory {p1} $sf1 $sf1 + {240 * BAND1_H * 4}")
+            L.append("end")
         L.append("end")
     L += gen_key_lines(schedule, key_addr, 0)
     L += ["continue",
@@ -272,10 +445,10 @@ def gen_key_lines(schedule, addr, i):
             "else"] + gen_key_lines(schedule, addr, i + 1) + ["end"]
 
 
-def run_port(ticks, schedule):
+def run_port(ticks, schedule, split_mode=False):
     syms = nm_syms()
     script = "/tmp/opencode/b3/port_run.gdb"
-    bp = gen_gdb(syms, ticks, schedule, script)
+    bp = gen_gdb(syms, ticks, schedule, script, split_mode)
     print(f"[port] bp boucle=0x{bp:08x} tick@0x{syms['gPortTickCounter']:08x} "
           f"key@0x{syms['gIoMem'] + 0x130:08x} -> {script}")
     timeout = 120 + int(max(ticks) * 0.1)
@@ -355,17 +528,6 @@ def cmp_region(name, ora, por):
     return (f"  {name:7s} DIVERGE {first} (+{len(diffs)} o / {len(ora)})")
 
 
-def compare(ticks, port_dumps):
-    print("\n== divergences (oracle attendu vs port obtenu) ==")
-    for t in sorted(ticks):
-        print(f"-- tick {t}")
-        for name in REGION_SIZE:
-            def load(side):
-                p = os.path.join(OUTDIR, f"{side}_t{t:05d}_{name}.bin")
-                return open(p, "rb").read() if os.path.exists(p) else None
-            print(cmp_region(name, load("oracle"), load("port")))
-
-
 def selftest():
     a = bytes(64)
     b = bytearray(64)
@@ -392,6 +554,10 @@ def main():
                     help="forcer l'offset (sinon mesure auto par ancre ; "
                          "l'ancre bytes est ambiguë sur les écrans statiques "
                          "de boot — +370 confirmé par systemFrameCount)")
+    ap.add_argument("--split", action="store_true",
+                    help="dump + diff des 2 bandes (présentation 2 écrans) : "
+                         "bande 0 vs écran GBA 160 lignes ; bande 1 = PNG "
+                         "d'inspection (monde 232..447 + HUD)")
     ap.add_argument("--selftest", action="store_true")
     args = ap.parse_args()
 
@@ -411,8 +577,7 @@ def main():
         if not args.no_restart_port:
             restart_port()
         # ancre de boot : tick 1 toujours dumpé (mesure d'offset oracle)
-        port_dumps, t0 = run_port(sorted({1} | set(ticks)), schedule)
-
+        port_dumps, t0 = run_port(sorted({1} | set(ticks)), schedule, args.split)
     ora = Oracle()
     if not args.no_reset_oracle:
         ora.reset()
@@ -430,7 +595,10 @@ def main():
         ora.reset()  # la mesure a consommé des frames
     ora_dumps = ora.run(ticks, schedule, offset)
 
-    compare(ticks, port_dumps or ora_dumps)
+    # Mode split : screenshots pris DANS ora.run() au moment de chaque
+    # dump (état figé de l'oracle à ce tick) — plus de bloc séparé.
+
+    compare(ticks, port_dumps or ora_dumps, args.split)
     if not args.oracle_only:
         missed = sorted(set(ticks) - port_dumps)
         if missed:
