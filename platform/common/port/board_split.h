@@ -53,6 +53,17 @@ extern "C" {
 #define BOARD_BAND_BOTTOM 1
 #define BOARD_BAND_COUNT 2
 
+/* Ancres OAM par entree — groupes multi-parties dont les pieces ecrivent
+ * une base DIFFERENTE (bumpers étang : baseY par bumper ; la base finale
+ * du groupe = la valeur parkée du dernier → le sprite visible etait
+ * reconstruit 256 px hors bande et cullé, zones de collision actives).
+ * Poses par les loops de draw du jeu (patches.json), effacees a chaque
+ * LoadSpriteSets (1 frame de validite). Sentinelle 0x7F7F = memset 0x7F. */
+#define PORT_ANCHOR_NONE 0x7F7F
+extern int16_t gPortEntryBaseX[512];
+extern int16_t gPortEntryBaseY[512];
+void port_ClearEntryAnchors(void);
+
 /* Positions monde caractéristiques, pour le placement des éléments.
  * Ces valeurs viennent de gFieldBoardConfigs (ROM) et des données de
  * collision ; elles servent de repères pour le rendu. */

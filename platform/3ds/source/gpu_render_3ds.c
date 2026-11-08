@@ -534,8 +534,13 @@ static void buildObjWindow(int worldY0, int height) {
             if (id >= 512) continue;
             src = (const uint16_t *)&gOamBuffer[id];
             /* Y monde : la valeur écrite OAM (u8 wrap) ramenée près de la
-             * base du groupe (mod 256) — règle Nearest jvppbport. */
-            oy = NearestMod((int)(src[0] & 0xFF), grp->baseY, 256);
+             * base du groupe (mod 256) — règle Nearest jvppbport. Ancre par
+             * entree si le draw a posé une base de pièce (bumpers). */
+            {
+                int anch = gPortEntryBaseY[id];
+                oy = NearestMod((int)(src[0] & 0xFF),
+                                anch != PORT_ANCHOR_NONE ? anch : grp->baseY, 256);
+            }
             if (grp == gMain.fieldSpriteGroups[FIELD_SG_BALL])
                 oy += drainFall;
             if (oy < worldY0 || oy >= worldY0 + height) continue;
@@ -543,7 +548,10 @@ static void buildObjWindow(int worldY0, int height) {
             sObjWin[id].a1 = src[1];
             sObjWin[id].a2 = src[2];
             sObjWin[id].oy = (int16_t)oy;
-            sObjWin[id].baseX = grp->baseX; /* pour Nearest X (u9 wrap) */
+            { /* ancre X par entree (idem Y) pour Nearest X (u9 wrap) */
+                int ax = gPortEntryBaseX[id];
+                sObjWin[id].baseX = ax != PORT_ANCHOR_NONE ? ax : grp->baseX;
+            }
             sObjWin[id].used = 1;
         }
     }

@@ -95,6 +95,16 @@ static int ZoneMapsPristine(int zone); /* garde re-capture (déf. plus bas) */
 extern const u8 gRubyBoardBG1Tiles[];
 extern const u8 gSapphireBoardBG1Tiles[];
 
+/* Ancres par entree OAM (voir board_split.h) — ecrites par les loops de
+ * draw du jeu, lues par buildObjWindow (natif) et RestageOam (PPU). */
+int16_t gPortEntryBaseX[512];
+int16_t gPortEntryBaseY[512];
+
+void port_ClearEntryAnchors(void) {
+    memset(gPortEntryBaseX, 0x7F, sizeof(gPortEntryBaseX));
+    memset(gPortEntryBaseY, 0x7F, sizeof(gPortEntryBaseY));
+}
+
 /* Diagnostics lus via GDB (perf_probe) : OAM packé par bande, rebuilds. */
 volatile unsigned gPortOamBandCount[BOARD_BAND_COUNT];
 volatile unsigned gPortSplitRebuilds;
@@ -111,6 +121,11 @@ void port_BoardSplit_Set(int active) {
     if (active && !sActive) {
         sPoolsDirty = 3;
         sOrigValid = -1;               /* verifier gVram au prochain build */
+        /* Ombre jamais purgee entre deux boards : des cellules de la board
+         * precedente survivaient dans la fusion (= faux 'decalage 8 px' au
+         * voisinage de la grotte). Chargement de field = re-ecriture totale
+         * des couches dynamiques par le jeu, comme le reload VRAM GBA. */
+        memset(sShadow, 0, sizeof(sShadow));
     }
     if (!active) {
         sOrigValid = -1;               /* inactif : re-verifier au re-activation */
@@ -639,7 +654,13 @@ void port_BoardSplit_RestageOam(int band) {
             const u16* src;
             if (id >= 512) continue;
             covered[id] = 1;
-            wy = NearestMod((int)(s16)(s8)(grp->oam[j].yOffset & 0xFF), grp->baseY, 256);
+            {   /* ancre par entree : piece à base propre (bumpers) → la
+                 * valeur OAM écrite + la base de la pièce ; sinon template. */
+                int anch = gPortEntryBaseY[id];
+                wy = (anch != PORT_ANCHOR_NONE)
+                   ? NearestMod((int)(gOamBuffer[id].y & 0xFF), anch, 256)
+                   : NearestMod((int)(s16)(s8)(grp->oam[j].yOffset & 0xFF), grp->baseY, 256);
+            }
             if (grp == gMain.fieldSpriteGroups[FIELD_SG_BALL])
                 wy += drainFall;   /* chute hors table (jvppbport) */
             if (wy < origin || wy >= origin + height) continue;

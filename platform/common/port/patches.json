@@ -60,6 +60,17 @@
    "old": "group->baseY = 160;",
    "new": "group->baseY = 600;",
    "all": true
+  },
+  {
+   "note": "PORT parks-monde : clamp du FX gravite du trou central (baseY = 280 - cameraYOffset, monde 279 = centre) — cameraYOffset neutralise => 280 >= 200 le parkait EN PERMANENCE a 600 = aspiration torrent jamais visible. Seuil 200 (ecran GBA) -> 448 (monde), corps deja 600 (chaine 2 etapes comme portrait_display).",
+   "old": "        if (group->baseY >= 200)\n            group->baseY = 600;",
+   "new": "        if (group->baseY >= 448)\n            group->baseY = 600;"
+  },
+  {
+   "note": "PORT parks-monde : park GBA 'baseY = 180' (>=160 = hors ecran GBA) non converti par les sweeps precedents — en coord monde 180 = lignes 22-23 (sous la grotte / shop bar N1) = ghost. 600 = hors bandes 0..447 (r.3).",
+   "old": "group->baseY = 180;",
+   "new": "group->baseY = 600;",
+   "all": true
   }
  ],
  "src/m4a.c": [
@@ -347,6 +358,11 @@
    "note": "A4 : park 'baseY = 200' (caché sous l'écran GBA 160p) en 600 = hors bandes monde 0..447 — sinon visible en bande 0 qui sature les 128 slots OAM",
    "old": "        DmaCopy16(3, &gSapphirePlusleHeadElectricity_Gfx[index], OBJ_VRAM_ADDR_PLUSLE_ELECTRICTY_FX_TILES, SIZE_OF_PLUSLE_ELECTRICTY_FX_TILES);\n    }\n    else\n    {\n        group->baseY = 200;\n",
    "new": "        DmaCopy16(3, &gSapphirePlusleHeadElectricity_Gfx[index], OBJ_VRAM_ADDR_PLUSLE_ELECTRICTY_FX_TILES, SIZE_OF_PLUSLE_ELECTRICTY_FX_TILES);\n    }\n    else\n    {\n        group->baseY = 600;\n"
+  },
+  {
+   "note": "PORT ancre-par-entree (fix bumpers H1 prouve live 2026-11-08 : pondState=5 SINGLE, baseY groupe=-34 (park du dernier bumper) → NearestMod(152,-34,256)=-104 → sprite visible cullé, zones de collision actives = 'bille sur étang vide'). Chaque pièce pose sa base dans gPortEntryBaseX/Y (effacées par LoadSpriteSets), le renderer la préfère à la base du groupe. (saphir : Shroomish x3, meme pattern)",
+   "old": "            oamSimple = &group->oam[i];\n            gOamBuffer[oamSimple->oamId].x = oamSimple->xOffset + group->baseX;\n            gOamBuffer[oamSimple->oamId].y = oamSimple->yOffset + group->baseY;",
+   "new": "            {\n                extern s16 gPortEntryBaseX[512]; /* PORT : ancre par entree */\n                extern s16 gPortEntryBaseY[512];\n                oamSimple = &group->oam[i];\n                gOamBuffer[oamSimple->oamId].x = oamSimple->xOffset + group->baseX;\n                gOamBuffer[oamSimple->oamId].y = oamSimple->yOffset + group->baseY;\n                gPortEntryBaseX[oamSimple->oamId] = group->baseX;\n                gPortEntryBaseY[oamSimple->oamId] = group->baseY;\n            }"
   }
  ],
  "src/main_board_catch_normal_and_jirachi_modes.c": [
@@ -480,6 +496,12 @@
    "note": "PORT : seuil culling écran GBA (>=200 = hors écran 160px) converti en seuil MONDE (>=448) — cameraYOffset=0 fait de (X - cam) une position monde ; sans ça la grille catch (Y monde 292-333) restait parkée à 600 (2026-10-29)",
    "old": "            group->baseY = 300 - gCurrentPinballGame->cameraYOffset;\n            if (group->baseY >= 200)\n                group->baseY = 200;\n",
    "new": "            group->baseY = 300 - gCurrentPinballGame->cameraYOffset;\n            if (group->baseY >= 448)\n                group->baseY = 600;\n"
+  },
+  {
+   "note": "PORT parks-monde : park GBA 'baseY = 180' (>=160 = hors ecran GBA) non converti par les sweeps precedents — en coord monde 180 = lignes 22-23 (sous la grotte / shop bar N1) = ghost. 600 = hors bandes 0..447 (r.3).",
+   "old": "group->baseY = 180;",
+   "new": "group->baseY = 600;",
+   "all": true
   }
  ],
  "src/main_board_pichu_entity.c": [
@@ -731,6 +753,28 @@
    "old": "spriteGroup->baseY = 180;",
    "new": "spriteGroup->baseY = 600;",
    "all": true
+  }
+ ],
+ "src/ruby_ramp.c": [
+  {
+   "note": "PORT parks-monde : park GBA 'baseY = 180' (>=160 = hors ecran GBA) non converti par les sweeps precedents — en coord monde 180 = lignes 22-23 (sous la grotte / shop bar N1) = ghost. 600 = hors bandes 0..447 (r.3).",
+   "old": "group->baseY = 180;",
+   "new": "group->baseY = 600;",
+   "all": true
+  }
+ ],
+ "src/ruby_process3_entities_2.c": [
+  {
+   "note": "PORT ancre-par-entree (fix bumpers H1 prouve live 2026-11-08 : pondState=5 SINGLE, baseY groupe=-34 (park du dernier bumper) → NearestMod(152,-34,256)=-104 → sprite visible cullé, zones de collision actives = 'bille sur étang vide'). Chaque pièce pose sa base dans gPortEntryBaseX/Y (effacées par LoadSpriteSets), le renderer la préfère à la base du groupe.",
+   "old": "        //sprites have a left/right half.\n        for (j = 0; j < 2; j++)\n        {\n            oamSimple = &group->oam[j + i * 2];\n            gOamBuffer[oamSimple->oamId].x = oamSimple->xOffset + group->baseX;\n            gOamBuffer[oamSimple->oamId].y = oamSimple->yOffset + group->baseY;\n        }",
+   "new": "        //sprites have a left/right half.\n        for (j = 0; j < 2; j++)\n        {\n            extern s16 gPortEntryBaseX[512]; /* PORT : ancre par entree */\n            extern s16 gPortEntryBaseY[512];\n            oamSimple = &group->oam[j + i * 2];\n            gOamBuffer[oamSimple->oamId].x = oamSimple->xOffset + group->baseX;\n            gOamBuffer[oamSimple->oamId].y = oamSimple->yOffset + group->baseY;\n            gPortEntryBaseX[oamSimple->oamId] = group->baseX;\n            gPortEntryBaseY[oamSimple->oamId] = group->baseY;\n        }"
+  }
+ ],
+ "src/util.c": [
+  {
+   "note": "PORT : les ancres par entree ne valent qu'entre LoadSpriteSets (qui reassigne les oamId chaque frame) et le draw — clear ici.",
+   "old": "s16 LoadSpriteSets(const struct SpriteSet *const *spriteSets, u16 numSpriteSets, struct SpriteGroup *spriteGroups)\n{\n    u16 i, j;\n    struct SpriteGroup *spriteGroup;\n    struct OamDataSimple *oamSimple;\n    u16 *oamData = (u16 *)(&gOamBuffer[0]);\n    u16 loadedCount = 0;\n\n    DmaCopy16(3, gEmptyOamData, oamData, sizeof(gEmptyOamData));",
+   "new": "extern void port_ClearEntryAnchors(void); /* PORT : ancres par entree = 1 frame */\n\ns16 LoadSpriteSets(const struct SpriteSet *const *spriteSets, u16 numSpriteSets, struct SpriteGroup *spriteGroups)\n{\n    u16 i, j;\n    struct SpriteGroup *spriteGroup;\n    struct OamDataSimple *oamSimple;\n    u16 *oamData = (u16 *)(&gOamBuffer[0]);\n    u16 loadedCount = 0;\n\n    DmaCopy16(3, gEmptyOamData, oamData, sizeof(gEmptyOamData));\n    port_ClearEntryAnchors();"
   }
  ]
 }
