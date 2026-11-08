@@ -4,6 +4,12 @@
 > état/dette `arch/08`, **Partie B `arch/05-07`**, **plan de reprise
 > `arch/10`**), `docs/TODO.md` (suivi). PRATIQUES = règles du projet.
 > **Prochaine session = exécute le plan `arch/10`** (Étapes 1→5).
+>
+> REBASE 2026-11-08 : master (portage US + render jvppbport + ancres OAM)
+> merged INTO this branch (`dbf2e2d` + fix `622e5cb`) — branch = base US
+> current + layer langues. builds vanilla 159/0, plus_v1_1_6 173/0.
+> `docs/arch/03,04,08` = master side (render up to date). Work ONLY here
+> until end of campaign (no reverse merge).
 
 ## 1. RÉSULTAT DE LA SESSION
 
