@@ -137,9 +137,12 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / dé
     `^` (0x5E) = é, `_` (0x5F) = espace (special-case code), `u` (0x75) =
     ¡ (ES) — les accents passent par le mapping fonte, pas par des codes
     >127.
+- [x] **Vague 2 `catch_mode_banner` intégrée (2026-11-08)** : 5 copies EU
+  @0x78EF6C+k×0x4420, ordre **décodé par rendu des tiles** (k0 EN ≡ US, k1 FR
+  « MODE CAPTURE », k2 DE, k3 IT, k4 ES = identité LANGS) — plus d'« ordre à
+  valider écran » ; pal unique EU 0x7A440C = bit-exact US. Rendu vérifié
+  écran à faire par l'utilisateur (démarrage Catch 'Em mode).
 - [~] **Vagues suivantes (détectées par l'audit, non intégrées)** :
-  `catch_mode_banner` ×5 @0x78EF6C+k×0x4420 (« MODE CAPTURE », ordre à
-  valider écran — rendu linéaire illisible sans tilemap/palette),
   slot_options ×5 (0x12000), HUD ×5, travel ×5, board_action ×4,
   bonus_clear ×5/×15, spheal_results ×4 ; tri des 102 banques de chaînes.
 

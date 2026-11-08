@@ -48,6 +48,7 @@ extern const uint8_t gBonusFieldSelectBg1_Tilemap[];
 extern const uint8_t gEobBonusSummaryCharTiles[];
 extern const uint8_t gCatchTile_BurstStart_Pal[];
 extern const uint8_t gZigzagoonShockWallIndicator_Gfx[];
+extern const uint8_t gMainCatchModeBanner_Gfx[];
 /* board : récap, phrase, fonte (types réels : s8[7][3][20], s16[10], fonte) */
 extern const uint8_t gBonusSummaryTextTemplates[];
 extern const uint8_t gCaughtTextChars[];
@@ -76,6 +77,8 @@ uint8_t gLangBonusFieldSelectBg1Tm[0x800];
 uint8_t gLangEobChars[0x620];              /* 49 tuiles lues, 48 fournies */
 uint8_t gLangCatchTileBurstPal[0x200];
 uint8_t gLangZigzagoonIndicator[0x400];
+/* bandeau MODE CAPTURE : 2 frames × 0x21C0 (DMA frame0=0x2400, frame1+used=0x4420) */
+uint8_t gLangCatchModeBanner[0x4420];
 /* récap fin de ball : 7 phases × 3 lignes × 20 chars (s8) — EU = 5×0x1A4 */
 int8_t gLangEobSummaryText[7][3][20];
 /* phrase was-caught : s16 ; EU = 11 codes stamps (US 10) — design EU decode */
@@ -152,6 +155,9 @@ static const LangFile sLangFiles[] = {
     { "graphics/stage/sapphire/zigzagoon_press_button_indicator.4bpp",
       gLangZigzagoonIndicator, sizeof(gLangZigzagoonIndicator),
       gZigzagoonShockWallIndicator_Gfx, 0x400, 0x400 },
+    { "graphics/stage/main/catch_mode_banner.4bpp",
+      gLangCatchModeBanner, sizeof(gLangCatchModeBanner),
+      gMainCatchModeBanner_Gfx, 0x4420, 0x4420 },
     { "data/board_data/gBonusSummaryTextTemplates.bin",
       (uint8_t*)gLangEobSummaryText, sizeof(gLangEobSummaryText),
       gBonusSummaryTextTemplates, 0x1A4, 0x1A4 },

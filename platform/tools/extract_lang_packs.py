@@ -168,6 +168,13 @@ def main() -> int:
     e_reader = regions["ereader_text"]
     ts_tlm = regions["titlescreen_tilemap"]
     hs_tlm = regions["high_score_tilemap"]
+    bm = regions["catch_mode_banner"]
+    if len(bm["offsets"]) != len(LANGS):
+        sys.exit(f"[x] catch_mode_banner: {len(bm['offsets'])} offsets != {len(LANGS)} langues")
+    # garde-fou d'ordre : banque 0 = EN = Gfx US bit-exact (ordre des banques
+    # décodé par rendu des tiles, eu_regions.toml) — sinon delta/décalage.
+    if extract(bm["offsets"][0], bm["size"]) != us[bm["us_gfx"]:bm["us_gfx"] + bm["size"]]:
+        sys.exit("[x] catch_mode_banner: banque 0 != Gfx US (ordre ou delta?)")
     for name, tbl in (("titlescreen_tilemap", ts_tlm), ("high_score_tilemap", hs_tlm)):
         if len(tbl["offsets"]) != len(LANGS):
             sys.exit(f"[x] {name}: {len(tbl['offsets'])} offsets != {len(LANGS)} langues")
@@ -222,6 +229,10 @@ def main() -> int:
         eob = regions["eob_summary_text"]
         add("data/board_data/gBonusSummaryTextTemplates.bin",
             extract(eob["offsets"][i], eob["size"]), eob["offsets"][i])
+
+        # bandeau MODE CAPTURE (2 frames × 0x21C0) ; ordre décodé [en,fr,de,it,es]
+        add("graphics/stage/main/catch_mode_banner.4bpp",
+            extract(bm["offsets"][i], bm["size"]), bm["offsets"][i])
 
         # phrase was-caught (gCaughtTextChars) : sections de longueurs
         # variables — offsets/sizes PAR langue (audit M4 2026-11-02)

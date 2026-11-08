@@ -10,13 +10,16 @@ build/lang_packs/<en|fr|de|it|es>/
   manifest.json                              # contrat: {path, size, crc32, eu}
   data/pokedex_entries/gPokedexEntries.bin   # 205 × 0x23C, format struct PokedexEntry US
   data/ereader/ereader_text_glyph_table.bin  # 15 pages × 3 × 25 u16, stride 0x8CA
-  graphics/...                               # 23 fichiers EU communs aux packs
+  graphics/...                               # 24 fichiers EU communs aux packs
   graphics/titlescreen/sprites_{saved,no_saved}_game.4bpp   # ×5 langues (pas 0x7020)
   graphics/titlescreen/titlescreen_bg_tilemap.bin           # ×5 (0x800)
   graphics/high_score/high_score_table_text_tilemap.bin     # ×5 (0x1000)
+  graphics/stage/main/catch_mode_banner.4bpp                # ×5 (0x4420, 2 frames)
+  data/board_data/{gBonusSummaryTextTemplates,gCaughtTextChars}.bin  # ×5
+  data/species/gSpeciesInfo.bin                             # ×5 (nom par slot EU)
 ```
 
-- **29 fichiers/pack** : 23 communs (identiques dans les 5) + 6 par langue.
+- **34 fichiers/pack** : 24 communs (identiques dans les 5) + 10 par langue.
 - Chaque pack est **autonome** (06 §5.1 : contenu cohérent, atomique).
 - Fichiers aux **chemins décomp** : un asset-root de pack = les `.incbin` du
   décomp remplacés, ou mapping direct vers les buffers `lang_data` (06 §5.2).
@@ -34,7 +37,12 @@ build/lang_packs/<en|fr|de|it|es>/
 2. **Buffers consommateurs** : redirection par macros
    (`lang_data_redirect.h`, inclus en tête des fichiers décomp via
    `patches.json`) — `gPokedexEntries`, `gPokedexTextGlyphs_Gfx`, titlescreen,
-   high_score, field_select, end_of_ball, catch_tile, zigzagoon. Taille de
+   high_score, field_select, end_of_ball, catch_tile, zigzagoon,
+   `gMainCatchModeBanner_Gfx` (bandeau MODE CAPTURE : macro locale insérée
+   devant `gModeBannerTilemaps` dans `data/rom_2.s` — le header entier y
+   renommerait aussi les définitions `gCaughtTextChars` /
+   `gBonusSummaryTextTemplates` ; ordre des banques décodé par rendu des
+   tiles 2026-11-08, pal EU = bit-exact US, pas de pal par langue). Taille de
    buffer = max(span de lecture US, fichier pack) : les over-reads historiques
    (DMA 0xA000 pour 0x8000 de données, etc.) sont reproduits bit-exact.
    **Famille e-reader différée** (table EU 15p×25col vs code US 14p×24 +

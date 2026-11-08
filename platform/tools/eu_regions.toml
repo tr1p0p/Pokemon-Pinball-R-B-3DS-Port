@@ -130,6 +130,18 @@ sizes   = [22, 22, 22, 22, 22]
 eu = 0x623C6C
 size = 5376
 
+# --- bandeau MODE CAPTURE (gMainCatchModeBanner_Gfx, rom_1.s US 0x5223AC) --
+# 5 copies EU au pas 0x4420 (2 frames × 0x21C0, rendues par l'US OAM
+# gMainModeStartBannerSpriteSet via gModeBannerTilemaps[2]), pal unique
+# EU 0x7A440C = bit-exact US (pas de pal par langue). ORDRE DÉCODÉ par rendu
+# des tiles (2026-11-08) : k0 EN = US bit-exact, k1 FR "MODE CAPTURE",
+# k2 DE "SCHNAPP' SIE DIR !", k3 IT "MODALITÀ CATTURA", k4 ES "MODO CAZA"
+# → offsets dans l'ordre LANGS. Guard extracteur : banque 0 ≡ US.
+[catch_mode_banner]
+offsets = [0x78EF6C, 0x79338C, 0x7977AC, 0x79BBCC, 0x79FFEC]
+size    = 0x4420
+us_gfx  = 0x5223AC
+
 # --- exclus (hors liste 07 §4.1) -------------------------------------------
 [excluded]
 paths = ["data/unused_rom_tail.bin"]   # queue inutilisée US, pas de contenu linguistique
