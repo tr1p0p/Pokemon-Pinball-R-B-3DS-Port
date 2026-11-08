@@ -13,8 +13,10 @@
  *                                            │
  *                    ┌───────────────────────┴──────────────────┐
  *                    ▼                                          ▼
- *            écran HAUT 400×240 (FIT stretch)      écran BAS 320×240
- *            (miroir du board — remplacé par le HUD en A7/D8)
+ *            écran HAUT 400×240                    écran BAS 320×240
+ *      split : bandes 232/216 à l'échelle UNIFORME VIEW_K=240/232
+ *      centrées (aspect Refs/img, décision 2026-11-08) ; non-split :
+ *      FIT aspect en haut (miroir remplissage en bas).
  *
  * Pattern repris de TMC (Refs/zelda-tmc-3ds/platform/3ds/source/
  * platform_gpu_3ds.c, GPL-3.0-or-later — même famille de code) :
@@ -51,6 +53,7 @@
 #include "port/platform.h"
 #include "port/board_split.h" /* A4 : bandes 232/216, fill + restage */
 #include "port/gba_mem.h"     /* gIoMem : registres sauvés/restaurés */
+#include "global.h"           /* gCurrentPinballGame — wobble tilt */
 #include "gpu_render_3ds.h"   /* Axe R : moteur de rendu natif Pica200 */
 #include "virtuappu.h"     /* virtuappu_registers (gémo + mode) */
 #include "cpu/mode1.h"     /* virtuappu_mode1_* */
@@ -74,9 +77,31 @@
 #define FRAME_H 160                  /* fenêtre GBA (scènes hors split) */
 #define BAND0_H 232                  /* bande haute (BOARD_BAND_TOP_HEIGHT) */
 #define BAND1_H 216                  /* bande basse (BOARD_BAND_BOTTOM_HEIGHT) */
+#define TABLE_W 256                  /* canvas table : board BG 32 colonnes
+                                       (art 0..255 — le GBA affichait une
+                                       fenêtre 240 qui panne cameraBaseX) */
 #define FRAME_BYTES (FRAME_W * FRAME_H * 4)
 #define BAND0_BYTES (FRAME_W * BAND0_H * 4)
 #define BAND1_BYTES (FRAME_W * BAND1_H * 4)
+
+/* Échelle UNIFORME des 2 écrans (décision 2026-11-08, aspect = Refs/img) :
+ * k = 240/232 ⇒ la bande haute remplit sa hauteur, la même échelle des
+ * deux côtés garde la couture alignée et la table non déformée
+ * (256×448 → 264.8×462.8). Marges latérales 67.6 (haut) / 27.6 (bas) ;
+ * la bande basse est top-alignée → marge basse 240−216k ≈ 16.5 px sous
+ * le drain (DrainFall garde sa noire). pixels : filtre NEAREST (atlas). */
+#define VIEW_K (240.0f / (float)BAND0_H)
+#define VIEW_TOP_OX ((400.0f - (float)TABLE_W * VIEW_K) * 0.5f)
+#define VIEW_BOT_OX ((320.0f - (float)TABLE_W * VIEW_K) * 0.5f)
+/* Scènes non-split : FIT aspect (240×160 → 360×240, marge 20) en haut ;
+ * miroir bas = remplissage inchangé. */
+#define FIT_K (240.0f / (float)FRAME_H)
+#define FIT_TOP_OX ((400.0f - (float)FRAME_W * FIT_K) * 0.5f)
+/* Fallback PPU : buffer 240 large = l'art seul (sans les 8 px de canvas),
+ * même k ⇒ position écran identique au chemin natif (A/B comparable). */
+#define PPU_BAND_W ((float)FRAME_W * VIEW_K)
+#define PPU_TOP_OX ((400.0f - PPU_BAND_W) * 0.5f)
+#define PPU_BOT_OX ((320.0f - PPU_BAND_W) * 0.5f)
 
 static uint32_t* sFrame;             /* ≥232 lignes : scènes 160 + bande 0 */
 static uint32_t* sFrameBand1;        /* 216 lignes : bande 1 (A4) */
@@ -292,6 +317,24 @@ void Platform_PresentFrame(void) {
     const int split = port_BoardSplit_Active();
     const int native = sGpuReady && gPortNativeGpu;
 
+    /* Wobble tilt Y (modèle jvppbport PortTableWobble) : la caméra GBA
+     * reste neutralisée (monde absolu, patch process2) mais tiltYOffset
+     * est conservé dans cameraYOffset → les sprites ancrés monde
+     * oscillent ; ce tilt est aussi porté par les VOFS des 2 bandes pour
+     * que le BG bouge au même rythme (authentique GBA : bgOffsets[1..3]
+     * suivent le tilt, bgOffsets[0] = HUD jamais — il ne wobble pas).
+     * Le X (tilt + shake) traverse déjà les HOFS du jeu, intouchés. */
+    const int tiltY = (split && gCurrentPinballGame)
+                          ? gCurrentPinballGame->tiltYOffset : 0;
+    /* Wobble X (tilt + shake Whiscash) : le BG des bandes est peint à
+     * scroll 0 (canvas = 32 colonnes) → on ne garde du HOFS jeu
+     * (cameraBaseX + tiltX + shakeX, process2:160) que le wobble ;
+     * cameraBaseX (pan fenêtre 0..16) est reporté sur les sprites par
+     * GpuRender_DrawScene (sObjXOff). */
+    const int wobX = (split && gCurrentPinballGame)
+                         ? (gCurrentPinballGame->tiltXOffset
+                            + gCurrentPinballGame->screenShakeX) : 0;
+
     /* --- Rendu(x) logiciel(s) -------------------------------------------
      * A4 (split actif) : 2 passes — bande haute (232 lignes, VOFS =
      * origine 0, HUD coupé) puis bande basse (216, VOFS = 232, HUD
@@ -304,34 +347,32 @@ void Platform_PresentFrame(void) {
     if (split && !native) {
         u16* io = (u16*)gIoMem;
         u16 savedDispcnt = io[0];
-        u16 savedBg3cnt = io[0x0c >> 1];
         u16 savedVofs[4] = { io[0x12 >> 1], io[0x16 >> 1],
                              io[0x1a >> 1], io[0x1e >> 1] };
-        /* Notre Fill compose TOUTE la table dans BG3 — or le jeu ne met
-         * dans BG3 (prio 0) que l'anneau de wrap (petites bandes aux
-         * bords) ; la table « vivante » est en BG1 prio 3, SOUS les
-         * sprites. À prio 0, notre couche composée masquait les sprites
-         * prio 1-2 (bumpers/bille/panneaux HUD) alors que prio 0
-         * (flippers/lanceur/HUD) passait. On force BG3 en prio 3. */
-        io[0x0c >> 1] = (u16)((savedBg3cnt & ~3u) | 3u);
+        /* PANNEAU corrigé (2026-11-08) : la « force BG3 » touchait en
+         * réalité io[0x0C>>1] = BG2CNT (0x0C = BG2 !) et démontrait la
+         * couche des rampes en priorité 3 → bille au-dessus des couloirs
+         * (priorités natives : BG3=3, BG2=2, BG1=1 — voir
+         * SetupDisplayRegistersForField). Le fallback reste fidèle aux
+         * registres GBA (c'est l'oracle pixel). */
 
-        /* Bande 0 : monde 0..231. */
+        /* Bande 0 : monde 0..231 (+ wobble tilt). */
         virtuappu_mode1_set_output_buffer(sFrame, FRAME_W);
         virtuappu_registers.frame_height = BAND0_H;
-        io[0x16 >> 1] = 0;
-        io[0x1a >> 1] = 0;
-        io[0x1e >> 1] = 0;
+        io[0x16 >> 1] = (u16)(tiltY & 0x1FF);
+        io[0x1a >> 1] = (u16)(tiltY & 0x1FF);
+        io[0x1e >> 1] = (u16)(tiltY & 0x1FF);
         io[0] = (u16)(savedDispcnt & ~(u16)MODE1_DISP_BG0_ON);
         port_BoardSplit_Fill(BOARD_BAND_TOP);
         port_BoardSplit_RestageOam(BOARD_BAND_TOP);
         if (!gPortNativeGpu) virtuappu_mode1_render_frame(&virtuappu_registers);
 
-        /* Bande 1 : monde 232..447 + HUD. */
+        /* Bande 1 : monde 232..447 + HUD (+ wobble tilt). */
         virtuappu_mode1_set_output_buffer(sFrameBand1, FRAME_W);
         virtuappu_registers.frame_height = BAND1_H;
-        io[0x16 >> 1] = BOARD_SPLIT_Y;
-        io[0x1a >> 1] = BOARD_SPLIT_Y;
-        io[0x1e >> 1] = BOARD_SPLIT_Y;
+        io[0x16 >> 1] = (u16)((BOARD_SPLIT_Y + tiltY) & 0x1FF);
+        io[0x1a >> 1] = (u16)((BOARD_SPLIT_Y + tiltY) & 0x1FF);
+        io[0x1e >> 1] = (u16)((BOARD_SPLIT_Y + tiltY) & 0x1FF);
         io[0x12 >> 1] = (u16)((savedVofs[0] - BOARD_SPLIT_Y) & 0x1FF);
         io[0] = (u16)(savedDispcnt | (u16)MODE1_DISP_BG0_ON);
         port_BoardSplit_Fill(BOARD_BAND_BOTTOM);
@@ -340,7 +381,6 @@ void Platform_PresentFrame(void) {
 
         /* Restauration intégrale pour le jeu. */
         io[0] = savedDispcnt;
-        io[0x0c >> 1] = savedBg3cnt;
         io[0x12 >> 1] = savedVofs[0];
         io[0x16 >> 1] = savedVofs[1];
         io[0x1a >> 1] = savedVofs[2];
@@ -379,17 +419,32 @@ void Platform_PresentFrame(void) {
                  * lisaient les registres jeu = écrans identiques). */
                 u16* io = (u16*)gIoMem;
                 u16 savedDispcnt = io[0];
-                u16 savedBg3cnt = io[0x0c >> 1];
                 u16 savedVofs[4] = { io[0x12 >> 1], io[0x16 >> 1],
                                      io[0x1a >> 1], io[0x1e >> 1] };
-                /* Même raison que le chemin PPU : la table composée dans
-                 * BG3 doit rester SOUS les sprites (prio 3 comme BG1). */
-                io[0x0c >> 1] = (u16)((savedBg3cnt & ~3u) | 3u);
+                u16 savedHofs[3] = { io[0x14 >> 1], io[0x18 >> 1],
+                                     io[0x1c >> 1] };
+                /* PANNEAU corrigé (2026-11-08) : l'ancien code forçait
+                 * io[0x0C>>1] en priorité 3 en croyant toucher BG3CNT —
+                 * 0x0C = **BG2CNT** ! BG2 = la couche des RAMPES (charblock
+                 * 1 = BG_VRAM_ADDR_RUBY_RAMP_TILES, priorité 2 native) : la
+                 * bille « sous-rampes » (priorité 3, process7.c:77-85)
+                 * faisait tie → OBJ gagnait → bille AU-DESSUS des couloirs.
+                 * BG3 (table composée) est déjà en priorité 3 native
+                 * (SetupDisplayRegistersForField) : les priorités du jeu
+                 * font foi, comme chez jvppbport (Composite : OBJ > BG0..3 à
+                 * égalité) — aucune force. */
+                /* HOFS BG1-3 = wobble X seul : la canvas montre les 32
+                 * colonnes à scroll 0 (cameraBaseX retiré — voir wobX). */
+                io[0x14 >> 1] = (u16)(wobX & 0x1FF);
+                io[0x18 >> 1] = (u16)(wobX & 0x1FF);
+                io[0x1c >> 1] = (u16)(wobX & 0x1FF);
 
-                /* Bande 0 : monde 0..231 (HUD coupé, VOFS origine 0). */
-                io[0x16 >> 1] = 0;
-                io[0x1a >> 1] = 0;
-                io[0x1e >> 1] = 0;
+                /* Bande 0 : monde 0..231 (VOFS origine 0 + wobble tilt).
+                 * BG0 coupé : le HUD n'est plus échantillonné par la
+                 * bande, il est extrait (GpuRender_DrawHudBoard). */
+                io[0x16 >> 1] = (u16)(tiltY & 0x1FF);
+                io[0x1a >> 1] = (u16)(tiltY & 0x1FF);
+                io[0x1e >> 1] = (u16)(tiltY & 0x1FF);
                 io[0] = (u16)(savedDispcnt & ~(u16)MODE1_DISP_BG0_ON);
                 port_BoardSplit_Fill(BOARD_BAND_TOP);
                 /* Axe S : pas de RestageOam en natif — DrawScene lit
@@ -397,39 +452,54 @@ void Platform_PresentFrame(void) {
                  * Le staging OAM reste pour le fallback PPU ci-dessus. */
                 C2D_TargetClear(sTargetTop, C2D_Color32(0, 0, 0, 255));
                 C2D_SceneBegin(sTargetTop);
-                GpuRender_DrawScene(0, BAND0_H, 400.0f / FRAME_W,
-                                    240.0f / (float)BAND0_H, 0);
+                GpuRender_DrawScene(0, BAND0_H, TABLE_W, VIEW_K, VIEW_K,
+                                    VIEW_TOP_OX, 0.0f, 0);
+                /* Timer (rows 11-12 → (216,8)) : DISPCNT jeu restauré
+                 * pour la gate, fenêtre = bande haute. */
+                io[0] = savedDispcnt;
+                GpuRender_DrawHudBoard(0, BAND0_H, VIEW_K, VIEW_K,
+                                       VIEW_TOP_OX, 0.0f, 0);
 
-                /* Bande 1 : monde 232..447 + HUD (VOFS jeu − 232). */
-                io[0x16 >> 1] = BOARD_SPLIT_Y;
-                io[0x1a >> 1] = BOARD_SPLIT_Y;
-                io[0x1e >> 1] = BOARD_SPLIT_Y;
-                io[0x12 >> 1] = (u16)((savedVofs[0] - BOARD_SPLIT_Y) & 0x1FF);
-                io[0] = (u16)(savedDispcnt | (u16)MODE1_DISP_BG0_ON);
+                /* Bande 1 : monde 232..447 (board : 232 + wobble tilt).
+                 * BG0 coupé aussi : score + pièces droite extraits de la
+                 * map (rows 62-63) à hudY+144, plus d'échantillonnage
+                 * VOFS (l'ancien score « à faux » disparaît). */
+                io[0x16 >> 1] = (u16)((BOARD_SPLIT_Y + tiltY) & 0x1FF);
+                io[0x1a >> 1] = (u16)((BOARD_SPLIT_Y + tiltY) & 0x1FF);
+                io[0x1e >> 1] = (u16)((BOARD_SPLIT_Y + tiltY) & 0x1FF);
+                io[0] = (u16)(savedDispcnt & ~(u16)MODE1_DISP_BG0_ON);
                 port_BoardSplit_Fill(BOARD_BAND_BOTTOM);
                 C2D_TargetClear(sTargetBot, C2D_Color32(0, 0, 0, 255));
                 C2D_SceneBegin(sTargetBot);
-                GpuRender_DrawScene(BOARD_SPLIT_Y, BAND1_H, 320.0f / FRAME_W,
-                                    240.0f / (float)BAND1_H, 1);
+                /* Même échelle uniforme que le haut (couture alignée) ;
+                 * top-aligné → marge basse ~16.5 px noire sous le drain
+                 * (la bille glisse via port_BoardSplit_DrainFall). */
+                GpuRender_DrawScene(BOARD_SPLIT_Y, BAND1_H, TABLE_W, VIEW_K,
+                                    VIEW_K, VIEW_BOT_OX, 0.0f, 1);
+                io[0] = savedDispcnt;
+                GpuRender_DrawHudBoard(BOARD_SPLIT_Y, BAND1_H, VIEW_K, VIEW_K,
+                                       VIEW_BOT_OX, 0.0f, 1);
 
                 /* Restauration intégrale pour le jeu. */
                 io[0] = savedDispcnt;
-                io[0x0c >> 1] = savedBg3cnt;
                 io[0x12 >> 1] = savedVofs[0];
                 io[0x16 >> 1] = savedVofs[1];
                 io[0x1a >> 1] = savedVofs[2];
                 io[0x1e >> 1] = savedVofs[3];
+                io[0x14 >> 1] = savedHofs[0];
+                io[0x18 >> 1] = savedHofs[1];
+                io[0x1c >> 1] = savedHofs[2];
             } else {
-                /* Scènes classiques : image GBA 160 en haut, miroir en bas
-                 * (le HUD A7/D8 le remplacera). */
+                /* Scènes classiques : FIT aspect en haut (240×160 →
+                 * 360×240, marge 20 px), miroir remplissage en bas. */
                 C2D_TargetClear(sTargetTop, C2D_Color32(0, 0, 0, 255));
                 C2D_SceneBegin(sTargetTop);
-                GpuRender_DrawScene(-1, FRAME_H, 400.0f / FRAME_W,
-                                    240.0f / (float)FRAME_H, 0);
+                GpuRender_DrawScene(-1, FRAME_H, FRAME_W, FIT_K, FIT_K,
+                                    FIT_TOP_OX, 0.0f, 0);
                 C2D_TargetClear(sTargetBot, C2D_Color32(0, 0, 0, 255));
                 C2D_SceneBegin(sTargetBot);
-                GpuRender_DrawScene(-1, FRAME_H, 320.0f / FRAME_W,
-                                    240.0f / (float)FRAME_H, 0); /* miroir */
+                GpuRender_DrawScene(-1, FRAME_H, FRAME_W, 320.0f / FRAME_W,
+                                    240.0f / (float)FRAME_H, 0.0f, 0.0f, 0);
             }
         } else {
 
@@ -446,8 +516,9 @@ void Platform_PresentFrame(void) {
 
         C2D_Prepare();
 
-        /* Écran haut : bande 0 (ou fenêtre 160) étirée 400×240
-         * (FIT provisoire — view_policy/xBRZ arrivent en Axe 4). */
+        /* Écran haut : bande 0 centrée à l'échelle uniforme VIEW_K
+         * (marge latérale 75.9 = position art identique au natif) ;
+         * scène hors split = FIT aspect 1.5× (inchangé). */
         C2D_TargetClear(sTargetTop, C2D_Color32(0, 0, 0, 255));
         C2D_SceneBegin(sTargetTop);
         {
@@ -459,6 +530,11 @@ void Platform_PresentFrame(void) {
                 .depth = 0.0f,
                 .angle = 0.0f,
             };
+            if (split) {
+                topParams.pos.x = PPU_TOP_OX;
+                topParams.pos.w = PPU_BAND_W;
+                topParams.pos.h = (float)BAND0_H * VIEW_K;
+            }
             C2D_DrawImage(img, &topParams, NULL);
         }
         configureAbgrTexEnv();
@@ -477,8 +553,11 @@ void Platform_PresentFrame(void) {
                                     sTransferFlags);
             {
                 C2D_Image img = { .tex = &sBandTex1, .subtex = &sBand1Subtex };
+                /* Même k que le haut : couture alignée, non déformée ;
+                 * top-aligné → marge basse 16.5 px sous le drain. */
                 C2D_DrawParams botParams = {
-                    .pos = { .x = 0.0f, .y = 0.0f, .w = 320.0f, .h = 240.0f },
+                    .pos = { .x = PPU_BOT_OX, .y = 0.0f, .w = PPU_BAND_W,
+                             .h = (float)BAND1_H * VIEW_K },
                     .center = { 0.0f, 0.0f },
                     .depth = 0.0f,
                     .angle = 0.0f,

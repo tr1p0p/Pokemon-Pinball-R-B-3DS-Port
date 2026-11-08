@@ -346,6 +346,7 @@ link_elf() {
         name="$(basename "$src" .c)"
         "$CC" $ARCH $CFLAGS_COMMON -c -o "$OBJ/port/$name.o" "$src" \
                -I "$COMMON_INC" -I "$PORT_INC" -I "$OVERLAY/include" \
+               -I "$REPO_ROOT/platform/common/audio" \
             || die "Echec compilation $src"
         port_objs+=("$OBJ/port/$name.o")
     done
@@ -375,12 +376,29 @@ link_elf() {
         name="$(basename "$src" .c)"
         "$CC" $ARCH $CFLAGS_COMMON -O3 -flto -c -o "$OBJ/port/ppu_$name.o" "$src" \
                -I "$REPO_ROOT/platform/common/ppu/include" \
+               -I "$COMMON_INC" \
                -DMODE1_GBA_HEIGHT=232 \
                -DTMC_3DS \
                -I "$DEVKITPRO/libctru/include" \
                -I "$DEVKITPRO/libctru/include/3ds" \
             || die "Echec compilation PPU $src"
         ppu_objs+=("$OBJ/port/ppu_$name.o")
+    done
+
+    # Objets de la chaine audio (P2, session 2026-11-07) : le lecteur m4a
+    # traduit en C + le materiel son GBA emule (origine JVPPBPort, CC0,
+    # adapte ARM32 — cf. platform/common/audio/). m4a_port.c a besoin de
+    # gba/m4a_internal.h depuis l'overlay ; l'implementation de sortie
+    # (audio_out_3ds.c) vit dans le bloc cible 3DS ci-dessous.
+    local audio_objs=()
+    for src in "$REPO_ROOT"/platform/common/audio/*.c; do
+        local name
+        name="$(basename "$src" .c)"
+        "$CC" $ARCH $CFLAGS_COMMON -c -o "$OBJ/port/audio_$name.o" "$src" \
+               -I "$COMMON_INC" -I "$PORT_INC" -I "$OVERLAY/include" \
+               -I "$REPO_ROOT/platform/common/audio" \
+            || die "Echec compilation audio $src"
+        audio_objs+=("$OBJ/port/audio_$name.o")
     done
 
     # Objets de la cible 3DS (runtime, point d'entree, presentateur).
@@ -393,6 +411,7 @@ link_elf() {
                -I "$OVERLAY/include" \
                -I "$REPO_ROOT/platform/common/view" \
                -I "$REPO_ROOT/platform/common/ppu/include" \
+               -I "$REPO_ROOT/platform/common/audio" \
                -DMODE1_GBA_HEIGHT=232 \
                -DTMC_3DS \
                -I "$DEVKITPRO/libctru/include" \
@@ -406,6 +425,7 @@ link_elf() {
         "$OBJ"/data/*.o
         "${port_objs[@]}"
         "${ppu_objs[@]}"
+        "${audio_objs[@]}"
         "${platform_objs[@]}"
     )
 

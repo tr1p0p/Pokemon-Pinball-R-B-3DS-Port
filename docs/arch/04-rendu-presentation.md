@@ -1,6 +1,7 @@
 # 04 — Rendu & présentation
 
-*Extrait de `docs/ARCHITECTURE.md` §2 + §3.4-3.5 + sections Axe R de §5 — mis à jour en session 2026-10-30.*
+*Extrait de `docs/ARCHITECTURE.md` §2 + §3.4-3.5 + sections Axe R de §5 —*
+*mis à jour en session 2026-11-08 (D15 présentation, P1 HUD extrait, fixes plans/panneaux).*
 
 ## 1. Pipeline de frame
 
@@ -16,6 +17,8 @@ jeu (décomp, logique inchangée)
   ▼
 presenter_3ds.c : 2 cibles Citro2D — haut 400×240 / bas 320×240
   (sFrame en linearMemAlign : GX ne traduit pas le .bss — piège connu)
+  bandes centrées échelle UNIFORME k=240/232 (D15) ; HOFS = wobble X seul ;
+  HUD extrait par bande (GpuRender_DrawHudBoard), BG0 non peint en bande
 ```
 
 ## 2. Split board dans la frame native
@@ -26,6 +29,14 @@ avant, les 2 fills tournaient avant la frame (le restage bande 1 écrasait l'OAM
 staging bande 0) et les 2 draws lisaient les registres jeu restaurés =
 miroir sur les 2 écrans. A/B PPU vs natif (`gPortNativeGpu`) = même image →
 bug dans la chaîne split, pas dans les renderers.
+
+**Registres posés par bande (2026-11-08)** : VOFS = origine monde (0/232) +
+wobble Y ; **HOFS = wobble X seul** (`tiltX + screenShakeX` — `cameraBaseX`
+retiré du BG et reporté sur les sprites via `sObjXOff`) ; **BG0 coupé** des
+2 bandes (HUD = `GpuRender_DrawHudBoard` après le draw, DISPCNT jeu restauré
+pour la gate) ; `gIoMem` sauvé/restauré intégralement. **Aucune force de
+priorité** : les natives (Ruby/Sapphire BG0=0, BG1=1, BG2=2, BG3=3) font foi
+— l'ancienne force touchait `io[0x0C>>1]` = BG2CNT (PIEGES P-k).
 
 ## 3. Rendu — `platform/3ds/source/gpu_render_3ds.c` (Axe R)
 
@@ -44,6 +55,16 @@ Modèle emerald-3ds (`3ds_video.c`) :
   non-affine = cellules 8×8 ; affine = **M⁻¹** (GBA échantillonne
   `src = centre + M·(dst−centre)`), diagonal exact en quads axis-aligned,
   rotation via `C2D_DrawImageAtRotated` (cisaillage ignoré — limite connue).
+- **Transform D15** : `DrawScene(width, sx, sy, ox, oy, page)` — largeur
+  (256 table / 240 écran GBA), échelle et translation fournies par le
+  presenter ; X sprite = monde + `sObjXOff = cameraBaseX` ; **clip tuiles
+  [0, width)** (règle jvppbport — sinon X négatif dans les marges noires).
+- **HUD extrait** : `GpuRender_DrawHudBoard` lit la map BG0 au moment du
+  draw — score rows 62-63 → `hudY+144` (rangées 420..435, décalages +8 cols
+  17-28 / +4 bolt), timer rows 11-12 → (216,8) écran haut ; Y **local à la
+  bande** (`− worldY0`, PIEGES P-l).
+- **Priorités = registres du jeu** (aucune force ; l'ancienne force touchait
+  BG2CNT = la couche des rampes → bille au-dessus des couloirs, P-k).
   Wrap Y signé.
 - **Fallback** : VirtuaPPU conservé (`gPortNativeGpu = 0` si init GPU échoue).
 
@@ -79,11 +100,21 @@ Citro2D/Citro3D : `C3D_FrameBegin(SYNCDRAW)` → draws → `C3D_FrameEnd` ; deux
 `C3D_SyncDisplayTransfer` texture 512×256 → `C2D_DrawImage`) gardé pour le
 fallback. PERF : `gPortPerfFrameUs/RenderUs/BlitUs` (moyennes 120 frames).
 
+**Projection D15 (2026-11-08)** : bandes centrées à l'échelle **uniforme**
+`k = 240/232` — haut ≈265×240 (marge 67,6), bas top-aligné ≈265×223,5
+(marge basse 16,5 sous le drain) ; même k sur les 2 écrans ⇒ couture
+alignée, aspect = `Refs/img/`. Non-split : FIT aspect 1.5× en haut, miroir
+remplissage en bas. Fallback PPU : même projection centrée (fenêtre 240).
+
 ## 5. État
 
 Rendu natif validé (captures `azahar_shots/r9_fixed.png`, `r12_native3.png`) ;
 Phase C Citro2D blit 23,5 → 7,9-12,9 ms ; ~95 % de rendu correct côté jeu ;
 30 FPS constants (`frame = 33441`). Dette visuelle ouverte : voir
+**MAJ 2026-11-08 (D15)** : canvas 256 + échelle uniforme + HUD extrait (P1) +
+fix plans (BG2CNT) + fix panneaux (parks 180→600) — user : « bille/couloirs
+corrigée, board pleinement jouable ». Dette restante : `08` (bumpers, grotte,
+BALL SAVE→écran bas, torrent, P2 popup, P3 OAM 16 bits).
 `08-etat-dette-et-outils.md`.
 
 ## 6. Chemin 60 FPS (évaluation 2026-10-31)

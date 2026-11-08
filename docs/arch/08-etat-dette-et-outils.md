@@ -12,6 +12,14 @@ store d'écritures), caméra neutralisée, parks corrigés, matrices dans blocs
 réservés. 95 % de rendu correct côté jeu (constat utilisateur) ; résidu :
 bille derrière le cadre pendant le *ball save* (priorité OBJ/BG).
 
+**MAJ 2026-11-08 (commit `bc51130`, 126 patchs / 0 échec)** : D15 présentation
+(canvas 256, échelle uniforme k=240/232, HUD extrait `GpuRender_DrawHudBoard`),
+fix plans (« force prio » sur BG2CNT = rampes → bille au-dessus des couloirs),
+fix panneaux (parks écran 180 → monde 600 ×5). User : « bille/couloirs
+corrigée, board pleinement jouable, très bonne stabilisation ». ⚠️ Le résidu
+« bille derrière le cadre pendant le ball save » ci-dessus est une dette
+**antérieure au fix priorités** : à revalider en jeu avant de le maintenir.
+
 ## 2. Journal (contenu archi déplacé)
 
 - **Axe R** (racines « rouge plein / bas noir », probes GDB, atlas reset) →
@@ -86,15 +94,35 @@ Résultat utilisateur : « Quasi tout est réglé, le jeu se joue, plus de ghost
   `pichu_entity` 283/391, clamps `>=180` de `portrait_display`,
   `groudon/kyogre/rayquaza` (`>= 200` en écran, scènes bonus non exposées) —
   voir HANDOFF §6 ; `parks_audit` élargi.
+  **→ `portrait_display` : clamps `>=180/200` RÉSOLUS le 2026-11-08**
+  (5 patchs → 600 ; ancres de scène 267/300/333 conservées = positions
+  monde correctes du trou central).
 - **Straddle couture Y=232** (sprites traversants — cas Pinball-NS).
 - Validation **saphir** (gates inversées + FX 44-47) et confirmation wipe fin de
   partie (`watch &sOrig3` muet, `RECAP=0`).
+- **Bumpers invisibles** (item 6 §5.5 ARCHITECTURE — **confirmé ouvert par
+  l'utilisateur 2026-11-08**) : zones de bump actives alors que les Pokémon
+  bumpers ne sont plus « dans la zone étang » — logique d'activation
+  (`ruby/sapphire_collision.c` + `main_board_bumpers.c`), pas un fix d'affichage.
+- **Grotte (hatch cave)** : affichage toujours faux — héritier du décalage 8 px
+  (suspects : ancres asm des tables / tilemap saphir `defines.h:89` /
+  composition renderer).
+- **Cadre « BALL SAVE » → écran bas** (décision utilisateur) = **P2** : pendant
+  `MODE_CHANGE_BALL_SAVER` la popup est camera-framed → spot popup en bande
+  basse (modèle jvppbport).
+- **Aspiration torrent du trou central absente** : écritures jeu directes dans
+  l'anneau (0x8000..0xD800) — ni routées ni dirty → contenu de la fenêtre
+  centrale jamais rafraîchi (« purge VRAM qui reste »).
+- **P2 (couche popup) puis P3 (OAM 16 bits)** = leviers des items N1 / field
+  select / bords / BALL SAVE — voir TODO bloc (7).
 - **Partie B — IPS/data/langues** : `05`/`06`/`07` ci-dessus, à implémenter après
   les items visuels.
 
 ## 4. À venir (ordre Partie A → B)
 
-N1 magasin → field select → straddle → blend BLDCNT/BLDY (R4) → batching
+**P2 (couche popup : N1 + BALL SAVE + bannières/portraits) → P3 (OAM 16
+bits : field select + bords)** → bumpers (logique) → torrent (écritures
+anneau) → straddle → blend BLDCNT/BLDY (R4) → batching
 FastCells si Old3DS (R6) → A7 HUD natif + view_policy (Axe 4) → son (agbplay) →
 **Partie B** (`06` §6 : B0 → B1 → B2 → B2b → B3 → B4).
 
@@ -108,6 +136,13 @@ FastCells si Old3DS (R6) → A7 HUD natif + view_policy (Axe 4) → son (agbplay
   probes GDB (`probe_a4s1.gdb`, stub `:34567`, symboles `gPort*`).
 - `platform/tools/gdb/` — `dump_board.gdb`, `check_board_data.py` (assert couche
   données BG), `obj_state`, `parks_audit`, `dma_obj_watch`.
+- `platform/tools/gen_parks.py` — sweep des parks `baseY` littéraux (règle
+  portrewrite r.3) ; `platform/tools/gfx_segmenting/` — découpe d'assets gfx
+  (Partie B) ; `platform/tools/gdb/probe_state|probe_sprites|probe_bd.gdb` —
+  sondes ciblées (états/actifs, sprites, bandes) sur le stub :34567.
+- **Capture Azahar sans vol de focus** : Ctrl+P interne →
+  `~/.local/share/azahar-emu/screenshots/` (lancer `AZAHAR_QT_PLATFORM=xcb`
+  pour xdotool — fenêtre « Azahar <ver> », pas « Qt Selection Owner »).
 - Références : `Refs/emerald-3ds` (moteur vidéo natif + builder), `Refs/gbarecomp`
   (recompilation statique, IPS launcher), `Refs/zelda-tmc-3ds` (VirtuaPPU,
   patterns Citro3D, dual-region EU), `Refs/Pinball-NS` (split GBC), `Refs/3dbrew`.

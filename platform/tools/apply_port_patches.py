@@ -113,7 +113,7 @@ def main() -> int:
             old = edit["old"]
             new = edit["new"]
             count = text.count(old)
-            if count != 1:
+            if count == 0 or (count != 1 and not edit.get("all")):
                 print(
                     f"ERREUR: {rel_path}: motif attendu 1 fois, trouvé {count} fois :\n"
                     f"  {old[:120]!r}",
@@ -121,7 +121,10 @@ def main() -> int:
                 )
                 failed += 1
                 continue
-            text = text.replace(old, new, 1)
+            # "all": remplacement de toutes les occurrences (parks générés
+            # par gen_parks.py : les mêmes motifs littéraux reviennent par
+            # fichier — convertir TOUS les sites est le but).
+            text = text.replace(old, new)
             applied += 1
 
         dest = out / rel_path

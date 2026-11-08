@@ -26,6 +26,6 @@ platform/tools/bin/
 *.gba
 *.ips
 *.sav
-Refs/
+
 *.sps
 saves/

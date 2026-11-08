@@ -53,6 +53,17 @@ extern "C" {
 #define BOARD_BAND_BOTTOM 1
 #define BOARD_BAND_COUNT 2
 
+/* Ancres OAM par entree — groupes multi-parties dont les pieces ecrivent
+ * une base DIFFERENTE (bumpers étang : baseY par bumper ; la base finale
+ * du groupe = la valeur parkée du dernier → le sprite visible etait
+ * reconstruit 256 px hors bande et cullé, zones de collision actives).
+ * Poses par les loops de draw du jeu (patches.json), effacees a chaque
+ * LoadSpriteSets (1 frame de validite). Sentinelle 0x7F7F = memset 0x7F. */
+#define PORT_ANCHOR_NONE 0x7F7F
+extern int16_t gPortEntryBaseX[512];
+extern int16_t gPortEntryBaseY[512];
+void port_ClearEntryAnchors(void);
+
 /* Positions monde caractéristiques, pour le placement des éléments.
  * Ces valeurs viennent de gFieldBoardConfigs (ROM) et des données de
  * collision ; elles servent de repères pour le rendu. */
@@ -95,6 +106,14 @@ void port_BoardSplit_MarkWriteAt(uint32_t addr);
 /* Par passe de rendu (presenter_3ds.c) : gVram pools+maps, puis OAM. */
 void port_BoardSplit_Fill(int band);
 void port_BoardSplit_RestageOam(int band);
+
+/* Drain (modèle jvppbport staticview.c DrainFall) : pendant que la bille
+ * est au drain (et pas en ball saver), décalage vers le bas ajouté au Y
+ * d'affichage de la bille — elle glisse hors de la table pendant les ~80
+ * frames du délai au lieu de rester figée sur le bord bas de l'écran.
+ * Avance une fois par frame de jeu (verrou systemFrameCount), appelable
+ * depuis les 2 renderers. */
+int port_BoardSplit_DrainFall(void);
 
 #ifdef __cplusplus
 }
