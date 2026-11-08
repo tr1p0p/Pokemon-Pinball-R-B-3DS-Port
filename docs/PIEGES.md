@@ -88,6 +88,27 @@ Leur `GBA_ACCURACY_BURNDOWN.md` : valider la sortie avant de changer le
 code ; l'accord interne ne prouve pas la justesse ; **l'oracle peut avoir
 tort** (cas NBA fake-SIO). → Toujours inspecter avant de « fixer ».
 
+
+### P-k. Index de registre : `io[0x0C>>1]` = BG2CNT, pas BG3CNT (payé 2026-11-08)
+Le split forçait « la priorité de BG3 » via `io[0x0C>>1]` — or 0x0C =
+**BG2CNT** (BG0 0x08, BG1 0x0A, BG2 0x0C, **BG3 0x0E**) : la force
+démontrait la couche des **rampes** (charblock 1,
+`BG_VRAM_ADDR_RUBY_RAMP_TILES`) en priorité 3 → la bille « sous-rampes »
+(priorité 3 dynamique, `all_board_process7.c:77-85`) faisait tie → OBJ
+gagnait = bille au-dessus des couloirs. **→** Ne jamais deviner un index
+de registre depuis un commentaire : s'appuyer sur `drawBg`
+(`0x08 + bg*2`) ou `gba/io_reg.h`. Les priorités natives (Ruby/Sapphire
+BG0=0/BG1=1/BG2=2/BG3=3) suffisent — aucune force.
+
+### P-l. Y d'un draw APRÈS DrawScene = local à la bande (payé 2026-11-08)
+`DrawScene` transforme des coordonnées **locales** (0..height par bande —
+l'origine monde voyage dans le VOFS) ; un draw positionné après (HUD,
+overlay) doit soustraire `worldY0`. Score à Y canvas absolu (420 en bande
+basse) → 434 px = sous l'écran 240 → HUD invisible. **→** Toujours
+`y_local = y_canvas − worldY0` avec contrôle de fenêtre
+(`worldY0 ≤ y && y+h ≤ worldY0+height`) ; idem pour X si un découpage
+horizontal apparaît.
+
 ---
 
 ## 2. Pièges EXCLUS — et pourquoi (non applicable à un port natif)

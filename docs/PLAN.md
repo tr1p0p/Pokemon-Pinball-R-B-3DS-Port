@@ -128,6 +128,8 @@ le double buffering, le nettoyage de cache obligatoire avant transfert.
 | **D11** | Son via **`agbplay_core`** (MP2K, LGPL-3.0) mixé en CPU puis envoyé au **DSP** de la 3DS, pas d'émulation PSG | l'API est m4-compatible ⇒ le jeu appelle `m4aSongNumStart` sans modification ; même format que les 249 morceaux ; le DSP est fait pour ça (`3dbrew` documente `dsp::DSP`) |
 | **D12** | Licence **GPL-3.0-or-later** | imposée par VirtuaPPU |
 | **D13** | **Cible prioritaire : 3DS + ROM USA** (8 Mo, une langue, sha1 `9fec81ce…`). La ROM Europe (16 Mo, 5 langues) ne vient qu'**après** une version stable. **Cible DS non prioritaire.** | la décompilation couvre la ROM USA et son comportement est vérifiable bit-à-bit ; la ROM Europe n'est pas couverte par la décomp (pas de strings multi-langues) |
+| **D14** | Boards sur deux écrans : contrat GBA conservé, boards mod **portés en source** (détail : `arch/03` §6) | un binaire modifié ne contient pas nos patchs : recomp = split perdu sauf ré-implantation par binaire |
+| **D15** | **Vue statique (2026-11-08)** : canvas table **256×448** (32 colonnes, modèle `Refs/jvppbport/` CC0), bandes centrées à **l'échelle uniforme k=240/232** (même échelle sur les 2 écrans), **HUD extrait** des lignes de map BG0 (score rows 62-63 → bas de table rangées 420..435, timer rows 11-12 → (216,8) écran haut), popups = couche écran au spot monde (**P2**), priorités = registres jeu (aucune force) | captures `Refs/img/` = cible de rendu vérifiée ; choix utilisateur = aspect des captures (pas d'étirage 400/320) ; D7/XBRZ2_CROP reste un mode optionnel (Axe 4) |
 
 ---
 
@@ -230,6 +232,13 @@ Le port implémente donc une **politique de vue paramétrable**, testable hors-h
 
 La politique est **une fonction pure** (entrée : dimensions de la source, de la
 cible, mode ; sortie : rectangles source/cible) → testable sur l'hôte, comme TMC.
+
+**Décision (2026-11-08, D15)** : le mode courant n'est ni `FIT` (remplir
+chaque écran, ni l'échelle commune) ni `PIXEL_1X` : c'est **l'échelle
+uniforme `k = 240/232`** (hauteur de la bande haute) appliquée aux 2
+écrans, table centrée ⇒ couture alignée, aspect = `Refs/img/`.
+`view_policy.c` (common/view) n'est pas branché sur ce chemin : réconcilier
+en Axe 4 (y ajouter un mode `UNIFORM`).
 
 ### 5.3 Pièges PICA200 à respecter (tous documentés dans TMC)
 

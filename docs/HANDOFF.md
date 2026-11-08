@@ -12,6 +12,16 @@
 >   Ne pas fusionner sans avoir résolu le séquencement d'affichage.
 
 ## 1. Résultat de la session (2026-11-02/04)
+> **MAJ 2026-11-08 (commit `bc51130`) — master a évolué** : intégration
+> jvppbport (D15 : canvas table 256 + échelle uniforme k=240/232 + HUD extrait
+> des lignes de map BG0 + fix plans BG2CNT + fix panneaux parks 180→600) =
+> **126 patches / 0 échec**, 3DSX 7,1 Mo — user : « bille/couloirs corrigée,
+> board pleinement jouable ». Session audio 07-11 vendorée (chaîne m4a →
+> NDSP, non sonore — session dédiée à ouvrir). Dette visuelle courante :
+> `docs/TODO.md` bloc (7) — ordre **P2 popup → P3 OAM → bumpers / grotte /
+> torrent**. Les sections EU ci-dessous restent valables pour
+> **eu-integration**.
+
 
 1. **Validation `.sav` (loadUserSav, main_3ds.c) — fait, vérifié** :
    signature `POKEPINAGB` @0x268 + checksum pliant à 0xFFFF (miroir
@@ -76,7 +86,7 @@
 
 | Branche | Contenu | Build |
 |---|---|---|
-| **master** | port natif US (2026-10-29) + fixes port (.sav, split gate, docs, gba_dma probes) — SANS langues | 94 patches / 0 échec, 7,1 Mo |
+| **master** | port natif US (2026-10-29) + fixes port (.sav, split gate, docs, gba_dma probes) + **intégration jvppbport 2026-11-07/08 (D15, fixes plans/panneaux)** — SANS langues | 126 patches / 0 échec, 7,1 Mo |
 | **eu-integration** | tout ce qui précède + lang_data B2b + packs 33 + écran langue + audit M4 + lift EU + patchs texte 11 | 120 patches / 0 échec, 8,8 Mo — mixup affichage NON résolu |
 
 Pour reprendre l'EU : `git checkout eu-integration` — le dossier

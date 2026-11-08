@@ -1,7 +1,8 @@
 # Architecture — Port 3DS de Pokémon Pinball (Ruby & Sapphire)
 
-*Document de stratégie vivant — mis à jour en fin de session 2026-11-05.*
-*Références : `docs/PLAN.md` (décisions D1-D13, §4-6), `Refs/emerald-3ds/docs/ARCHITECTURE.md` (modèle).*
+*Document de stratégie vivant — mis à jour en fin de session 2026-11-08.*
+*Références : `docs/PLAN.md` (décisions D1-D15, §4-6), `Refs/emerald-3ds/docs/ARCHITECTURE.md` (modèle),*
+*`Refs/jvppbport/` (vue table statique, CC0 — source de D15 et de la §5.5).*
 
 ## 1. Vision
 
@@ -15,10 +16,12 @@ Deux principes :
 1. **Rendu 100 % GPU Pica200** (Citro2D/Citro3D), moteur natif inspiré d'emerald-3ds.
    Le PPU logiciel (VirtuaPPU, vendu de zelda-tmc-3ds) reste comme **fallback** et
    référence de pixels (diff interne PPU vs GPU).
-2. **Split board** : la table de flipball fait 240×448 px. Elle est composée sur
-   les 2 écrans 3DS : haut = monde 0..231, bas = monde 232..447 + HUD GBA
-   (D2 frontière à Y=232 alignée tuile). Scènes classiques : image GBA 240×160
-   étirée en haut (FIT), miroir en bas (le HUD natif A7/D8 remplacera).
+2. **Split board** : la table de flipball fait 240×448 px (monde) affichée en
+   **canvas 256×448** (D15 — 32 colonnes, modèle jvppbport). Elle est composée
+   sur les 2 écrans 3DS : haut = monde 0..231, bas = monde 232..447 + HUD
+   (D2 frontière à Y=232 alignée tuile), à **l'échelle UNIFORME k=240/232**
+   (même échelle = couture alignée, aspect = `Refs/img/`). Scènes classiques :
+   image GBA 240×160 en FIT aspect 1.5× en haut, miroir remplissage en bas.
 
 ## 2. Pipeline de frame
 
@@ -33,6 +36,9 @@ jeu (décomp, logique inchangée)
 └─────────────────────────────────────────────────────────────────────┘
   ▼
 presenter_3ds.c : 2 cibles Citro2D — haut 400×240 / bas 320×240
+  bandes centrées à l'échelle UNIFORME k=240/232 (D15) ; HOFS des bandes
+  = wobble X seul ; HUD extrait par bande (GpuRender_DrawHudBoard), BG0
+  non peint dans les bandes
   (sFrame en linearMemAlign : GX ne traduit pas le .bss — piège connu)
 ```
 
@@ -42,12 +48,15 @@ presenter_3ds.c : 2 cibles Citro2D — haut 400×240 / bas 320×240
 
 Les 77 `.c` du décomp sont copiés puis corrigés par
 `platform/tools/apply_port_patches.py` + `platform/common/port/patches.json`
-(**63 patchs** substitutions exactes, échec bruyant si le motif manque).
+(**126 patchs** substitutions exactes au 2026-11-08, échec bruyant si le motif
+manque ; générique `all` pour les motifs répétés type parks).
 Exemples : padding `OamDataSimple` (`__attribute__((aligned(4)))` — bug GCC15 vs
 agbcc, racine du « mix de sprites »), `gOamBuffer[512]`, caméra neutralisée
-(`cameraYOffset = 0`), bille/traînée en Y monde, parks `baseY = 200 → 600`
-(convention « caché » GBA qui devenait visible en bande 0), `ballInLowerHalf 232`,
-`UpdateScrollingBackgroundTiles` → no-op, `BG_ADDR_FOR_BOARD_WRAP` → shadow key.
+(`cameraYOffset = tiltYOffset` — monde absolu + wobble), bille/traînée en Y
+monde, parks `baseY = 200/180 → 600` (convention « caché » GBA = coord écran,
+devenue visible en monde — famille portrait incluse depuis le 2026-11-08),
+`ballInLowerHalf 232`, `UpdateScrollingBackgroundTiles` → no-op,
+`BG_ADDR_FOR_BOARD_WRAP` → shadow key.
 
 Invariant layout garanti par `_Static_assert` dans `platform/common/port/gba_ram.c` :
 `OamDataSimple == 8`, `SpriteGroup == 0xB8`, `oam @ 0x08`, `spriteGroups @ 0x2F8`.
@@ -73,7 +82,7 @@ des copies (D1 : DMA vers symboles natifs via `gba_ResolveCopyDest`).
 - **Restage Oam** : sprites groupés par bandes, matrices affines dans les blocs
   réservés 24..31 (entrées 96..127), sprites plafonnés à 96.
 
-### 3.4 Rendu — `platform/3ds/source/gpu_render_3ds.c` (Axe R, en cours)
+### 3.4 Rendu — `platform/3ds/source/gpu_render_3ds.c` (Axe R)
 
 Modèle emerald-3ds (`3ds_video.c`) :
 
@@ -93,6 +102,24 @@ Modèle emerald-3ds (`3ds_video.c`) :
   `src = centre + M·(dst−centre)`), diagonal exact en quads axis-aligned,
   rotation via `C2D_DrawImageAtRotated` (cisaillage ignoré — limite connue).
   Wrap Y signé (y ≥ hauteur → −256).
+- **Transform bande (D15)** : `GpuRender_DrawScene(width, sx, sy, ox, oy,
+  page)` — le caller fournit la largeur (256 table / 240 écran GBA),
+  l'échelle et la translation ; **X sprite = monde + `sObjXOff =
+  cameraBaseX`** (le pan fenêtre GBA est retiré des BG dessinés à scroll 0
+  et reporté sur les sprites) ; **clip des tuiles [0, width)** (règle
+  `RenderSprites` jvppbport — sinon un sprite à X négatif déborde dans
+  les marges noires).
+- **HUD** : `GpuRender_DrawHudBoard` (P1) lit la map BG0 **au moment du
+  draw** (indépendant du VOFS) et redessine score rows 62-63 au bas de la
+  table (`hudY = cameraScrollMaxY−80`, +144, décalages +8 cols 17-28 / +4
+  bolt) et timer rows 11-12 → `(216, 8)` écran haut ; Y en coordonnées
+  **locales à la bande** (`− worldY0`, piège payé : PIEGES P-l).
+- **Priorités = registres du jeu, aucune force** (Ruby/Sapphire : BG0=0,
+  BG1=1, BG2=2, BG3=3) — l'ancienne « force prio » de présentation
+  touchait `io[0x0C>>1]` = **BG2CNT**, la couche des **rampes**
+  (charblock 1 = `BG_VRAM_ADDR_RUBY_RAMP_TILES`) → bille (prio 3
+  dynamique, `all_board_process7.c:77`) en tie = au-dessus des couloirs
+  (PIEGES P-k). Corrigé 2026-11-08.
 - **Fallback** : VirtuaPPU conservé (`gPortNativeGpu = 0` si init GPU échoue).
 
 ### 3.5 Présentation — `presenter_3ds.c`
@@ -101,10 +128,22 @@ Citro2D/Citro3D : `C3D_FrameBegin(SYNCDRAW)` → draws → `C3D_FrameEnd` ; deux
 `C2D_CreateScreenTarget` (haut 400×240, bas 320×240). Chemin historique (PPU →
 `C3D_SyncDisplayTransfer` texture 512×256 → `C2D_DrawImage`) gardé pour le
 fallback. PERF : `gPortPerfFrameUs/RenderUs/BlitUs` (moyennes 120 frames).
+**Projection D15 (2026-11-08)** : bandes centrées à l'échelle **uniforme
+`k = 240/232`** — haut ≈ 265×240 (marge 67,6), bas top-aligné ≈ 265×223,5
+(marge basse 16,5 sous le drain) ; même `k` sur les 2 écrans ⇒ couture
+alignée, aspect préservé (= `Refs/img/`). Registres posés par bande puis
+restaurés intégralement : VOFS = origine + wobble Y, **HOFS = wobble X
+seul** (`cameraBaseX` retiré du BG, reporté sur les sprites), BG0 coupé
+des bandes + `GpuRender_DrawHudBoard` appelé après chaque draw (DISPCNT
+jeu restauré pour la gate). Le fallback PPU garde la fenêtre GBA 240
+(sans les marges 256) mais la **même projection centrée** (A/B équivalent).
 
 ## 4. Décisions clés (rappel PLAN)
 
-D2 split Y=232 · caméra supprimée (monde absolu) · xBRZ/view_policy = Axe 4 ·
+D2 split Y=232 · caméra supprimée (monde absolu) · **D15 vue statique
+(2026-11-08)** : canvas 256 + échelle uniforme k=240/232 + modèle popup
+jvppbport (P2) + HUD extrait par lignes de map BG0 (P1 fait) ; D7/xBRZ2_CROP
+reste un mode **optionnel** (Axe 4) ·
 HUD 3 modes (D8), défaut = bande basse · audio agbplay_core · cible 3DS+ROM USA ·
 PRATIQUES.md fait foi (hot paths entiers, pas de div flottant, arch flags R10).
 
@@ -327,7 +366,37 @@ ghost, évolution massive » — capture `session_finale_2026-10-29.png`,
 (R4) → batching FastCells si Old3DS (R6) → A7 HUD natif + view_policy
 (Axe 4) → son (agbplay) → **Partie B (§4.5)**.
 
-## 5.5 Passerelles jvppbport — items visuels (2026-11-08)
+## 5.5 Passerelles jvppbport
+**Session 2026-11-08 (7) — intégration jvppbport (commit `bc51130`, 126
+patchs / 0 échec) :**
+1. **P0 présentation (D15)** : canvas **256** (32 colonnes — le GBA
+   affichait une fenêtre 240 qui *panne* via `cameraBaseX ∈ [0,16]`,
+   process2:148), bandes centrées **échelle uniforme** `k=240/232`
+   (choix utilisateur = aspect `Refs/img/`), HOFS bande = wobble X seul +
+   delta sprite X = `cameraBaseX`, clip canvas des tuiles sprite,
+   non-split FIT 1.5×, fallback PPU même projection. Validé capture
+   (couture invisible, contenu aligné sur les 2 écrans).
+2. **P1 HUD extrait** (`GpuRender_DrawHudBoard`) : score + pièces droite
+   rows 62-63 → bas de table (rangées 420..435, décalages +8/+4), timer
+   rows 11-12 → `(216,8)` **écran haut**, BG0 coupé des 2 bandes — fin
+   du « VOFS figé » et du score à faux. Bug de livraison (Y absolu vs
+   local bande → score sous l'écran) corrigé le jour même : user « score
+   revenu ».
+3. **Fix plans (bille/couloirs)** : l'ancienne « force prio » touchait
+   `io[0x0C>>1]` = **BG2CNT** (couche des rampes) et non BG3CNT → bille
+   prio 3 en tie avec les couloirs → OBJ gagnait. Force retirée des 2
+   blocs (BG3 = prio 3 natif). User : « bille/couloirs corrigée, board
+   pleinement jouable ».
+4. **Fix panneaux** : parks **écran** `180` (états BANNER/SHOP +
+   `ClampPortraitSpritesToOffscreen` ×3) → parks **monde** 600 (5 patchs,
+   règle r.3). Ancres de scène 267/300/333 conservées (position monde du
+   trou central = correcte).
+5. **Reste ouvert** : bumpers invisibles (item 6), grotte 8 px, cadre
+   « BALL SAVE » → écran bas (= P2), aspiration torrent du trou central
+   (écritures jeu directes dans l'anneau 0x8000..0xD800 : ni routées ni
+   dirty — « purge VRAM qui reste »), **P2** popup, **P3** OAM 16 bits.
+
+ — items visuels (2026-11-08)
 
 *Comparaison item par item du `Refs/jvppbport/` (vue table statique, CC0)
 contre nos items ouverts, et du pont à construire dans notre architecture.*
@@ -341,9 +410,29 @@ contre nos items ouverts, et du pont à construire dans notre architecture.*
 | 5 | **Timer des phases manquant** | ppu.c ~1281-1360 : **extraction explicite du HUD depuis BG0 par lignes de map** — score = rangées 62-63 (positionné par le handler VCount du jeu), **timer = rangées 11-12, colonnes 25-28**, dessiné à `PortHudSpot` si `PortHudTimerShown()` (`eventTimerType != NONE`) | Notre HUD = BG0 entier échantillonné **une fois** par frame à VOFS figé (352−232) → les rangées 11-12 (timer) tombent **hors fenêtre** : invisibles | Porter **leur extracteur de HUD** (score + timer par rangées de map, au moment du draw) → destination = notre ancre HUD écran bas ; couvre aussi une partie de N1 (contenus BG0 hors fenêtre) |
 | 6 | **Zones bumpers actives sans bumpers** | **Rien** : leurs `#ifdef` dans `process6_collision.c` = balle FAST + `wallSteps` — collision = jeu pur | Jeu pur aussi chez nous (nos 2 patchs bumpers = parks FX électricité Minun/Plusle) → **divergence = logique entité vs collision** : les gardes `cameraYViewport` ouvertes (sweep A4/process3) ou l'état `pondBumperStates`/positions à lire | Diagnostic dans `ruby/sapphire_collision.c` + `main_board_bumpers.c` : qui active/désactive la zone, et quel gate maison l'a retiré — **pas un fix d'affichage** |
 
-**Ordre proposé** : 3 (mécanique, autonome) → 5 (extracteur HUD, indépendant) →
-4 (décision bande requise) → 1 (diagnostic field select) → 6 (diagnostic
-logique) → 2 (précision requise).
+**État (2026-11-08)** :
+- ✅ **3** DrainFall + bande basse 1:1 (fait antérieur, conservé) ;
+- ✅ **5** extracteur HUD **porté** (`GpuRender_DrawHudBoard` : score rows
+  62-63 → rangées 420..435 avec décalages +8/+4, timer → `(216,8)` écran
+  haut) ;
+- ✅ **bille/couloirs** (racine : force sur BG2CNT — §5 session 2026-11-08) ;
+- ✅ **panneaux BANNER/SHOP** parks écran→monde (§5) ;
+- ⏳ **4** Germignon/portraits → **P2** : la décision « bande » est tranchée
+  = modèle jvppbport (`PortPopupWindow` : spot centré ou caméra, snap
+  pendant les scènes cadrées) ; ajout utilisateur : cadre **« BALL SAVE »
+  → écran bas** (popup camera-framed pendant `MODE_CHANGE_BALL_SAVER`) ;
+- ⏳ **1** field select → **P3** (OAM 16 bits / règle de reconstruction) ;
+- ⏳ **6** bumpers : diagnostic logique **confirmé ouvert** (déclaré par
+  l'utilisateur — zones de bump actives, Pokémon bumpers absents de la
+  zone étang) ;
+- ⏳ **2** bords de terrain : précision utilisateur requise (→ P3) ;
+- ➕ **aspiration torrent** du trou central : écritures jeu directes dans
+  l'anneau (0x8000..0xD800) — jamais routées ni dirty-marked = le contenu
+  de la fenêtre centrale n'est pas rafraîchi (« purge VRAM qui reste »).
+
+**Ordre retenu** : **P2 (couche popup : 4 + BALL SAVE + N1/bannières) →
+P3 (OAM 16 bits : 1 + 2) → 6 (logique bumpers) → torrent (écritures
+anneau)**.
 
 ## 6. Outils
 
@@ -351,6 +440,12 @@ logique) → 2 (précision requise).
   patchs dans `platform/common/port/patches.json` ; lien `-lcitro2d -lcitro3d -lctru`.
 - `platform/tools/azahar_debug.sh` — run/shot/stop (⚠️ jamais `pkill -f azahar`,
   utiliser les motifs `[a]zahar` ; captures vers `/tmp/opencode/azahar_shots/`).
+- **Capture sans vol de focus** : Ctrl+P (raccourci interne Azahar
+  « Capture Screenshot ») → `~/.local/share/azahar-emu/screenshots/` —
+  lancer avec `AZAHAR_QT_PLATFORM=xcb` pour piloter via `xdotool`
+  (activer la fenêtre « Azahar <version> », **pas** « Qt Selection
+  Owner ») ; la capture plein écran (portail GNOME) dépend du focus
+  utilisateur — ne jamais lui voler la fenêtre.
 - `/tmp/opencode/b3/` — harness B3 vs mGBA (`b3_compare.py`, `--offset 370`),
   probes GDB (`probe_a4s1.gdb`, stub `:34567`, symboles `gPort*`).
 - Références : `Refs/emerald-3ds` (moteur vidéo natif), `Refs/zelda-tmc-3ds`

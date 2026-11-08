@@ -5,9 +5,10 @@
 l'intégration EU/langues (mixup nom/portrait/sprite NON résolu, documenté).
 Les blocs EU ci-dessous = le travail de la branche eu-integration.**
 
-**Session courante** : intégration rendu jvppbport P0→P3 (bloc 2026-11-08 (7)
-du Journal, plus bas)
-**Dernière mise à jour** : 2026-11-08 (Journal, sessions (3)→(7))
+**Session courante** : rendu jvppbport — P0/P1 + fixes plans/panneaux **FAITS**
+(commit `bc51130`) ; prochain = **P2 popup → P3 OAM** (bloc 2026-11-08 (7) du
+Journal, plus bas — bugs restants : bumpers, grotte, BALL SAVE→bas, torrent)
+**Dernière mise à jour** : 2026-11-08 (Journal (7) + commit `bc51130` + docs/arch à jour)
 
 Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / décision requise
 

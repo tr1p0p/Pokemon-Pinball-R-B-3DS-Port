@@ -54,6 +54,13 @@ buildObjWindow(worldY0, height)  1×/bande  (filtre !active, fenêtre monde)
 
 `RestageOam` reste pour le fallback PPU seul.
 
+**Registres posés par bande (2026-11-08)** : VOFS = origine monde + wobble Y ;
+**HOFS = wobble X seul** (`tiltX + screenShakeX` — `cameraBaseX` retiré du BG,
+reporté sur les sprites via `sObjXOff` = delta X monde) ; **BG0 coupé des
+bandes** (HUD extrait par `GpuRender_DrawHudBoard`) ; priorités natives
+laissées telles quelles (BG3=3 / BG2=2 / BG1=1 — l'ancienne « force »
+touchait `io[0x0C>>1]` = BG2CNT, PIEGES P-k).
+
 ## 3. Culling — gates systématiquement ouvertes
 
 Le gel caméra (`cameraYViewport = 80`, patch64) a été **supprimé** (2026-10-29) :
