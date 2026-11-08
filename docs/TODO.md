@@ -48,6 +48,21 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / dé
      dispatcher FX (`FX_MON_SELECTION_NAME`/`FX_MON_WAS_CAUGHT_CUTSCENE`)
      re-tamponnait les lettres depuis la table US embarquée pendant que
      `main_board_to_be_split.c` tamponnait depuis le pack FR.
+  3. **RACINE UNIQUE (2026-11-09, captures gdb sur fill/restore)** :
+     `sizeof(struct PokemonSpecies)` = **22 chez GCC15** (align 2) alors
+     que les tables (US 205×24 = 0x1338 mesuré, pack EU 24 o) sont
+     alignées 4 o par agbcc → **tous les `gSpeciesInfo[i]` lisaient en
+     stride 22 = décalage 2×i**. Symptômes unifiés : `eggIndex` garbage
+     (169 → `gMonHatchSpriteGroupGfx/Pals[OOB]` → pointeur mort → slot13
+     zéroée = **cadre noir**), `catchIndex` garbage (→ `0x8007F54`
+     unmapped = **SIGSEGV dans `LoadCatchSpriteGraphics` (restore)**),
+     nom lu à cheval sur une autre fiche (cs=145 → nom lu fiche 133 =
+     « VACILYS » à l'écran) alors que le portrait indexe `cs` direct →
+     **portrait/nom/sprite incohérents**. Correctif : `aligned(4)` sur la
+     struct (insert types.h, calque OamDataSimple/ReplayInputFrame) —
+     stride 24 vérifié dans l'ELF (`24×cs`, +17/+18). Vanilla 161/0,
+     MOD 175/0. Reste à valider écran : hatch (cadre propre), capture
+     (nom+portrait+sprite cohérents), plus de crash restore.
   - Suspects **écartés par lecture code + données** : poids `.sav`
     full-dex bénins (`gCommonAndEggWeights=[10,10,15,15,2,0]`, flags 4 →
     poids 2, pas de div-by-0 ; `gEggLocations[...][25]` = PICHU =

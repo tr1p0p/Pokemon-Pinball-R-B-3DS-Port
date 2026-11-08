@@ -175,6 +175,11 @@
       "note": "PORT 3DS : agbcc arrondissait l'alignement des structs a 4 o — OamDataSimple fait 6 o utiles mais 8 o mesures (stride 0x8/0x8/0x10... dans la note du SpriteGroup, et data/rom_2.s indexe gMain_spriteGroups avec un pas literAL 0xB8). GCC 15 produit 6 o/0x8A et les tables asm lisent alors au milieu des groupes voisins (swap de sprites bille/pictogramme). aligned(4) reproduit le layout agbcc sans ajouter de champ.",
       "old": "struct OamDataSimple\n{\n    /*0x00*/ u16 oamId;\n    /*0x02*/ s16 xOffset;\n    /*0x04*/ s16 yOffset;\n};\n// size: 0x8",
       "new": "struct OamDataSimple\n{\n    /*0x00*/ u16 oamId;\n    /*0x02*/ s16 xOffset;\n    /*0x04*/ s16 yOffset;\n} __attribute__((aligned(4)));\n// size: 0x8 (avec le pad agbcc : 6 o utiles, align(4) du port)"
+    },
+    {
+      "note": "PORT 3DS : meme divergence agbcc/GCC15 que OamDataSimple/ReplayInputFrame — sizeof(struct PokemonSpecies) = 22 (GCC, align 2) mais les tables de donnees (US 205x24 o = 0x1338 mesure, pack EU 24 o) sont alignees sur 4 o. Chaque gSpeciesInfo[i] lu en stride 22 decale de 2*i octets : eggIndex/catchIndex garbage (gMonHatchSpriteGroup*[OOB] -> palette morte slot13 = cadre noir, pointeur 0x8007F54 -> SIGSEGV dans LoadCatchSpriteGraphics/restore), noms lus a cheval sur une autre fiche (cs=145 -> nom VACILYS = fiche 133), portrait (indexe par cs direct) incoherent avec le nom = mixup especes etape 2. aligned(4) reproduit le layout agbcc sans ajouter de champ.",
+      "old": "    /*0x15*/ u8 evolutionTarget; // Uses the standard index numbers; e.g. Treecko is 0x00 (SPECIES_TREECKO)\n};",
+      "new": "    /*0x15*/ u8 evolutionTarget; // Uses the standard index numbers; e.g. Treecko is 0x00 (SPECIES_TREECKO)\n} __attribute__((aligned(4)));\n// size: 0x18 (pad agbcc : 22 o utiles arrondis a 4 o — tables gSpeciesInfo = 205 x 24 o;"
     }
   ],
   "include/gba/defines.h": [
