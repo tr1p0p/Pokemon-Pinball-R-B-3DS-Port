@@ -93,6 +93,9 @@ roadmap `docs/arch/11-roadmap-beta.md` (jalon 0.6). Objectif double :
 ### Plan de travail proposé
 
 0. Lire docs+refs, écrire un mini-plan d'implémentation dans le rapport ;
+   **si le build `DEBUG=1` existe déjà (lane D, `docs/SESSION-D-KICKOFF.md`),
+   l'utiliser pour accéder directement aux boards bonus (warp) — sinon noter
+   le besoin** ;
 1. Mesurer l'état initial **sur board** (probes + `gPortGpuDrops`, intro ET
    ruby en jeu) — refix H1/H2 par la mesure ;
 2. Cuisson BG1-3 d'abord (le plus statique), BG0/HUD ensuite si utile ;

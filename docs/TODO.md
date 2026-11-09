@@ -1,6 +1,6 @@
 # TODO — suivi de session
 
-**Session courante** : **roadmap R1→R7** — kickoffs prêts : `docs/SESSION-R{1,4,2,3,5,6,7}-KICKOFF.md` (une session neuve par lane, ordre dans `arch/11`)
+**Session courante** : **roadmap D→R1→R4→R2→R3→R5→R6→R7** — kickoffs prêts : `docs/SESSION-D-KICKOFF.md` + `docs/SESSION-R{1,4,2,3,5,6,7}-KICKOFF.md` (une session neuve par lane ; D = outil transversal, ordre dans `arch/11`)
 **Dernière mise à jour** : 2026-11-09 (blocs S3 + beta ci-dessous)
 
 Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / décision requise

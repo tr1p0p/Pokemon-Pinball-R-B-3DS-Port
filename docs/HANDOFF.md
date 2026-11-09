@@ -1,9 +1,11 @@
 # HANDOFF — Pokémon Pinball RS → 3DS · Session 2026-11-09 — **base EU = défaut du port, alpha → beta**
 
-> **PROCHAINES SESSIONS (roadmap `arch/11`, ordre R1 → R4 → R2 → R3 → R5 →
-> R6 → R7) :** les prompts de démarrage prêts à coller sont dans
-> **`docs/SESSION-Rn-KICKOFF.md`** (R1, R4, R2, R3, R5, R6, R7). Ouvrir une
-> session neuve et coller le prompt de la lane suivante.
+> **PROCHAINES SESSIONS (roadmap `arch/11`, ordre D → R1 → R4 → R2 → R3 → R5
+> → R6 → R7) :** les prompts de démarrage prêts à coller sont dans
+> **`docs/SESSION-D-KICKOFF.md`** (build debug/training — outil transversal,
+> n'importe quand) puis **`docs/SESSION-Rn-KICKOFF.md`** (R1, R4, R2, R3,
+> R5, R6, R7). Ouvrir une session neuve et coller le prompt de la lane
+> suivante.
 
 > Lis aussi `docs/ARCHITECTURE.md` (carte des docs), `docs/arch/` (briques :
 > état/dette `arch/08`, **Partie B `arch/05-07`**, **plan de reprise

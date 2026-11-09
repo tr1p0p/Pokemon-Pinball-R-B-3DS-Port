@@ -38,6 +38,7 @@ identifié — leur réponse est le même geste : **composer des couches en buff
 
 | Lane | Contenu | Sources | Taille | Dépend |
 |---|---|---|---|---|
+| **D — build debug/training** (outil transversal) | warp direct vers les 8 boards (field 0-7, `FIELD_BONUS_START 2`) + modes Catch/Hatch/Évo/Travel/Jirachi/bonus/boss hole (port du « Training » de `Refs/pokepinballrsEU/pc/hooks.c` : `SetTrainingHeader`, `StartTrainingMode`), menu debug **natif du jeu** armé (MODE_CHANGE_DEBUG), skip boot screens ; `DEBUG=1` build.sh + `patches_debug.json` dual-tree ; config `sdmc:/3ds/pinball_debug.cfg` ; garde SRAM « nothing is saved » (respecté par R7) ; kickoff `docs/SESSION-D-KICKOFF.md` | EU `pc/hooks.c`/`ui.c`, debug menu du décomp | ~1 s | aucune — **à faire tôt, sert R1/R4** |
 | **R0 — quick fixes** (0.6) | ✅ sortie propre + boost N3DS (`CpuSpeed 804MHz`, `L2`, `core2` dans le RSF ; `osSetSpeedupEnable` à évaluer) ; à finir : lire `gPortGpuDrops`/`gPortGpuStats` **sur console** pendant le grillage (trancher H1/H2 en 1 min) | audit 3 | ~¼ s | — |
 | **R1 — cœur rendu : cuisson BG par bande** (0.6) | 1 texture par couche×bande (256×232 / 256×216), composée aux sémantiques GBA exactes (modèle scanline EU `FetchTextRow`), **invalidée par écriture VRAM** (mécanique memcmp+`palVersion` existante, étendue aux bandes ; garde **Q6** : Spheal/Kyogre réécrivent BG3 par frame) ; 1 quad/couche/bande (~10-100 au lieu de ~1700) ; scroll = offset texel entier. Tue le grillage + débloque 60fps | EU `pc/ppu.c` (rowKey, per-line IO), emerald offscreen, JVPPB streaming rows | 2-3 s | R0 |
 | **R2 — options, filtres, touches 3DS** (0.7) | struct plate d'options (modèle `settings.c`) ; **menu intégré à l'écran Options du jeu** à la JVPPBPort (boxes GBA avec l'art du jeu, fonte dex) ; touches : Circle Pad (bille ? non — bidons), C-Stick/ZL/ZR mappables, **gyro = tilt/nudge** (HID New3DS, option toggle) ; filtres réalisables Pica : NEAREST / linéaire / « sharp » via TEV + grille LCD légère optionnelle ; overlay texte (fonte dex) | JVPPB `screenmenu.c`+`ppu.c:849-1078`, EU `ui.c`/`settings.c` | 2-3 s | R1 |
@@ -53,8 +54,9 @@ identifié — leur réponse est le même geste : **composer des couches en buff
 build vert + verdict écran utilisateur + doc à jour ; pas d'intersection R1×R3 avant 0.6.
 
 **Prompts de démarrage** (à coller dans une session neuve au moment d'ouvrir
-la lane) : `docs/SESSION-R1-KICKOFF.md`, `-R4-`, `-R2-`, `-R3-`, `-R5-`,
-`-R6-`, `-R7-` (un fichier par lane, dans l'ordre d'exécution R1 → R4 →
+la lane) : `docs/SESSION-D-KICKOFF.md` (lane D, outil transversal, n'importe
+quand), puis `docs/SESSION-R1-KICKOFF.md`, `-R4-`, `-R2-`, `-R3-`, `-R5-`,
+`-R6-`, `-R7-` (un fichier par lane, dans l'ordre d'exécution D → R1 → R4 →
 R2 → R3 → R5 → R6 → R7 ; l'état « 30 s » de chaque fichier suppose les
 prérequis livrés — le rafraîchir si la réalité a divergé).
 

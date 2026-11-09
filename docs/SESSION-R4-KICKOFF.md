@@ -56,6 +56,9 @@ centre — on le rend première classe.
    ce qui reste différent : indicateurs HUD, pond/zigzagoon, seedot shop,
    machine hatch, palette partagée egg/Spoink slot 11 swappée par caméra —
    cf. JVPPB `staticview.c:452-493 FixSharedPalette`) ;
+   **outillage : si le build `DEBUG=1` (lane D, `docs/SESSION-D-KICKOFF.md`)
+   existe, utiliser son warp (board bonus direct + modes) pour itérer vite —
+   sinon le créer en premier (c'est sa raison d'être)** ;
 2. **Q6 sur base cuite** : Kyogre/Spheal réécrivent BG3 par frame → mesurer
    le coût de cuisson sur ces boards (probes avant/après), ajuster
    l'invalidation si besoin ;
