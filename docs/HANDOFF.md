@@ -4,16 +4,17 @@
 > état/dette `arch/08`, **Partie B `arch/05-07`**, **plan de reprise
 > `arch/10`**), `docs/TODO.md` (suivi). PRATIQUES = règles du projet.
 >
-> **COMMENCE ICI — session 2026-11-08/09 (la plus récente)** puis les
-> sections B2b (2026-11-01/02) en dessous. Commits : `dbf2e2d` merge
-> master → `cc1dbab` rebase note → **`aa0f494` vague 2 `catch_mode_banner`**
-> → **`a10c99e` racine étape 2 = `aligned(4)` sur `struct PokemonSpecies`**.
-> Builds : vanilla **161/0**, `MOD=plus_v1_1_6` **175/0**, 34 fichiers/pack
-> (`--verify` vert). Arbre propre ; `Refs/` jamais committé ; aucun remote.
-> Rappel rebase : master merged INTO la branche (`dbf2e2d`+`622e5cb`),
-> `docs/arch/03,04,08` = master side (render à jour) ; **work ONLY ici
-> jusqu'à la fin de la campagne, aucun reverse merge** ; écran = yeux de
-> l'utilisateur (jamais d'automatisation de vérification visuelle).
+> **COMMENCE ICI — session 2026-11-09 (la plus récente)** puis les
+> sections B2b (2026-11-01/02) en dessous. Commits : `da28bbe` S2+S3
+> (base EU = défaut du port, alpha→beta, .cia livrée). **Merge 2026-11-09 :
+> `master` == `eu-integration` (fast-forward, `da28bbe`) — la BASE de
+> travail est `eu-integration`, synchronisée sur master ; les merges
+> futurs vers master sont des ff ou merges simples** (fin de la règle
+> « aucun reverse merge » de campagne). Builds : EU **135/26/0 → 78/78 →
+> 3dsx 9,7M + cia 4,5M**, US **161/0** (non-régression), MOD= **175/0**
+> (BASE=us). Arbre propre ; `Refs/` jamais committé. Verdict runtime
+> utilisateur : **succès total** (dex 5 langues, portraits/sprites) ;
+> restent des bugs d'affichage (dette `08`) — beta sur le temps long.
 
 ## 0. SESSION 2026-11-08/09 — ce qu'il faut savoir en revenant
 
