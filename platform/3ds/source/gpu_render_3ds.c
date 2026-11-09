@@ -32,6 +32,7 @@
 #include <string.h>
 
 #include "gpu_render_3ds.h"
+#include "bg_cook_3ds.h" /* R1 : cuisson BG par bande (repli = drawBg) */
 #include "port/gba_mem.h"
 #include "port/board_split.h" /* port_BoardSplit_DrainFall (bille hors table) */
 #include "global.h"
@@ -127,6 +128,11 @@ static void updatePalette(void) {
     if (bgChanged) sPalVersion[32]++;
     if (objChanged) sPalVersion[33]++;
 }
+
+/* Cuisson BG (R1) : miroir palette deja converti en RGBA5551 + version
+ * BG (incrementee par updatePalette ci-dessus = l'invalidation palette). */
+const uint16_t* GpuRender_TexPal(void) { return sTexPal; }
+uint32_t GpuRender_BgPalVersion(void) { return sPalVersion[32]; }
 
 /*
  * Résout une tuile vers son slot d'atlas, décode si octets ou palette
@@ -578,6 +584,7 @@ void GpuRender_Exit(void) {
         C3D_TexDelete(&sAtlas);
         sAtlasReady = 0;
     }
+    BgCook_Exit(); /* textures cuites (tas linéaire) — avant C3D_Fini */
 }
 
 bool GpuRender_Init(void) {
@@ -597,6 +604,7 @@ bool GpuRender_Init(void) {
     sUsed = 0;
     memset(sPal, 0xFF, sizeof(sPal));   /* force la première updatePalette */
     memset(sPalVersion, 0, sizeof(sPalVersion));
+    BgCook_Init();  /* R1 : échec → repli par-tuile interne, pas fatal */
     return true;
 }
 
@@ -642,7 +650,12 @@ void GpuRender_DrawScene(int worldY0, int height, int width, float sx,
             if (!(dispcnt & (0x0100u << bg))) continue;
             if ((rd16(gIoMem, 0x08 + (unsigned)bg * 2) & 3) != (unsigned)prio)
                 continue;
-            drawBg(bg, height, width, sx, sy, page);
+            /* R1 : 1 quad par couche cuite (bandes split ET
+             * fenêtre GBA legacy — le grillage se voit sur ce dernier,
+             * hardware 1:1) — repli par-tuile si non cuisinable (toggle,
+             * map 512, OOM). */
+            if (!BgCook_Render(bg, worldY0, height, width, sx, sy, ox, oy))
+                drawBg(bg, height, width, sx, sy, page);
         }
         if (dispcnt & 0x1000u) {
             if (worldY0 >= 0)

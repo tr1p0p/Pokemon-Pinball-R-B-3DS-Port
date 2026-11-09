@@ -48,4 +48,10 @@ void GpuRender_DrawScene(int worldY0, int height, int width, float sx,
 void GpuRender_DrawHudBoard(int worldY0, int height, float sx, float sy,
                             float ox, float oy, int page);
 
+/* Cuisson BG (R1, bg_cook_3ds.c) : miroir palette RGBA5551 déjà converti
+ * par updatePalette() + version des banques BG (sPalVersion[32] —
+ * l'invalidation palette de la cuisson). */
+const uint16_t* GpuRender_TexPal(void);
+uint32_t GpuRender_BgPalVersion(void);
+
 #endif /* GPU_RENDER_3DS_H */
