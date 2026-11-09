@@ -61,8 +61,15 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / dé
      **portrait/nom/sprite incohérents**. Correctif : `aligned(4)` sur la
      struct (insert types.h, calque OamDataSimple/ReplayInputFrame) —
      stride 24 vérifié dans l'ELF (`24×cs`, +17/+18). Vanilla 161/0,
-     MOD 175/0. Reste à valider écran : hatch (cadre propre), capture
-     (nom+portrait+sprite cohérents), plus de crash restore.
+     MOD 175/0. **Validé écran 2026-11-09 (succès utilisateur)** : plus de
+     mixup sprite/nom/portrait, cadre noir disparu, plus de crash restore.
+     - SÉQUENCE (méthode) : captures gdb Azahar (`target remote :34567`,
+       breakpoints = OK, dumps d'octets offline → résolution arithmétique
+       des tableaux OOB → élément isolé = stride struct) — voir HANDOFF.
+     - **Les portraits « ? » sont VANILLA** (pas une régression) : seul
+       chemin dessinant le "?" = `PORTRAIT_STATE_EVO_PREVIEW` +
+       `pokedexFlags == SPECIES_DEX_UNSEEN` (portrait_gfx index 205) —
+       avant le fix, `evolutionTarget` garbage masquait les vrais flags.
   - Suspects **écartés par lecture code + données** : poids `.sav`
     full-dex bénins (`gCommonAndEggWeights=[10,10,15,15,2,0]`, flags 4 →
     poids 2, pas de div-by-0 ; `gEggLocations[...][25]` = PICHU =

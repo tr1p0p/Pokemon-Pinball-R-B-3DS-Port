@@ -1,15 +1,79 @@
-# HANDOFF — Pokémon Pinball RS → 3DS · Session 2026-11-01/02 (langues : B2b + écran de langue + audit EU)
+# HANDOFF — Pokémon Pinball RS → 3DS · Session 2026-11-09 (vague 2 EU + racine du mixup = stride struct)
 
 > Lis aussi `docs/ARCHITECTURE.md` (carte des docs), `docs/arch/` (briques :
 > état/dette `arch/08`, **Partie B `arch/05-07`**, **plan de reprise
 > `arch/10`**), `docs/TODO.md` (suivi). PRATIQUES = règles du projet.
-> **Prochaine session = exécute le plan `arch/10`** (Étapes 1→5).
 >
-> REBASE 2026-11-08 : master (portage US + render jvppbport + ancres OAM)
-> merged INTO this branch (`dbf2e2d` + fix `622e5cb`) — branch = base US
-> current + layer langues. builds vanilla 159/0, plus_v1_1_6 173/0.
-> `docs/arch/03,04,08` = master side (render up to date). Work ONLY here
-> until end of campaign (no reverse merge).
+> **COMMENCE ICI — session 2026-11-08/09 (la plus récente)** puis les
+> sections B2b (2026-11-01/02) en dessous. Commits : `dbf2e2d` merge
+> master → `cc1dbab` rebase note → **`aa0f494` vague 2 `catch_mode_banner`**
+> → **`a10c99e` racine étape 2 = `aligned(4)` sur `struct PokemonSpecies`**.
+> Builds : vanilla **161/0**, `MOD=plus_v1_1_6` **175/0**, 34 fichiers/pack
+> (`--verify` vert). Arbre propre ; `Refs/` jamais committé ; aucun remote.
+> Rappel rebase : master merged INTO la branche (`dbf2e2d`+`622e5cb`),
+> `docs/arch/03,04,08` = master side (render à jour) ; **work ONLY ici
+> jusqu'à la fin de la campagne, aucun reverse merge** ; écran = yeux de
+> l'utilisateur (jamais d'automatisation de vérification visuelle).
+
+## 0. SESSION 2026-11-08/09 — ce qu'il faut savoir en revenant
+
+1. **Vague 2 livrée + validée écran** : `catch_mode_banner` ×5 (ordre des
+   banques **décodé par rendu PNG des tiles** depuis l'US OAM
+   `gMainModeStartBannerSpriteSet` : k0 EN≡US, k1 FR « MODE CAPTURE », k2 DE,
+   k3 IT, k4 ES — identité LANGS ; pal EU 0x7A440C bit-exact US, pas de
+   pal/langue). Intégration : buffer `gLangCatchModeBanner[0x4420]` +
+   **macro LOCALE** devant `gModeBannerTilemaps` dans `data/rom_2.s` (LE
+   piège : inclure `lang_data_redirect.h` entier là renommerait aussi les
+   définitions `gCaughtTextChars`/`gBonusSummaryTextTemplates` présentes
+   dans rom_2.s → repli anglais undefined ref). Guard extracteur : banque0
+   ≡ US. Vérifié écran « MODE CAPTURE » FR ✓.
+2. **Étape 2 : RACINE UNIQUE = stride `struct PokemonSpecies` 22 (GCC15)
+   vs 24 (agbcc/tables)** → tous les `gSpeciesInfo[i]` lus 2×i octets trop
+   tôt. Tous les symptômes d'un coup : `eggIndex`=169 → tables OOB →
+   pointeur mort → slot13 zéroée = **cadre noir au hatch** ; `catchIndex`
+   OOB → `0x8007F54` unmapped = **SIGSEGV dans `LoadCatchSpriteGraphics`
+   (restore)** ; nom lu à cheval sur une autre fiche (cs=145 → nom lu fiche
+   133 « VACILYS ») vs portrait indexé `cs` direct = **mixup
+   portrait/nom/sprite**. Fix = `__attribute__((aligned(4)))` (insert
+   `include/types.h`, calque OamDataSimple déjà présent) — stride 24
+   vérifié in-ELF (`24×cs`, +17/+18). **Validé écran : succès.**
+3. **Les portraits « ? » = VANILLA** (attendu) : seul chemin = evo-preview
+   avec `pokedexFlags == SPECIES_DEX_UNSEEN` → art `SPECIES_NONE`(205).
+   Avant le fix, `evolutionTarget` garbage forçait des portraits d'espèces
+   quelconques.
+4. **Méthode gdb qui a tout donné** (à réutiliser) : `target remote :34567`
+   (stub Azahar), **breakpoints fonctionnels** (`break <sym> -ex continue`
+   en `-batch` : les erreurs de commandes ne tuent pas le batch), dumps
+   mémoire → décodage offline (PNG tiles + parse OAM/ELF) → résolution
+   **arithmétique** des tableaux OOB (indice = (valeur-entrée)/stride) =
+   ce qui a prouvé eggIndex=169 avant même le crash. Pieges session :
+   `pkill -f '[a]rm-none…'` dans la MÊME commande que le lancement gdb =
+   auto-SIGTERM (séparer !) ; `silent` = inconnu de ce gdb ; `readelf -S`
+   en awk = colonnes foireuses → parser en python.
+   - Repères ELF **(regenerer avec `nm` — valables pour ce binaire)** :
+     `gCurrentPinballGame` ptr `0x81e4e4` (→ `gPinballGameState`,
+     `currentSpecies` @+0x598, `portraitRenderMode` @+0x747,
+     `portraitDisplayState` @+0x6C4, `catchTilePalette` @+0x6D3,
+     `portraitGfxIndex` @+0x749), `gMain`+`0x2F8` = `spriteGroups` (stride
+     0xB8 : active u16, baseX/Y s16, oam[22]×8), `gOamBuffer` `0x8e4f24`
+     (128×8 o), OBJ VRAM = `gVram+0x10000` (tuile N = +N×32),
+     `gObjPltt` `0x889b24` (slot13 = palette mon/location partagée
+     PAR DESIGN), `gLangSpeciesInfo` `0x91fb08` (205×24).
+5. **Prochaine session — ordre** :
+   a. **Écran Pokédex : traduction TOUJOURS CASSÉe** (constat utilisateur
+      2026-11-09, capture : liste ARCKO/MASSKO/JUNGKO/POUSSIF/GALIFE) — la
+      **save full-dex** est disponible (`saves/…34836.sav` US, SD émulée)
+      pour valider les 5 langues. Attention : full-dex = chemin rare
+      COMPLETION (faux positifs de debug — règles §3).
+   b. Vague 2 suite : `slot_options` ×5 (0x12000), HUD ×5, travel ×5,
+      `board_action` ×4 (inspecter le groupement d'abord), bonus_clear,
+      spheal_results ×4, tri des 102 banques de chaînes.
+   c. Re-test **corruption post-partie** (2.4) : le SIGSEGV restore
+      disparu est un candidat sérieux — 2 parties de contrôle (EN+.sav /
+      FR sans .sav, Étape 1) à refaire.
+   d. 11e slot was-caught (suspect budget OAM A4) — à re-vérifier post-fix.
+   e. Docs : matrice de couverture `README_lang_packs` à chaque vague.
+
 
 ## 1. RÉSULTAT DE LA SESSION
 
