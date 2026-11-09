@@ -2,11 +2,77 @@
 
 *Doc dédié — session 2026-10-30. Partie B, dépend de B0/B2 (`06` §6).*
 *Références : `Refs/gbarecomp/` (pipeline de recompilation statique), `Refs/pokepinballrs/` (base US), `Refs/emerald-3ds/builder/` (format recettes).*
+*Mise à jour **S2 — 2026-11-09** : le décomp EU existe et est intégré (§0) —
+M2 est remplacée, gbarecomp repositionné sur les forks fermés.*
 
 **Objectif** : récupérer fichiers / sprites / code-langues de la ROM EU
 (`(En,Fr,De,Es,It)`, `sha1 b8b7881e…`, 16 Mo) pour la couche langues runtime
 (`06` §5), en comparant avec la base décompilée US (`Refs/pokepinballrs`,
 USA mono-langue, `sha1 9fec81ce…`).
+
+---
+
+## 0. Mise à jour S2 (2026-11-09) — la source EU existe : `Refs/pokepinballrsEU`
+
+**Le décomp de la release EU existe, a été vérifié et épinglé** — il remplace en
+grande partie les méthodes M2/M3 de §3.
+
+- **Vérifié byte-exact chez nous** (2026-11-09) : `make compare` dans
+  `Refs/pokepinballrsEU` → `pokepinballrs_eu.gba` = `b8b7881e…` = `rom.EU`.
+  848 fonctions en C, **aucun blob binaire** : textes/tables des 5 langues en
+  source (`data/src/*.inc`), pointeurs symboliques, symboles par langue
+  (`_En/_Fr/_De/_It/_Es` + groupes `_EnFr`…), macros `LANG5_SWITCH`,
+  `charmap.txt` + directives `.dexLang`, outils maison `tools/eu_port/`
+  (`xref.py`, `romdiff.py`, `check_relocs.py` = « aucun adressage ROM codé
+  en dur »).
+- **Épinglé** : `platform/common/port/upstream_eu.lock` (commit
+  `29ae6f4c…`), vérifié à chaque build par `rom_identity.py check` — même
+  discipline que le décomp US (erreur dure sur mismatch, testée).
+- **Décision (2026-11-09)** : les deux décomps coexistent — le **US reste la
+  base de build 1.0** (mur de 94 patchs, oracle bit-exact, base de la
+  communauté de mods qui crédite pret) ; l'**EU est la source de vérité par
+  défaut pour les données et les langues** (il contient déjà l'anglais →
+  basculer le build sur l'EU reste une évolution possible, hors 1.0).
+- **Ce que la source EU remplace** :
+
+  | Tâche | Avant | Maintenant |
+  |---|---|---|
+  | Tables restructurées, banques de textes (M2) | lift gbarecomp + appariement US↔EU **à écrire** | lecture de source (`data/*.s`, symboles par langue) |
+  | Ordre des langues par banque (`10` étape 3) | détection M4 manuelle + validation écran | vérité terrain : symboles/groupes par banque |
+  | e-reader EU (15 p × 3 l × 5 langues) | différé (structure inconnue) | `data/src/` + `.dexLang` |
+  | `.sav` US ≠ EU (sig. `@0x268` vs `@0x26C`) | hypothèse (champ langue) | champ `language` **présent** dans `struct SaveData` EU (`include/main.h`) — décalage exact du fichier à vérifier |
+  | `gSpeciesInfo` / mélange espèces (`10` étape 2) | sondes GDB | table en source EU |
+  | M3 (RE manuelle du résidu) | manuelle, une fois | lecture de source (RE = dernier recours) |
+- **gbarecomp repositionné** : inutile pour l'EU. Son usage réel restant =
+  **ROMs fermées** (DX classe C, futurs forks sans source) via un matcher
+  cross-ROM (≈300-500 l Python, hors 1.0) ; §3.4 (jamais exécuté) inchangé.
+- **M1 ne change pas** : le matching de contenu reste le mécanisme d'extraction
+  des packs/recettes (il opère sur la ROM, y compris patchée).
+- **Protocole de confiance** : le repo (0★, co-écrit avec Claude, pas de
+  licence affichée) n'est cru que sur vérification — `make compare` byte-exact
+  + épinglage git strict. **Rien de son code n'est shippé** : les packs
+  restent extraits de **notre** ROM EU ; c'est la propriété byte-exact qui
+  garantit l'égalité octet à octet, la source sert de carte.
+- **Intégration au BUILD (S3, 2026-11-09) — `BASE=eu` = défaut du port** :
+  - commutateur `BASE` dans `build.sh` (eu défaut / us = variante `MOD=`
+    obligatoire + banc de non-régression), overlay et objets **par base**
+    (`overlay-$BASE`, `obj-$BASE`, `-DPORT_BASE_EU`) ;
+  - pile `patches.json` **dual-tree** (`apply_port_patches.py --base`) :
+    **26 sauts** (19 redirections `lang_data` + 7 was-caught 11 c = déjà
+    natifs EU) + **8 variants EU générés** (boucle `main.c`/FrameHook + 7
+    parks monde, générés par rejeu du script d'édition US sur tranche EU,
+    auto-vérifiés rejeu US + comptages) → EU **135/26/0**, US **161/0** ;
+  - layout `struct Main` EU **+4** (`sizeof(SaveData)` 0x274→0x278 = champ
+    `language`) → `spriteGroups` 0x2F8→**0x2FC** : assert `gba_ram.c`
+    conditionnel + `spritegroup_aliases_eu.ld` (généré `--base eu`,
+    vérifié sur `sym_ewram` EU) ; `.sav` EU acceptée **sans changement**
+    (offsets compilés ; stride 0x2A0 identique, save.c EU = save.c US +
+    `language = LANGUAGE_UNSET`) ;
+  - couche `lang_data` **neutralisée en base EU** (stub, écran pack sauté,
+    romfs packs exclus du 3dsx) — le jeu lit ses 5 langues nativement ;
+  - builds verts : **EU 78/78 → ELF 11M → 3dsx 9,7M** ; **US 161/0 →
+    77/77 → 8,9M** (non-régression). Reste le **verdict runtime** (bugs de
+    traduction) : yeux utilisateur, session 2026-11-09.
 
 ---
 
@@ -85,6 +151,10 @@ restructurées). → §3.
 
 ## 3. Stratégie : décompilation EU avec gbarecomp, comparée à la base US
 
+> ⚠️ **S2 (§0) a remplacé M2** : la source EU donne les symboles et tables
+> directement — le workflow ci-dessous est conservé comme méthode de secours
+> (ROMs sans source : forks DX, mods inconnus). M1 (contenu) reste en service.
+
 ### 3.1 Pourquoi gbarecomp
 
 `Refs/gbarecomp` est un **recompilateur statique GBA générique** : il découvre les
@@ -100,6 +170,9 @@ Côté US, la même pipeline + l'overlay symboles du décomp
 → TOML, **sha1-gated**) **nomme** les fonctions US.
 
 ### 3.2 Les 3 méthodes d'extraction, par confiance
+
+> ⚠️ Depuis S2 (§0) : **M2 remplacée** (source EU directe), **M3 = dernier
+> recours** (résidu sans source). M1 reste la méthode des packs/recettes.
 
 | # | Méthode | Portée | Automatique ? |
 |---|---|---|---|
@@ -150,6 +223,10 @@ traitent que le résidu (~30 assets + banques de textes).
 
 ## 4. Livrables de l'extraction EU
 
+*Depuis S2 (§0) : chaque livrable se croise avec la source EU (textes,
+`charmap`, ordre des banques par symbole) — le matching M1 reste le mécanisme
+d'extraction, la source sert de vérité.*
+
 ### 4.1 Contenu du pack (découpage en 5 langues)
 
 Invariants de `06` §5 : un pack = ensemble cohérent (feuille de glyphes + textes
@@ -172,7 +249,7 @@ graphics/debug_ascii_font.4bpp
 graphics/slot_options/slot_options_{45,46,47,48,97}.4bpp
 graphics/stage/sapphire/{compressed_numbers,zigzagoon_press_button_indicator}.4bpp
 graphics/stage/main/catch_tile_burst_start.gbapal
-(+ banques de texte dex/e-reader localisées par M2/M3)
+(+ banques de texte dex/e-reader — localisées depuis la source EU, §0)
 ```
 
 ### 4.2 Table de profils mise à jour
@@ -186,10 +263,10 @@ validation M1) — voir `05` §M1.
 
 | Risque | Atténuation |
 |---|---|
-| gbarecomp = nouveau territoire (pas de support officiel Pinball EU) | timeboxé sur la résolution de §3.3 étapes 1-3 ; si bloqué → M3 (RE directe) pour le résidu seulement |
-| Appariement US↔EU imparfait (compilateurs différents) | appariement borné aux fonctions qui **référencent** des tables (on n'a besoin que des pointeurs, pas de tout nommer) |
-| Textes EU : structure inconnue (per champ ? per langue ?) | ancre anglais (§1.3) + stride ; tables à décrire en recettes une fois localisées |
-| Compatibilité `.sav` USA/EU | à vérifier avant de promettre l'interchangeabilité |
+| ~~gbarecomp = nouveau territoire~~ **levé par S2 (§0)** — source EU byte-exacte | gbarecomp gardé pour les forks fermés uniquement (matcher cross-ROM, ≈300-500 l, hors 1.0) ; M3 = dernier recours |
+| ~~Appariement US↔EU imparfait~~ **sans objet pour l'EU (§0)** ; reste pour DX (fork sans source) | appariement borné aux fonctions qui **référencent** des tables (on n'a besoin que des pointeurs, pas de tout nommer) |
+| Textes EU : **structure connue en source** (`data/src/*.inc`, §0) — il reste à localiser les octets dans la ROM | ancre anglais (§1.3) + stride pour l'extraction ; tables décrites en recettes une fois localisées |
+| Compatibilité `.sav` USA/EU : champ **langue** confirmé en source (§0) — le reste (checksums, taille) à vérifier | à vérifier avant de promettre l'interchangeabilité |
 | `mon_portraits/207`, `slot_options_45-48` changés en EU sans raison linguistique | comprendre avant de recopier (pourrait être un fix EU à porter séparément) |
 
 **Ordre** : exécuté en **B3**, après B2 (recettes) et B2b (couture `lang_data`) —

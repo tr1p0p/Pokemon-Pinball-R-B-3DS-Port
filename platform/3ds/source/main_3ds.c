@@ -69,12 +69,14 @@ static bool16 savCopyIsValid(const u8 *copy) {
 }
 
 /* Charge une sauvegarde utilisateur dans le SRAM émulé AVANT AgbMain.
- * Valide AVANT injection (handoff §3 : jamais d'injection muette) — format
- * US SEULEMENT : une .sav EU a struct SaveData décalée de 4 o (signature
- * @0x26C au lieu de 0x268) ; injectée telle quelle, elle décalerait high
- * scores, boutons et l'état de partie (board corrompue). Fichier invalide
- * ou EU = log + boot normal, SRAM remis à zéro. Le jeu re-valide ensuite
- * lui-même (save.c) et rejette ce qui reste.
+ * Valide AVANT injection (handoff §3 : jamais d'injection muette).
+ * La validation est LAYOUT-AGNOSTIC : offsetof(struct SaveData,
+ * signature) et sizeof(struct SaveData) sont calculés par le compilateur
+ * selon la base — un build us accepte le format US (@0x268), un build eu
+ * accepte le format EU (@0x26C, stride 0x2A0 identique, save.c EU =
+ * save.c US + `language = LANGUAGE_UNSET`). L'autre format (ou fichier
+ * corrompu) = log + boot normal, SRAM remis à zéro. Le jeu re-valide
+ * ensuite lui-même (save.c) et rejette ce qui reste.
  * Emplacement : sdmc:/3ds/pinball.sav (côté émulateur :
  * ~/.local/share/azahar-emu/sdmc/3ds/pinball.sav).
  * shortcut: copie à froid à chaque boot, la persistance réelle des
@@ -97,11 +99,14 @@ static void loadUserSav(void) {
         }
     }
     if (validCopy < 0) {
-        /* Refus propre : SRAM à zéro = boot normal (menu « no save »). */
+        /* Refus propre : SRAM à zéro = boot normal (menu « no save »).
+         * Diagnostic de format aux DEUX offsets (US @0x268 / EU @0x26C). */
+        int isUs = memcmp(gPortSram + 0x268, gSaveFileSignature,
+                          sizeof(gSaveFileSignature)) == 0;
         int isEu = memcmp(gPortSram + 0x26C, gSaveFileSignature,
                           sizeof(gSaveFileSignature)) == 0;
         printf("sav: %u octets REJETES (%s) — boot sans injection\n",
-               (unsigned)n, isEu ? "format EU" : "signature ou checksum");
+               (unsigned)n, isEu ? "format EU" : isUs ? "format US" : "signature ou checksum");
         memset(gPortSram, 0, sizeof(gPortSram));
         return;
     }
@@ -167,7 +172,13 @@ int main(int argc, char** argv) {
         CFGU_GetSystemLanguage(&sysLang);
         cfguExit();
     }
+#ifdef PORT_BASE_EU
+    /* Base EU (S3) : pas d'écran ni de packs — le jeu a son propre écran
+     * de langue natif (language_select.c, première boot save language=99)
+     * et lit ses données 5 langues directement depuis l'arbre EU. */
+#else
     Port_LangDataLoad(LangSelect_Run(Port_LangIndexFromSystem(sysLang)));
+#endif
 
     /* Sauvegarde utilisateur (optionnelle) : sdmc:/3ds/pinball.sav —
      * dex complet, high scores, etc. voir loadUserSav() ci-dessus. */

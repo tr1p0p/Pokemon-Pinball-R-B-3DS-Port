@@ -1,4 +1,4 @@
-# HANDOFF — Pokémon Pinball RS → 3DS · Session 2026-11-09 (vague 2 EU + racine du mixup = stride struct)
+# HANDOFF — Pokémon Pinball RS → 3DS · Session 2026-11-09 — **base EU = défaut du port, alpha → beta**
 
 > Lis aussi `docs/ARCHITECTURE.md` (carte des docs), `docs/arch/` (briques :
 > état/dette `arch/08`, **Partie B `arch/05-07`**, **plan de reprise
@@ -59,20 +59,58 @@
      (128×8 o), OBJ VRAM = `gVram+0x10000` (tuile N = +N×32),
      `gObjPltt` `0x889b24` (slot13 = palette mon/location partagée
      PAR DESIGN), `gLangSpeciesInfo` `0x91fb08` (205×24).
-5. **Prochaine session — ordre** :
-   a. **Écran Pokédex : traduction TOUJOURS CASSÉe** (constat utilisateur
-      2026-11-09, capture : liste ARCKO/MASSKO/JUNGKO/POUSSIF/GALIFE) — la
-      **save full-dex** est disponible (`saves/…34836.sav` US, SD émulée)
-      pour valider les 5 langues. Attention : full-dex = chemin rare
-      COMPLETION (faux positifs de debug — règles §3).
-   b. Vague 2 suite : `slot_options` ×5 (0x12000), HUD ×5, travel ×5,
-      `board_action` ×4 (inspecter le groupement d'abord), bonus_clear,
-      spheal_results ×4, tri des 102 banques de chaînes.
-   c. Re-test **corruption post-partie** (2.4) : le SIGSEGV restore
-      disparu est un candidat sérieux — 2 parties de contrôle (EN+.sav /
-      FR sans .sav, Étape 1) à refaire.
-   d. 11e slot was-caught (suspect budget OAM A4) — à re-vérifier post-fix.
-   e. Docs : matrice de couverture `README_lang_packs` à chaque vague.
+5. **S2 — décomp EU intégré (2026-11-09)** : `Refs/pokepinballrsEU` vérifié
+   **byte-exact** chez nous (`make compare` → `pokepinballrs_eu.gba` =
+   `b8b7881e…` = `rom.EU` ; 848 fct C, textes/tables des 5 langues en source,
+   symboles `_En/_Fr/…`, charmap `.dexLang`) et épinglé
+   `platform/common/port/upstream_eu.lock` (commit `29ae6f4c…`) —
+   `rom_identity.py` gère maintenant **2 verrous** (oracle déclaré par
+   verrou, USA/EU ; mismatch = erreur dure, test négatif OK) → le hook
+   `build.sh` vérifie les deux décomps. Décision : **build 1.0 = décomp US
+   (inchangé), EU = source de vérité données/langues — pas de RE quand la
+   source existe** (ordre des banques, e-reader, `gSpeciesInfo`, structs
+   save se lisent). Docs : `arch/07` §0 (M2 remplacée, gbarecomp → forks
+   fermés), `arch/05` §1/§2.3/§5/§6, `arch/06` §1/§4, `arch/10` (note S2),
+   `TODO` (bloc 2026-11-09). ⚠️ **Non commité** : 5 docs + `build.sh` +
+   `rom_identity.py` + `upstream.lock` + `upstream_eu.lock` (nouveau) ;
+   arbre EU propre, agbcc copié depuis le décomp US (ignoré par son
+   `.gitignore`).
+6. **S3 — build sur BASE=eu (2026-11-09) : l'EU est le DÉFAUT** :
+   `build.sh BASE=eu|us` (eu défaut ; **MOD= exige BASE=us**, garde dure) ;
+   overlay/objets par base + `-DPORT_BASE_EU`. Pile `patches.json`
+   dual-tree (`--base`) : **26 sauts** (redirections lang_data + was-caught
+   11 c = natifs EU) + **8 variants générés** (FrameHook + 7 parks monde,
+   simulateur ordre d'application, contrôles rejeu US + comptages) → EU
+   **135/26/0**, US **161/0**. Layout EU **+4** (SaveData + `language`) :
+   assert `gba_ram.c` + `spritegroup_aliases_eu.ld` (vérité = sym_ewram EU,
+   table main.h EU périmée). `.sav` EU acceptée sans code (offsets compilés
+   par base) ; `lang_data` stubbé en EU, packs romfs exclus du 3dsx.
+   **Builds verts : EU 78/78 → ELF 11M → 3dsx 9,7M ; US 77/77 → 8,9M.**
+   ⚠️ Non commité : `build.sh`, `apply_port_patches.py`, `patches.json`
+   (34 marquages), `gba_ram.c`, `lang_data.c`, `main_3ds.c`,
+   `gen_spritegroup_aliases.py` + `spritegroup_aliases_eu.ld` (nouveau) +
+   docs (05/07/TODO/HANDOFF/ARCHITECTURE).
+   **Verdict runtime (utilisateur) : SUCCÈS TOTAL** — dex 5 langues,
+   portraits/sprites corrects, bugs de traduction disparus à la racine
+   → **alpha → beta** (restent des bugs d'affichage, dette `08`).
+   **Livré aussi** : cible `build.sh cia` (makerom + `pinball_cia.rsf`,
+   4,5 Mo — installable FBI sur N3DS, `.sav` EU en `/3ds/pinball.sav`).
+7. **Prochaine couche — mods/IPS + beta (ordre)** :
+   a. **Beta N3DS** : le joueur consigne sur le temps long les bugs
+      d'affichage restants (dette `08`) + régressions éventuelles —
+      reproduction Azahar + GDB au fil des sessions. `.sav` EU sur la
+      carte SD (`/3ds/pinball.sav`).
+   b. **Campagne mods/IPS** (`05` §7) : premier mod data → recettes
+      (mécanisme F2 réutilisable tel quel, base-agnostique) ; capacity
+      patches → générer les variants `eu` des piles (mécanisme S3 prouvé) ;
+      arbitrer « pack mod text » vs `BASE=us` (05 §7.3) au premier cas.
+   c. **Boards (S/R1)** : lane inchangée — le mur existe désormais sur les
+      deux bases ; les diffs fonctionnels des mods restent calculés contre
+      l'US (référence scène).
+   d. **Lane 60fps** (`04` §6) : étape 0 (mesure board) → cuisson BG →
+      interpolation balle/caméra.
+   e. L'ex-« vague 2 » (slot_options ×5, HUD ×5, tri des 102 banques) est
+      **obsolète** : couvert nativement par la base EU — ne PAS faire.
 
 
 ## 1. RÉSULTAT DE LA SESSION

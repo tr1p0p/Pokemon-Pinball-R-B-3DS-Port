@@ -4,6 +4,14 @@
 B2b livrée, `HANDOFF` §1). Companion : `06` (données/langues), `07`
 (extraction EU), `09` (session d'extraction).*
 
+> **Mise à jour S2 (2026-11-09)** : le décomp EU (`Refs/pokepinballrsEU`,
+> byte-exact, épinglé `upstream_eu.lock` — `07` §0) répond une grande partie
+> des étapes 1-3 **par lecture de source** : `.sav`/champ langue confirmé
+> (§1 n°5), ordre des banques par symbole par langue, e-reader complet,
+> `gSpeciesInfo`. Les étapes 2/3 passent de « sondes/détection » à
+> « vérification ciblée » — la détection M4 reste utile pour **valider nos
+> packs** contre la vérité source.
+
 ## 1. Constats de l'audit (les trous)
 
 | # | Constat | Preuve |
@@ -12,7 +20,7 @@ B2b livrée, `HANDOFF` §1). Companion : `06` (données/langues), `07`
 | 2 | **Banques de chaînes par langue** | `EU+0x94C100` = récap fin de ball en EN/FR/IT/DE (`POK^MON_ATTRAPES / SOUS-TOTAL`, `POK^MON_CATTURATI`, `GEF.POK^MON`) ; 1472 runs ASCII ≥ 40 o à inventorier |
 | 3 | **Tables de données** : `gSpeciesInfo.name` (noms de board) intégré le 2026-11-01 (packs 30 fichiers) mais **mélange d'espèces** en hatch | sprite = Pichu, nom = Raichu, portrait = Stalgimin pour UNE entité |
 | 4 | **Corruption post-partie** (écran high score) présente sur 3 builds : hack CAUGHT, hack SHARED, `.sav` seule | origine inconnue ; les 2 contrôles décisifs n'ont jamais été faits : **partie en EN**, **partie sans `.sav`** |
-| 5 | **`.sav` US ≠ `.sav` EU** | signature `POKEPINAGB` @`0x268` (US) vs @`0x26C` (EU = struct décalé de 4 o, probablement un champ langue) |
+| 5 | **`.sav` US ≠ `.sav` EU** | signature `POKEPINAGB` @`0x268` (US) vs @`0x26C` (EU = struct décalé de 4 o — piste langue **présente en source EU** : `struct SaveData.language`, `main.h`, `07` §0 ; décalage exact à vérifier) |
 | 6 | Erreur méthodo : **`both` ≠ « non traduit »** | M1 « trouvé bit-identique dans l'EU » = souvent la copie EN d'une banque par langue |
 
 Échelle du problème : US = 8,4 Mo / EU = 16,8 Mo → **+8,4 Mo de couches**
@@ -42,7 +50,8 @@ périmètre (pas de traduction fan).
    (`CheckAllPokemonCaught()`) — activée par `.sav` = 205×CAUGHT.
 
 ### Étape 2 — Diagnostiquer le mélange espèces (hatch/catch)
-Hypothèses à départager (sondes GDB + dumps) :
+Hypothèses à départager (sondes GDB + dumps) — **S2 : lire la source EU
+d'abord** (`gSpeciesInfo`, sélection d'œuf/poids : `07` §0) :
 1. mon mapping de table EU décalé (noms versés à l'espèce voisine) ;
 2. la `.sav` = 205 flags à 4 → `gCommonAndEggWeights[gMain_saveData.pokedexFlags[…]]`
    (`main_board_catch_hatch_picker.c:211`) biaise la sélection d'œuf ;

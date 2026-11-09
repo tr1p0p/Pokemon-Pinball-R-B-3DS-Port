@@ -58,18 +58,26 @@
  * data/rom_2.s (macro spriteGroupAddrs) forme les pointeurs de groupes
  * avec un pas LITTÉRAL 0xB8, et le script d'alias
  * (platform/tools/spritegroup_aliases.ld, généré) pose
- * gMain_spriteGroups = gMain + 0x2F8. Si GCC déplaçait un champ,
- * les tables asm pointeraient au milieu des groupes voisins →
+ * gMain_spriteGroups = gMain + 0x2F8 (US) / 0x2FC (EU). Si GCC déplaçait
+ * un champ, les tables asm pointeraient au milieu des groupes voisins →
  * « mix » de sprites (ex. bille affichée comme icône Pokéball).
  * Ces asserts font échouer le build plutôt que de rendre faux. */
+/* Base EU (build.sh -DPORT_BASE_EU, S3 2026-11-09) : struct SaveData EU
+ * ajoute `u8 language` → sizeof(SaveData) 0x274 → 0x278 → tous les champs
+ * post-saveData de struct Main décalent de +4 (mesuré, probe offsetof). */
+#ifdef PORT_BASE_EU
+#define PORT_MAIN_SPRITEGROUPS_OFFSET 0x2FC
+#else
+#define PORT_MAIN_SPRITEGROUPS_OFFSET 0x2F8
+#endif
 _Static_assert(sizeof(struct OamDataSimple) == 8,
                "OamDataSimple doit faire 8 o (stride des tables du jeu)");
 _Static_assert(offsetof(struct SpriteGroup, oam) == 0x08,
                "SpriteGroup.oam à 0x08 (note d'offset du décomp)");
 _Static_assert(sizeof(struct SpriteGroup) == 0xB8,
                "stride SpriteGroup = 0xB8 (pas littéral dans data/rom_2.s)");
-_Static_assert(offsetof(struct Main, spriteGroups) == 0x2F8,
-               "offset spriteGroups = 0x2F8 (alias gMain_spriteGroups_N)");
+_Static_assert(offsetof(struct Main, spriteGroups) == PORT_MAIN_SPRITEGROUPS_OFFSET,
+               "offset spriteGroups != PORT_MAIN_SPRITEGROUPS_OFFSET (alias gMain_spriteGroups_N)");
 
 /* --- IWRAM (0x03000000) ------------------------------------------------
  * Tailles issues de sym_bss.ld :

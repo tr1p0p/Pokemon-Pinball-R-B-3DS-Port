@@ -21,6 +21,8 @@
 #   ./platform/tools/build.sh            # build complet
 #   ./platform/tools/build.sh assets     # seulement les assets
 #   ./platform/tools/build.sh compile    # seulement la compilation port
+#   ./platform/tools/build.sh 3dsx       # seulement l'empaquetage 3DS
+#   ./platform/tools/build.sh cia        # .cia (makerom, installable FBI)
 #   ./platform/tools/build.sh clean
 #
 # Variables d'environnement :
@@ -30,16 +32,41 @@
 #   MOD         variante de mod, ex. MOD=plus_v1_1_6 (dex etendu 205 -> 249,
 #               pack d'extraits + pile de correctifs patches_mod_plus.json ;
 #               le build sans MOD reste bit-exact vanilla)
+#   BASE        (défaut eu) base de décompilation : eu | us — EU = défaut
+#               du port (multilingue natif) ; US = variante MOD (obligatoire
+#               avec MOD=) et banc de non-régression
 
 set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
-DECOMP="$REPO_ROOT/Refs/pokepinballrs"
+# BASE de décompilation (us|eu) : EU = DÉFAUT (S3, 2026-11-09) — base
+# native multilingue (arch/07 §0) ; US = mur de patchs + variante MOD
+# (BASE=us obligatoire avec MOD) + référence de non-régression.
+# Overlay ET objets PAR BASE : jamais de mélange de .o entre bases.
+BASE="${BASE:-eu}"
+case "$BASE" in
+    us) DECOMP="$REPO_ROOT/Refs/pokepinballrs" ;;
+    eu) DECOMP="$REPO_ROOT/Refs/pokepinballrsEU" ;;
+    *)  echo "[x] BASE inconnue : $BASE (attendu : us|eu)" >&2; exit 1 ;;
+esac
 BUILD="$REPO_ROOT/build"
-OVERLAY="$BUILD/overlay"
-OBJ="$BUILD/obj"
+OVERLAY="$BUILD/overlay-$BASE"
+OBJ="$BUILD/obj-$BASE"
+
+# Base EU : macro de compilation (asserts de layout gba_ram.c) + fragment
+# d'alias spritegroups dédié (offset 0x2FC — SaveData EU +4 = u8 language).
+BASE_MACRO=""
+SG_LD="$REPO_ROOT/platform/tools/spritegroup_aliases.ld"
+if [ "$BASE" = "eu" ]; then
+    BASE_MACRO="-DPORT_BASE_EU"
+    SG_LD="$REPO_ROOT/platform/tools/spritegroup_aliases_eu.ld"
+    if [ ! -f "$SG_LD" ]; then
+        echo "[x] $SG_LD absent — générer : python3 platform/tools/gen_spritegroup_aliases.py --base eu" >&2
+        exit 1
+    fi
+fi
 PORT_INC="$REPO_ROOT/platform/common/port/include"
 COMMON_INC="$REPO_ROOT/platform/common"
 
@@ -68,6 +95,10 @@ if [ -n "$MOD" ]; then
             exit 1
             ;;
     esac
+    if [ "$BASE" != "us" ]; then
+        echo "[x] MOD=$MOD : variante non portée en BASE=$BASE (utiliser BASE=us)" >&2
+        exit 1
+    fi
 fi
 
 PREFIX="arm-none-eabi-"
@@ -105,8 +136,10 @@ ARCH_AS="-march=armv6k"
 # logique du jeu = 2e poste de coût mesuré ~20 ms/frame en -O2).
 # Aucun -ffast-math / -Ofast (R10) — -O3 ne change pas la sémantique.
 # ${MOD_MACRO} : vide sans MOD, -DPORT_MOD_PLUS en variante mod (F3).
+# ${BASE_MACRO} : vide en base us, -DPORT_BASE_EU en base eu (layout
+# struct Main +4 → assert spriteGroups 0x2FC, gba_ram.c).
 CFLAGS_COMMON="-std=gnu11 -O3 -ffunction-sections -fdata-sections \
--fno-strict-aliasing -fno-strict-overflow -mword-relocations -w ${MOD_MACRO}"
+-fno-strict-aliasing -fno-strict-overflow -mword-relocations -w ${MOD_MACRO} ${BASE_MACRO}"
 
 log()  { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[!]\033[0m %s\n' "$*" >&2; }
@@ -142,8 +175,9 @@ build_assets() {
 prepare_overlay() {
     log "Copie du decompilation et application des correctifs"
     # ${MOD_PATCHES:+...} : pile variante ajoutée seulement en mode MOD.
+    # --base : variante/sauts des correctifs selon l'arbre (us/eu).
     python3 "$REPO_ROOT/platform/tools/apply_port_patches.py" \
-        "$DECOMP" "$OVERLAY" ${MOD_PATCHES:+"$MOD_PATCHES"}
+        "$DECOMP" "$OVERLAY" --base "$BASE" ${MOD_PATCHES:+"$MOD_PATCHES"}
 
     # On copie aussi charmap.txt ( necessaire au pipeline preproc) et le
     # repertoire constants/ utilise par les .s.
@@ -444,7 +478,7 @@ link_elf() {
     # Les headers sont dans libctru/include (citro2d.h, citro3d.h, tex3ds.h)
     # deja passes en -I plus haut.
     "$CC" -specs="$REPO_ROOT/platform/tools/3dsx_norel.specs" \
-          -T "$REPO_ROOT/platform/tools/spritegroup_aliases.ld" \
+          -T "$SG_LD" \
           -T "$REPO_ROOT/platform/tools/m4a_params.ld" \
           $ARCH $CFLAGS_COMMON -flto \
           -Wl,-Map,"$BUILD/pinball_port.map" \
@@ -496,7 +530,10 @@ build_3dsx() {
     # (romfs:/<lang>/..., chargeur platform/common/port/lang_data.c).
     # Génération si absents (ROM EU requise) ; sinon revérification
     # manifeste (taille + crc32). Sans packs = build anglais seul.
+    # BASE eu = SANS packs : la couche lang_data est neutralisée (le jeu
+    # lit ses 5 langues nativement) — embarquer les packs serait du poids.
     local romfs_args=()
+    if [ "$BASE" = "us" ]; then
     if [ ! -f "$BUILD/lang_packs/en/manifest.json" ]; then
         log "Packs de langues absents : generation (ROM EU requise)"
         if python3 "$REPO_ROOT/platform/tools/extract_lang_packs.py"; then
@@ -509,6 +546,7 @@ build_3dsx() {
             || die "Packs de langues invalides (build/lang_packs vs manifest)"
         romfs_args=(--romfs="$BUILD/lang_packs")
     fi
+    fi # [ "$BASE" = "us" ] — base eu : pas de packs (lang_data neutralisé)
 
     ( cd "$appdir" && "$DEVKITPRO/tools/bin/3dsxtool" \
         "$BUILD/pinball_port.elf" \
@@ -519,7 +557,38 @@ build_3dsx() {
 }
 
 # ---------------------------------------------------------------------------
-# Verrous amont (B0) : décomp épinglé (upstream.lock) + profils SHA-1 stricts.
+# 7. Paquet .cia (installation directe sur console via FBI/Homebrew)
+# ---------------------------------------------------------------------------
+# makerom (non fourni par devkitPro ici : ~/.local/bin/makerom) + un ROM Spec
+# minimal (platform/tools/pinball_cia.rsf, format gist jakcron 9f9f02ff via
+# Refs/3dbrew). Sans makerom : warning + sortie 0 (le .3dsx reste la livraison).
+build_cia() {
+    log "Construction du .cia"
+
+    local makerom_bin="$(command -v makerom || true)"
+    if [ -z "$makerom_bin" ] && [ -x "$HOME/.local/bin/makerom" ]; then
+        makerom_bin="$HOME/.local/bin/makerom"
+    fi
+    if [ -z "$makerom_bin" ]; then
+        warn "makerom introuvable — .cia non généré (le .3dsx reste jouable via Homebrew Menu)"
+        return 0
+    fi
+
+    local elf="$BUILD/pinball_port.elf" smdh="$BUILD/3ds/pinball.smdh"
+    [ -f "$elf" ]  || die ".cia : ELF absent (lancer build.sh all d'abord)"
+    [ -f "$smdh" ] || die ".cia : SMDH absent (lancer build.sh all d'abord)"
+
+    "$makerom_bin" -f cia -o "$BUILD/3ds/pinball.cia" \
+        -rsf "$REPO_ROOT/platform/tools/pinball_cia.rsf" \
+        -elf "$elf" -icon "$smdh" -exefslogo \
+        || die "Echec makerom"
+
+    log "CIA : $(du -h "$BUILD/3ds/pinball.cia" | cut -f1)"
+}
+
+# ---------------------------------------------------------------------------
+# Verrous amont (B0) : décomps épinglés (upstream.lock US + upstream_eu.lock EU)
+# + profils SHA-1 stricts.
 # Toute cible sauf clean travaille sur le décomp pinné et les dumps attendus.
 # En mode MOD : extraction/validation du pack (portes + frontières de régions).
 # ---------------------------------------------------------------------------
@@ -554,6 +623,10 @@ case "${1:-all}" in
     3dsx)
         build_3dsx
         ;;
+    cia)
+        build_3dsx
+        build_cia
+        ;;
     all)
         build_assets
         prepare_overlay
@@ -568,6 +641,6 @@ case "${1:-all}" in
         rm -rf "$BUILD"
         ;;
     *)
-        die "Cible inconnue : $1 (attendu: assets, overlay, compile, data, link, all, clean)"
+        die "Cible inconnue : $1 (attendu: assets, overlay, compile, data, link, 3dsx, cia, all, clean)"
         ;;
 esac

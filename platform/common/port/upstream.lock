@@ -3,8 +3,10 @@
 #   - le décomp (Refs/…, jamais commité ici) doit être EXACTEMENT à ce commit ;
 #   - sa ROM bâtie (pokepinballrs.gba) doit être bit-identique à l'oracle USA.
 # Mismatch → erreur dure, jamais d'acceptation par défaut.
+# Jumeau EU : upstream_eu.lock (S2, 2026-11-09 — source de vérité langues).
 
 schema    = 1
 decomp    = "Refs/pokepinballrs"
 commit    = "33ad42e8f2afca891831f03179820b96a3fdef6a"
 built_rom = "pokepinballrs.gba"
+oracle    = "USA"

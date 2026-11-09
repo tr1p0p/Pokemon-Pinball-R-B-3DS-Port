@@ -15,6 +15,11 @@
     `33ad42e8…`) + ROM bâtie == oracle USA, vérifié au lancement de
     **chaque** cible de `build.sh` (sauf `clean`) via
     `rom_identity.py check` ;
+  - `platform/common/port/upstream_eu.lock` — **S2 (2026-11-09)** : décomp EU
+    épinglé (commit `29ae6f4c…`, `Refs/pokepinballrsEU`, `make compare`
+    byte-exact == `rom.EU` `b8b7881e…` vérifié) — **source de vérité
+    données/langues** (`07` §0) ; même vérification stricte à chaque build,
+    oracle déclaré dans le verrou (`oracle = "EU"`) ;
   - `platform/tools/rom_identity.py` — chargeur strict des deux verrous
     (schéma + SHA-1 stricts) + résolution des dumps (`roms/` d'abord,
     racine en secours) ; les outils dex/langues/index passent par lui ;
@@ -61,6 +66,22 @@ refus (à 3 niveaux de vérification SHA-1).
   (un build AOT est lié aux octets de code de la ROM cible).
 - Identité hash-anchored : `[identity].sha1` par TOML, *one TOML per binary*,
   mélanger les TOMLs = erreur dure.
+
+### 2.3 pokepinballrsEU — le décomp EU (intégré S2, 2026-11-09)
+
+`Refs/pokepinballrsEU` : décompilation de la release EU (BPPP), **rebuild
+byte-exact** (`make compare` == `b8b7881e…`, vérifié chez nous), 848 fonctions
+en C, **aucun blob binaire** — textes/tables des 5 langues en source
+(`data/src/*.inc`), symboles par langue (`_En/_Fr/…`), outils de diff/xref
+maison (`tools/eu_port/`). Épinglé `upstream_eu.lock` (§1).
+
+- **Rôle** : source de vérité des données/langues EU (`07` §0) — remplace la
+  méthode M2 (lift + appariement US↔EU) et une grande partie de la RE M3.
+- **À ne pas confondre** avec §2.2 : c'est une base de code, pas un exécuteur
+  de patchs ; il n'implique aucun mécanisme IPS.
+- **Confiance** : repo tiers (0★, pas de licence affichée) → seule la
+  vérification byte-exacte + l'épinglage git font foi ; son code n'est jamais
+  shippé, les packs restent extraits de la ROM.
 
 ## 3. Nos 4 modules (structure validée, étendue décisions 2026-10-30)
 
@@ -195,6 +216,13 @@ la couche D, elle ne remplace pas l'identité ni le port du code :
 - **Mode de sélection** : **variante de build par mod** — un mod contenant du
   code impose son propre binaire (pas de chargement runtime de code), le pack
   runtime multi-langues ne vaut que pour la data pure (EU).
+- **Double base de code (décision 2026-11-09, S2 → S3 exécuté)** : **le
+  build par défaut est EU** (`BASE=eu`, `build.sh` — multilingue natif, zéro
+  pack, écran de langue du jeu) ; **US reste en `BASE=us`** : mur de patchs
+  complet (161/0), variante `MOD=` (obligatoire avec `MOD=`), banc de
+  non-régression (`07` §0 détail S3, `upstream_eu.lock`). Règle inchangée :
+  **pas de RE quand la source existe** — lire `Refs/pokepinballrsEU/`
+  d'abord (chars, tables, ordre des banques, structs save).
 - **Contraintes connues** : nos 94 patchs 3DS touchent les mêmes fichiers
   board que le mod (règle de fusion par fichier dès le premier item F4) ;
   les MAJ du mod invalident les recettes d'offsets → rejet propre par SHA-1
@@ -217,7 +245,7 @@ la couche D, elle ne remplace pas l'identité ni le port du code :
 
 | Étape | Contenu | ~Taille | Dépend | État |
 |---|---|---|---|---|
-| **B0** | `upstream.lock` (commit décomp + sha1 ROM + schéma) + `rom_profiles.toml` (rom + **mod** + verdicts) + chargeur strict `rom_identity.py` + hook `build.sh` | ~200 l. | — | ✅ 2026-10-30 |
+| **B0** | `upstream.lock` + `upstream_eu.lock` (commit décomp US/EU + sha1 ROM + schéma) + `rom_profiles.toml` (rom + **mod** + verdicts) + chargeur strict `rom_identity.py` + hook `build.sh` | ~200 l. | — | ✅ 2026-10-30 → **✅ 2026-11-09 (S2, double amont EU)** |
 | **B1** | Pipeline IPS/BPS (copie/cache, sha1 base/patch/sortie) + `classify_ips.py` (auditeur) | ~400 l. | B0 | ✅ 2026-10-30 |
 | **F2** | Extraction data PLUS (recettes tier C′ contre la ROM patchée) | — | B1, `06`/`07` | ✅ 2026-10-31 : `extract_mod_packs.py` + `plus_regions.toml` (gates sha1) → pack `build/mod_packs/plus_v1_1_6/` (dex_extra 44 × 0x23C + portraits 255 × 768, frontières ancrées) + recettes `mods/plus_v1_1_6/recipes/` + couverture **98,2 %**. ▷ F2.3 : 13 assets modifiés (ancrage), shiny-pals |
 | **F3** | Capacity patches (dex/pools) — nos propres patchs source | — | F2 | ▷ |
@@ -225,6 +253,35 @@ la couche D, elle ne remplace pas l'identité ni le port du code :
 | **F4** | Voie S : diff fonctionnel + RE ciblée → patches source | — | F2/F3 | ▷ |
 | **F5** | Parité de jeu (captures Azahar vs oracle) + doc finale | — | F2-F4 | ▷ |
 | **B4** | Squelette `mods/<hack>/` (recettes + patches source) | squelette | B0 | ▷ déclenché par F2 (PLUS prioritaire, §3 M4) |
+
+## 7. Mods & langues — couche à concevoir (beta+, consignée 2026-11-09)
+
+La beta tourne sur **BASE=eu** (multilingue natif). Les mods communautaires
+(PLUS, DX, futurs) sont construits sur la décomp **US** et portent du texte
+EN. Trois mécanismes à arbitrer avant la campagne mods :
+
+1. **Data (couche D)** — **base-agnostique dès aujourd'hui** : l'extraction
+   par contenu (`extract_mod_packs.py`, gates SHA-1 sur la ROM **du mod**)
+   ne dépend pas de notre base de build. Les octets extraits overrident les
+   assets des deux bases pareil. Rien à faire.
+2. **Capacity/code (F3/F4)** — écrits aujourd'hui contre le **texte US**
+   (`patches_mod_plus.json`) : chaque pile mod devra gagner ses **variants
+   `eu`** (mécanisme prouvé par S3 : sauts + variants générés, `patches.json`
+   dual-tree). D'ici là, règle conservée : **`MOD=` exige `BASE=us`** (garde
+   dure dans `build.sh`). Le mur de patchs est désormais complet sur les
+   DEUX bases (S3 : 135+8 sur EU) → la voie S/R1 (boards, code mods) peut
+   viser l'une ou l'autre ; les diffs fonctionnels des mods restent calculés
+   contre l'US (référence commune de la scène, cf. 215 fct bit-identiques).
+3. **Texte des mods (couche à concevoir)** : dans la base EU native, le
+   texte apporté par un mod (noms dex, menus, art) arrive EN — pas de
+   traduction FR/DE/… pour le contenu ajouté. Deux options :
+   - **a) pack « mod text »** (pattern `lang_data` réanimé, `06` §5.2) :
+     buffers + pack par langue, **fallback = texte EN du mod** ; coût :
+     réactiver le chargeur en base EU pour les seuls symboles touchés par
+     le mod ;
+   - **b) simple 1.0** : variante mod = `BASE=us` (EN pur, zéro travail),
+     l'EU multilingue reste la variante vanilla.
+   Décision à prendre au premier mod beta (probablement b), pas avant.
 
 **Portée de ce doc** : identité + IPS + taxonomie + mods. La couche données
 (ops, CRC, ABI) : `06`. L'extraction EU : `07`.

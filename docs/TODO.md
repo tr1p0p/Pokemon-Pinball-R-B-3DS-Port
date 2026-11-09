@@ -1,9 +1,79 @@
 # TODO — suivi de session
 
-**Session courante** : langues — plan `arch/10` (Étapes 1→5)
-**Dernière mise à jour** : 2026-11-02 (bloc 2026-11-02 ci-dessous)
+**Session courante** : S3 build EU (2026-11-09) — verdict runtime en cours
+**Dernière mise à jour** : 2026-11-09 (bloc S3 ci-dessous)
 
 Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / décision requise
+
+---
+
+## Session 2026-11-09 — S2 : décomp EU intégré ✅
+
+- [x] **Vérification byte-exacte** : `make compare` dans `Refs/pokepinballrsEU`
+  → `pokepinballrs_eu.gba` = `b8b7881e…` = `rom.EU` (848 fct C, textes/tables
+  des 5 langues en source, outils `tools/eu_port/`).
+- [x] **Épinglage B0 étendu** : nouveau `platform/common/port/upstream_eu.lock`
+  (commit `29ae6f4c…`, `oracle = "EU"`) + `rom_identity.py` généralisé à
+  **2 verrous** (oracle déclaré par verrou ; mismatch = erreur dure —
+  test négatif OK) → le hook `build.sh` vérifie les deux décomps.
+- [x] **Docs** : `arch/07` §0 (M2 remplacée, gbarecomp → forks fermés),
+  `arch/05` §1/§2.3/§5/§6 (double base : US = build 1.0, EU = source de
+  vérité), `arch/06` §1/§4, `arch/10` (note S2), `ARCHITECTURE.md` B0.
+- Décision : **pas de RE quand la source EU existe** — ordre des banques,
+  e-reader, `gSpeciesInfo`, structs save se lisent au lieu de se sonder.
+- Non commité : 5 docs + `build.sh` + `rom_identity.py` + `upstream.lock` +
+  `upstream_eu.lock` (nouveau). `Refs/` jamais committé (agbcc copié depuis
+  le décomp US, ignoré par le `.gitignore` EU).
+
+---
+
+## Session 2026-11-09 (2) — S3 : build sur BASE=eu (décomp EU intégré) ✅
+
+- [x] **Commutateur `BASE`** (`build.sh`) : **`eu` = DÉFAUT** ; `us` =
+  variante `MOD=` (obligatoire, garde d'erreur sinon) + banc de non-régression ;
+  overlay/objets par base (`overlay-$BASE` / `obj-$BASE`) + `-DPORT_BASE_EU`.
+- [x] **Pile dual-tree** : `apply_port_patches.py --base us|eu` + 34 éditions
+  marquées `"eu"` dans `patches.json` — **26 sauts** (19 redirections
+  `lang_data` + 7 was-caught 11 c = natifs EU : `CAUGHT_TEXT_LENGTH 11`,
+  `LANG5_…`) + **8 variants** (boucle `main.c`/Port_FrameHook + 7 parks
+  monde), générés par simulateur dans l'ordre d'application (ancrage
+  first/last canonique `\\`, mapping de lignes) auto-vérifié rejeu US +
+  comptages EU → EU **135 appliqués / 26 sautés / 0 échec**, US **161/0**.
+- [x] **Layout EU +4** : `sizeof(SaveData)` 0x274→0x278 (u8 `language`) →
+  `spriteGroups` **0x2F8→0x2FC** (probe offsetof) → assert `gba_ram.c`
+  sous `#ifdef PORT_BASE_EU` + `spritegroup_aliases_eu.ld` (généré
+  `gen_spritegroup_aliases.py --base eu`, table main.h EU périmée = annotations
+  US non renumérotées → vérité = `sym_ewram` EU).
+- [x] **`.sav` EU compatible sans code** : `savCopyIsValid` compile les
+  offsets par base (sig @0x268 US / @0x26C EU, stride 0x2A0 identique,
+  save.c EU = save.c US + `language = LANGUAGE_UNSET`) — diagnostic des
+  2 formats au rejet.
+- [x] **`lang_data` neutralisé en base EU** : stub `Port_LangDataLoad`,
+  écran de packs sauté (`main_3ds.c`), romfs packs exclus du 3dsx.
+- [x] **Builds verts** : EU **135/26/0 → 78/78 → ELF 11M → 3DSX 9,7M** ;
+  régression US **161/0 → 77/77 → 8,9M**. 3dsx EU conservé
+  `build/3ds/pinball-eu.3dsx`.
+- [x] **Verdict runtime (utilisateur, 2026-11-09)** : **succès total** —
+  dex 5 langues correctes, portraits/sprites/écrans OK, bug « traduction
+  cassée » et mixup espèces disparus **à la racine** (base EU native).
+  **Alpha → beta.** Restent des bugs d'affichage graphique ponctuels
+  (dette `08`).
+- [x] **.cia livrée** (`build/3ds/pinball.cia` 4,5 Mo — cible
+  `./platform/tools/build.sh cia`, makerom + `platform/tools/pinball_cia.rsf`,
+  format gist jakcron via `Refs/3dbrew`) : installable via FBI sur N3DS ;
+  placer la `.sav` EU en `/3ds/pinball.sav` sur la carte SD. Repli :
+  `.3dsx` via Homebrew Menu.
+- [ ] **Beta sur le temps long (N3DS)** : consigner au fil de l'eau les
+  bugs d'affichage restants (dette `08`) et régressions éventuelles
+  (captures + notes session). L'émulateur reste le banc de reproduction.
+- [ ] **Prochaine couche : mods/IPS** (`05` §7, consignée) — D
+  (data par contenu) = base-agnostique ; capacity/code = variants `eu` à
+  générer par pile (règle `MOD=` exige `BASE=us` tant que pas portés) ;
+  décision « pack mod text » (fallback = texte EN du mod) au premier mod
+  beta.
+- [ ] **Lane 60fps** (`04` §6, étapes 0-3) : mesure sur board (sondes
+  existantes), cuisson BG par bande, interpolation balle/caméra
+  (prior art `Refs/pokepinballrsEU/pc/video.c`), tiers N3DS/O3DS.
 
 ---
 

@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
 """rom_identity.py — chargeur strict B0 (docs arch/05 §M1/M2, arch/09:124).
 
-Deux verrous, zéro acceptation par défaut :
-  upstream.lock   décomp épinglé : commit git exact + ROM bâtie == oracle USA
-  rom_profiles    table append-only (rom.*, mod.*), SHA-1 stricts partout
+Trois verrous, zéro acceptation par défaut :
+  upstream.lock    décomp US épinglé : commit git exact + ROM bâtie == oracle USA
+  upstream_eu.lock décomp EU épinglé : idem contre oracle EU (S2 2026-11-09,
+                   source de vérité données/langues — docs arch/07 §0)
+  rom_profiles     table append-only (rom.*, mod.*), SHA-1 stricts partout
 
 Chemins des dumps : roms/ d'abord, racine en secours (les y étaient avant).
 
@@ -21,7 +23,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 PROFILES = ROOT / "platform/common/port/rom_profiles.toml"
-UPSTREAM = ROOT / "platform/common/port/upstream.lock"
+UPSTREAMS = (ROOT / "platform/common/port/upstream.lock",
+             ROOT / "platform/common/port/upstream_eu.lock")
 
 ROM_FILES = {
     "USA": "Pokemon Pinball - Ruby & Sapphire (USA).gba",
@@ -81,12 +84,12 @@ def load_profiles() -> dict:
     return prof
 
 
-def load_upstream() -> dict:
-    with UPSTREAM.open("rb") as fh:
+def load_upstream(path: Path = UPSTREAMS[0]) -> dict:
+    with path.open("rb") as fh:
         up = tomllib.load(fh)
-    for field in ("schema", "decomp", "commit", "built_rom"):
+    for field in ("schema", "decomp", "commit", "built_rom", "oracle"):
         if field not in up:
-            fail(f"upstream.lock: champ '{field}' manquant")
+            fail(f"{path.name}: champ '{field}' manquant")
     return up
 
 
@@ -104,34 +107,45 @@ def rom_file(label: str) -> Path:
     return ROOT / "roms" / name
 
 
-def check() -> None:
-    prof = load_profiles()
-    up = load_upstream()
+def _check_upstream(path: Path, prof: dict) -> None:
+    """1-2. décomp épinglé + ROM bâtie == l'oracle déclaré dans le verrou."""
+    up = load_upstream(path)
+    lock = path.name
+    if up["oracle"] not in prof["rom"]:
+        fail(f"{lock}: oracle '{up['oracle']}' inconnu dans rom.*")
 
     # 1. décomp épinglé
     decomp = ROOT / up["decomp"]
     if not decomp.is_dir():
-        fail(f"upstream.lock: décomp absent ({up['decomp']})")
+        fail(f"{lock}: décomp absent ({up['decomp']})")
     head = subprocess.run(["git", "-C", str(decomp), "rev-parse", "HEAD"],
                           capture_output=True, text=True)
     if head.returncode == 0:
         got = head.stdout.strip()
         if got != up["commit"]:
-            fail(f"décomp non épinglé : HEAD {got[:12]} != lock {up['commit'][:12]}"
-                 "\n    (checkout du mauvais commit ? voir upstream.lock)")
+            fail(f"{lock}: décomp non épinglé : HEAD {got[:12]} != lock {up['commit'][:12]}"
+                 "\n    (checkout du mauvais commit ? voir upstream*.lock)")
     else:
-        print("[!] décomp sans git : commit non vérifiable")
+        print(f"[!] {lock} : décomp sans git : commit non vérifiable")
 
-    # 2. ROM bâtie du décomp == oracle USA
+    # 2. ROM bâtie du décomp == oracle déclaré (USA / EU)
     built = decomp / up["built_rom"]
     if built.exists():
-        want = prof["rom"]["USA"]["sha1"]
+        want = prof["rom"][up["oracle"]]["sha1"]
         got = sha1_of(built)
         if got != want:
-            fail(f"ROM bâtie {built.name}: sha1 {got} != oracle USA {want}")
-        print(f"[ok] upstream : commit {up['commit'][:12]}, ROM bâtie == oracle USA")
+            fail(f"{lock}: ROM bâtie {built.name}: sha1 {got} != oracle {up['oracle']} {want}")
+        print(f"[ok] {lock} : commit {up['commit'][:12]}, ROM bâtie == oracle {up['oracle']}")
     else:
-        print(f"[!] {up['built_rom']} absent (décomp non construit)")
+        print(f"[!] {lock} : {up['built_rom']} absent (décomp non construit)")
+
+
+def check() -> None:
+    prof = load_profiles()
+
+    # 1+2. décomps épinglés (US = base de build 1.0, EU = source de vérité)
+    for path in UPSTREAMS:
+        _check_upstream(path, prof)
 
     # 3. dumps présents → vérifiés ; absents → note (outils qui en ont besoin
     #    échoueront de toute façon à l'ouverture)

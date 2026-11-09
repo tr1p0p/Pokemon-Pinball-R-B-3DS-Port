@@ -42,6 +42,23 @@ OUT = REPO / "platform" / "tools" / "spritegroup_aliases.ld"
 # Offset du tableau spriteGroups dans struct Main.
 SPRITEGROUPS_OFFSET = 0x2F8
 
+# --base eu (S3, 2026-11-09) : arbre EU + offset EU. La table commentée de
+# l'EU main.h est PÉRIMÉE (valeurs US non renumérotées) : le contrôle de
+# table est sauté, la vérité vient de sym_ewram.txt EU (gMain_spriteGroups
+# - gMain = 0x2FC, mesuré avec le probe offsetof — SaveData EU +4 = u8
+# language dans struct SaveData).
+BASE = "us"
+if "--base" in sys.argv:
+    _b = sys.argv[sys.argv.index("--base") + 1]
+    if _b == "eu":
+        DECOMP = REPO / "Refs" / "pokepinballrsEU"
+        OUT = REPO / "platform" / "tools" / "spritegroup_aliases_eu.ld"
+        SPRITEGROUPS_OFFSET = 0x2FC
+        BASE = "eu"
+    elif _b == "us":
+        pass
+    else:
+        raise SystemExit(f"--base attendu us|eu, reçu {_b!r}")
 # Taille d'un struct SpriteGroup (22 * 8 + en-tete 8).
 SPRITEGROUP_SIZE = 0xB8
 
@@ -114,19 +131,21 @@ def main() -> int:
         return 1
 
     # Verification : la table en commentaire doit correspondre a la
-    # formule 0x2F8 + N * 0xB8.
-    bad = [
-        (g, off)
-        for g, off in offsets.items()
-        if off != SPRITEGROUPS_OFFSET + int(g) * SPRITEGROUP_SIZE
-    ]
-    if bad:
-        print(
-            "ERREUR: la table d'offsets du décompilation n'est pas regularly "
-            f"espacsee : {bad[:5]}",
-            file=sys.stderr,
-        )
-        return 1
+    # formule 0x2F8 + N * 0xB8. (Saute en base EU : la table de l'EU
+    # main.h est restée aux valeurs US — annotations non renumérotées.)
+    if BASE != "eu":
+        bad = [
+            (g, off)
+            for g, off in offsets.items()
+            if off != SPRITEGROUPS_OFFSET + int(g) * SPRITEGROUP_SIZE
+        ]
+        if bad:
+            print(
+                "ERREUR: la table d'offsets du décompilation n'est pas regularly "
+                f"espacsee : {bad[:5]}",
+                file=sys.stderr,
+            )
+            return 1
 
     # Verification croisee avec sym_ewram.txt pour les alias reellement
     # definis par le script de liaison du decompilation.
@@ -153,14 +172,23 @@ def main() -> int:
 
     # Generation du fragment. L'en-tete du fichier existant (qui explique
     # pourquoi ces alias existent) est preserve : on ne regenere que la
-    # liste des affectations.
+    # liste des affectations. Fichier EU inexistant → on reprend l'en-tete
+    # du fragment US (même explication) + une note de base.
     header = ""
-    if OUT.exists():
-        existing = OUT.read_text(encoding="utf-8")
+    template = OUT if OUT.exists() else (
+        REPO / "platform" / "tools" / "spritegroup_aliases.ld")
+    if template.exists():
+        existing = template.read_text(encoding="utf-8")
         marker = "gMain_spriteGroups       = gMain +"
         idx = existing.find(marker)
         if idx > 0:
             header = existing[:idx].rstrip() + "\n\n"
+            if BASE == "eu" and not OUT.exists():
+                header += (
+                    "/* Variante BASE EU (S3, 2026-11-09) : struct SaveData EU\n"
+                    " * ajoute `u8 language` (+4 octets) → spriteGroups à 0x2FC.\n"
+                    " * MÊME principe, offset EU — généré par --base eu. */\n\n"
+                )
 
     lines: list[str] = []
     lines.append("gMain_spriteGroups       = gMain + 0x%X;" % SPRITEGROUPS_OFFSET)

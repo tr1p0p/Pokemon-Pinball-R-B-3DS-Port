@@ -96,6 +96,15 @@ typedef struct {
     uint32_t pack_size;      /* taille du fichier dans le pack */
 } LangFile;
 
+#ifdef PORT_BASE_EU
+/* Base EU (S3, 2026-11-09) : cette couche est l'OUTILLAGE US des packs
+ * romfs. L'EU gère le multilingue NATIVEMENT (LANG5_SWITCH + symboles
+ * _En/_Fr/… ; redirections sautées dans patches.json — arch/07 §0) : la
+ * table des fichiers, les replis anglais et le chargeur n'ont plus de
+ * cible (les symboles US n'existent pas en arbre EU). Stub inchangé
+ * côté signature. Les buffers gLang* ci-dessus restent définis (inertes). */
+int Port_LangDataLoad(int lang_index) { (void)lang_index; return LANG_EN; }
+#else
 static const LangFile sLangFiles[] = {
     { "data/pokedex_entries/gPokedexEntries.bin",
       gLangDexEntries, sizeof(gLangDexEntries),
@@ -230,6 +239,7 @@ fail:
     Lang_FillFallback();
     return LANG_EN;
 }
+#endif /* !PORT_BASE_EU */
 
 /* Valeurs CFG_LANGUAGE_* (libctru) : JP=0 EN=1 FR=2 DE=3 IT=4 ES=5. */
 int Port_LangIndexFromSystem(int cfg_language) {

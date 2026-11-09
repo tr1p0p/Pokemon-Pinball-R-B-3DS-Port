@@ -44,11 +44,11 @@ livrés ; le code des mods se porte via les lanes B1-B3 de la Partie A)**
 Modules s'ajoutant **sans toucher** au jeu ni au rendu :
 
 ```
-B0 identité ROM (rom_profiles.toml stricte, upstream.lock)      → 05 §M1   [✅ 2026-10-31 : upstream.lock + rom_identity.py hook build.sh]
+B0 identité ROM (rom_profiles.toml stricte, upstream*.lock US+EU)  → 05 §M1   [✅ 2026-10-31 : upstream.lock + rom_identity.py hook build.sh → ✅ 2026-11-09 S2 : upstream_eu.lock, décomp EU = source vérité 07 §0]
 B1 pipeline IPS/BPS build-time + classify_ips (verdicts A/B/C)  → 05 §M2   [✅ 2026-10-31 : apply_rom_patch.py + classify_ips.py]
 B2 extraction par recettes + engine ABI (hook build.sh)         → 06 §3-4   [PARTIEL : build_asset_index + recettes ; reste hook build.sh + ABI]
-B2b couture lang_data (buffers textes/art, fallback anglais)    → 06 §5.2   [✅ 2026-11-01 : lang_data + écran de langue + packs en romfs]
-B3 extraction EU → 5 packs de langues runtime                   → 07        [~ packs 30 fichiers, mais couverture incomplète : banques par langue non extraites → plan arch/10]
+B2b couture lang_data (buffers textes/art, fallback anglais)    → 06 §5.2   [✅ 2026-11-01 : lang_data + écran de langue + packs en romfs → ℹ️ neutralisée en base EU (S3) : le jeu lit ses 5 langues nativement]
+B3 extraction EU → 5 packs de langues runtime                   → 07        [✅ supplanté par S3 (2026-11-09) : build sur la décomp EU native (BASE=eu, défaut) — bugs de traduction corrigés à la racine ; le pattern lang_data reste disponible pour les packs « mod text » (05 §7)]
 B4 squelette mods/<hack>/ (recettes + patches source)           → 05 §M4    [✅ squelette ouvert pour PLUS : mods/plus_v1_1_6/]
 ```
 

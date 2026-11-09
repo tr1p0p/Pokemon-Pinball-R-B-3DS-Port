@@ -2,9 +2,10 @@
 """
 Fusionne le décomp de référence avec les correctifs du port.
 
-Le décomp (Refs/pokepinballrs/) est la référence bit-exacte : il ne doit
-JAMAIS être modifié. Le port 3DS/DS compile en revanche avec un compilateur
-moderne (arm-none-eabi-gcc), plus strict qu'agbcc sur plusieurs points :
+Le décomp (Refs/pokepinballrs/ US ou Refs/pokepinballrsEU/ EU) est la
+référence bit-exacte : il ne doit JAMAIS être modifié. Le port 3DS/DS
+compile en revanche avec un compilateur moderne (arm-none-eabi-gcc), plus
+strict qu'agbcc sur plusieurs points :
 
   1. hi_scores.c   : GetNewHighScoreIndex déclaré `s32` dans functions.h
                      mais défini `int` dans le .c.
@@ -21,9 +22,11 @@ Les correctifs sont des substitutions de texte exactes, vérifiées : si le
 texte d'origine ne correspond plus, le script échoue (pas de patch
 silencieux).
 
-Usage : python3 platform/tools/apply_port_patches.py <decomp_dir> <out_dir> [patches_variante.json]
+Usage : python3 platform/tools/apply_port_patches.py <decomp_dir> <out_dir>
+            [--base us|eu] [patches_variante.json]
         (la pile variante — ex. patches_mod_plus.json — est appliquée APRÈS
-        la pile de base, motifs visant le texte déjà patché)
+        la pile de base, motifs visant le texte déjà patché ; --base choisit
+        la variante "eu" / les sauts "eu" décrits dans patches.json)
 """
 
 import json
@@ -35,12 +38,30 @@ PATCHES = REPO / "platform/common/port/patches.json"
 
 
 def main() -> int:
-    if len(sys.argv) not in (3, 4):
+    argv = sys.argv[1:]
+    # --base us|eu : choix de la base de décompilation. En mode eu, chaque
+    # édition peut porter un champ "eu" : {"old","new"} = variante EU
+    # (motifs adaptés à l'arbre EU) ou "skip" = édition purement US
+    # (redirections langue : l'EU gère le multilingue nativement —
+    # docs arch/07 §0, arch/05 §5).
+    base = "us"
+    if "--base" in argv:
+        k = argv.index("--base")
+        if k + 1 >= len(argv):
+            print("ERREUR: --base attendu us|eu", file=sys.stderr)
+            return 2
+        base = argv[k + 1]
+        del argv[k:k + 2]
+        if base not in ("us", "eu"):
+            print(f"ERREUR: --base attendu us|eu, reçu {base!r}", file=sys.stderr)
+            return 2
+
+    if len(argv) not in (2, 3):
         print(__doc__, file=sys.stderr)
         return 2
 
-    decomp = Path(sys.argv[1]).resolve()
-    out = Path(sys.argv[2]).resolve()
+    decomp = Path(argv[0]).resolve()
+    out = Path(argv[1]).resolve()
 
     if not PATCHES.exists():
         print(f"ERREUR: fichier de correctifs introuvable: {PATCHES}", file=sys.stderr)
@@ -50,14 +71,15 @@ def main() -> int:
     # 3e argument = pile de correctifs VARIANTE (ex. patches_mod_plus.json),
     # appliquée APRÈS la pile de base : les motifs « mod » visent le texte
     # déjà patché par la base. Même schéma, même comptage count==1.
-    if len(sys.argv) == 4:
-        extra = Path(sys.argv[3]).resolve()
+    if len(argv) == 3:
+        extra = Path(argv[2]).resolve()
         if not extra.exists():
             print(f"ERREUR: correctifs variante introuvables: {extra}", file=sys.stderr)
             return 1
         for rel_path, edits in json.loads(extra.read_text(encoding="utf-8")).items():
             patches.setdefault(rel_path, []).extend(edits)
     applied = 0
+    skipped = 0
     failed = 0
 
     # On recopie d'abord l'intégralité des sources et en-têtes du décomp,
@@ -110,12 +132,20 @@ def main() -> int:
 
         text = src.read_text(encoding="utf-8")
         for edit in edits:
-            old = edit["old"]
-            new = edit["new"]
+            e = edit
+            if base == "eu":
+                tag = edit.get("eu")
+                if tag == "skip":
+                    skipped += 1
+                    continue
+                if isinstance(tag, dict):
+                    e = tag
+            old = e["old"]
+            new = e["new"]
             count = text.count(old)
-            if count == 0 or (count != 1 and not edit.get("all")):
+            if count == 0 or (count != 1 and not e.get("all")):
                 print(
-                    f"ERREUR: {rel_path}: motif attendu 1 fois, trouvé {count} fois :\n"
+                    f"ERREUR: {rel_path} (base {base}): motif attendu 1 fois, trouvé {count} fois :\n"
                     f"  {old[:120]!r}",
                     file=sys.stderr,
                 )
@@ -131,7 +161,7 @@ def main() -> int:
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(text, encoding="utf-8")
 
-    print(f"Correctifs appliqués : {applied}  échecs : {failed}")
+    print(f"Correctifs appliqués : {applied}  sautés (base {base}) : {skipped}  échecs : {failed}")
     print(f"Sur-couche d'en-têtes installée : {overlay_count} fichiers")
     return 1 if failed else 0
 

@@ -128,16 +128,35 @@ gain/coût :
 
 1. **Mesurer d'abord** : probes `gPortPerfFrameUs/RenderUs/BlitUs` (120 f)
    — coût 0, peut infirmer l'ordre ci-dessous.
+   **Mesure live 2026-11-09 (base EU, écran d'intro, GDB)** : `frame=33441`,
+   `render=2`, `blit=27394` µs — le présent est hors budget 16,7 ms → la
+   cuisson BG est bien le levier. À re-mesurer **sur board** (chemin split)
+   avant d'ordonner les travaux.
 2. **Cuisson des BG statiques** : les boards sont quasi statiques par frame
    (sprites + quelques cellules : blinks, HUD) → cuire chaque couche BG en
    **une texture par bande, versionnée par écriture VRAM** (le cache de
    tuiles a déjà l'invalidation `memcmp` + version de banque ; le fallback
    PPU produit déjà des bandes texturées = structure à réutiliser). Quads
    ~1700 → ~10-100. **C'est le levier 30→60.** 1-2 sessions.
-3. Sprites : visibles seulement, ordre GBA déjà en place.
-4. Si court : construction de commandes bande 0/1 sur les 2 cœurs
+3. **Interpolation balle/caméra (prior art `Refs/pokepinballrsEU/pc/video.c`,
+   2026-11-09)** : leur native build publie des frames dans un pool (5 slots)
+   et un thread de rendu affiche **entre deux ticks de jeu** la balle et la
+   caméra aux positions interpolées (`alpha` temps-réel sur la période
+   1/59,73 Hz ; option `interpolate`, off = référence exacte, replays
+   inchangés). **Le jeu reste à 59,73 Hz strict** — l'intégrité gameplay
+   n'est pas en jeu. Chez nous : tick strict déjà payé (`frame_pacer`),
+   snapshots gratuits (nos copies gVram/gOam/bandes) ; il reste : lerp des
+   coords OAM de la balle dans la copie rendue + décalage caméra des quads
+   de bandes + toggle `interpolate` (off pour les captures F5). ~1 session.
+   Leur **thread de rendu séparé** : à NE PAS porter d'office (citro3d
+   mono-thread ; dernier recours si l'étape 2 ne suffit pas).
+4. Sprites : visibles seulement, ordre GBA déjà en place.
+5. Si court : construction de commandes bande 0/1 sur les 2 cœurs
    (citro3d = mono-thread, précaution), 1 seul flush linear par frame (déjà).
-5. Dérive 59,73 vs 60 Hz gérée par le pacer (dette/sauts).
+6. Dérive 59,73 vs 60 Hz gérée par le pacer (dette/sauts).
+7. Tiers consoles : N3DS = 60 fps (détecteur `APT_CheckNew3DS` existant) ;
+   O3DS = 30 fps + interpolation balle/caméra (coût contenu, l'essentiel du
+   confort visuel sans le budget quads).
 
 ⚠️ **Q6 d'abord** (cf. `03` §6) : Spheal/Kyogre réécrivent BG3 **par frame**
 → la cuisson BG doit être invalidable par frame (même mécanisme que la

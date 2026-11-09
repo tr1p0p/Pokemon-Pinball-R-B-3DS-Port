@@ -3,12 +3,14 @@
     {
       "note": "B2b : inclus EN PREMIER pour rediriger les symboles de donnees linguistiques vers les buffers lang_data (lang_data_redirect.h). Doit preceder toute declaration/lecture des symboles. Ajoute 2026-11-02 : ce TU lit gSpeciesInfo dans le dispatcher FX (FX_MON_SELECTION_NAME / FX_MON_WAS_CAUGHT_CUTSCENE, lettres de nom du bandeau) — SANS redirection il re-tamponnait les lettres depuis la table US pendant que main_board_to_be_split.c tamponnait depuis le pack = texte FR/EN melange sur l'ecran (membre du mixup especes).",
       "old": "#include \"global.h\"",
-      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\""
+      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\"",
+      "eu": "skip"
     },
     {
       "note": "PORT : phrase FR = 11 s16 (\" EST ATTRAPE \") vs 10 US — elargit le stamp et la garde zero (repli EN = buffer zero -> tuile espace, pas d'OOB alphabet).",
       "old": "        for (i = 0; i < 10; i++)\n        {\n            if (gCaughtTextChars[i] == ' ')\n            {\n                DmaCopy16(3, gSpaceTileGfx, OBJ_VRAM_ADDR_WAS_CAUGHT_TEXT_CHAR(i), SIZE_OF_VRAM_LETTER_TILE);\n            }",
-      "new": "        for (i = 0; i < 11; i++)\n        {\n            if (gCaughtTextChars[i] == ' ' || gCaughtTextChars[i] == 0)\n            {\n                DmaCopy16(3, gSpaceTileGfx, OBJ_VRAM_ADDR_WAS_CAUGHT_TEXT_CHAR(i), SIZE_OF_VRAM_LETTER_TILE);\n            }"
+      "new": "        for (i = 0; i < 11; i++)\n        {\n            if (gCaughtTextChars[i] == ' ' || gCaughtTextChars[i] == 0)\n            {\n                DmaCopy16(3, gSpaceTileGfx, OBJ_VRAM_ADDR_WAS_CAUGHT_TEXT_CHAR(i), SIZE_OF_VRAM_LETTER_TILE);\n            }",
+      "eu": "skip"
     }
   ],
   "src/high_scores.c": [
@@ -20,7 +22,8 @@
     {
       "note": "B2b : inclus EN PREMIER pour rediriger les symboles de donnees linguistiques vers les buffers lang_data (lang_data_redirect.h). Doit preceder toute declaration/lecture des symboles.",
       "old": "#include \"global.h\"",
-      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\""
+      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\"",
+      "eu": "skip"
     }
   ],
   "src/pokedex.c": [
@@ -32,14 +35,16 @@
     {
       "note": "B2b : inclus EN PREMIER pour rediriger les symboles de donnees linguistiques vers les buffers lang_data (lang_data_redirect.h). Doit preceder toute declaration/lecture des symboles.",
       "old": "#include \"global.h\"",
-      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\""
+      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\"",
+      "eu": "skip"
     }
   ],
   "src/main_board_to_be_split.c": [
     {
       "note": "PORT : re-tamponne les lettres du nom et du texte WAS CAUGHT a chaque frame du bandeau. La region FX_BASE (TILE_INDEX(1,6,0) = tuiles 704+) est un scratchpad PARTAGE : art du bandeau de mode (re-DMA par frame, all_board_banners.c), etages de burst (8-10 Ko chacun), absorb, puff d'apparition — le stamp unique d'InitWasCaughtBanner peut etre ecrase entre frames (nom garbli 'CLTCH!!Q' observe 2026-11-02, tuiles lettres melangees a l'art CATCH!). Re-ecrire les memes tuiles chaque frame = aucun changement visuel quand le sequencement US tient, corrige quand un FX empiete.",
       "old": "void AnimateWasCaughtBanner(void)\n{\n    s16 i, j, k;\n    struct SpriteGroup *group;\n    struct OamDataSimple *oamSimple;\n    u32 var0;\n\n    gCurrentPinballGame->portraitDisplayState = PORTRAIT_DISPLAY_MODE_BOARD_CENTER;",
-      "new": "void AnimateWasCaughtBanner(void)\n{\n    s16 i, j, k;\n    struct SpriteGroup *group;\n    struct OamDataSimple *oamSimple;\n    u32 var0;\n\n    for (i = 0; i < 10; i++)\n    {\n        if (gSpeciesInfo[gCurrentPinballGame->currentSpecies].name[i] == ' ')\n            DmaCopy16(3, gSpaceTileGfx, OBJ_VRAM_ADDR_MON_NAME_TEXT_CHAR(i), SIZE_OF_VRAM_LETTER_TILE);\n        else\n            DmaCopy16(3, gAlphabetTilesGfx[gSpeciesInfo[gCurrentPinballGame->currentSpecies].name[i] - 'A'], OBJ_VRAM_ADDR_MON_NAME_TEXT_CHAR(i), SIZE_OF_VRAM_LETTER_TILE);\n    }\n    for (i = 0; i < 11; i++)\n    {\n        if (gCaughtTextChars[i] == ' ' || gCaughtTextChars[i] == 0)\n            DmaCopy16(3, gSpaceTileGfx, OBJ_VRAM_ADDR_WAS_CAUGHT_TEXT_CHAR(i), SIZE_OF_VRAM_LETTER_TILE);\n        else\n            DmaCopy16(3, gAlphabetTilesGfx[gCaughtTextChars[i] - 'A'], OBJ_VRAM_ADDR_WAS_CAUGHT_TEXT_CHAR(i), SIZE_OF_VRAM_LETTER_TILE);\n    }\n\n    gCurrentPinballGame->portraitDisplayState = PORTRAIT_DISPLAY_MODE_BOARD_CENTER;"
+      "new": "void AnimateWasCaughtBanner(void)\n{\n    s16 i, j, k;\n    struct SpriteGroup *group;\n    struct OamDataSimple *oamSimple;\n    u32 var0;\n\n    for (i = 0; i < 10; i++)\n    {\n        if (gSpeciesInfo[gCurrentPinballGame->currentSpecies].name[i] == ' ')\n            DmaCopy16(3, gSpaceTileGfx, OBJ_VRAM_ADDR_MON_NAME_TEXT_CHAR(i), SIZE_OF_VRAM_LETTER_TILE);\n        else\n            DmaCopy16(3, gAlphabetTilesGfx[gSpeciesInfo[gCurrentPinballGame->currentSpecies].name[i] - 'A'], OBJ_VRAM_ADDR_MON_NAME_TEXT_CHAR(i), SIZE_OF_VRAM_LETTER_TILE);\n    }\n    for (i = 0; i < 11; i++)\n    {\n        if (gCaughtTextChars[i] == ' ' || gCaughtTextChars[i] == 0)\n            DmaCopy16(3, gSpaceTileGfx, OBJ_VRAM_ADDR_WAS_CAUGHT_TEXT_CHAR(i), SIZE_OF_VRAM_LETTER_TILE);\n        else\n            DmaCopy16(3, gAlphabetTilesGfx[gCaughtTextChars[i] - 'A'], OBJ_VRAM_ADDR_WAS_CAUGHT_TEXT_CHAR(i), SIZE_OF_VRAM_LETTER_TILE);\n    }\n\n    gCurrentPinballGame->portraitDisplayState = PORTRAIT_DISPLAY_MODE_BOARD_CENTER;",
+      "eu": "skip"
     },
     {
       "note": "gHatchedWalkerAnimTileBuffer est déclaré `const` ici et non-const dans main_board_catch_normal_and_jirachi_modes.c. agbcc plaçait les deux dans la même section EWRAM_DATA ; GCC les sépare (.rodata vs .bss) et refuse alors de fusionner les déclarations. On retire `const` pour rendre la déclaration cohérente avec l'autre fichier. Le buffer est modifié via DmaCopy16, il ne doit donc de toute façon pas être const.",
@@ -79,27 +84,32 @@
     {
       "note": "B2b : inclus EN PREMIER pour rediriger les symboles de donnees linguistiques vers les buffers lang_data (lang_data_redirect.h). Doit preceder toute declaration/lecture des symboles.",
       "old": "#include \"global.h\"",
-      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\""
+      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\"",
+      "eu": "skip"
     },
     {
       "note": "PORT : phrase FR = 11 s16 (\" EST ATTRAPE \") vs 10 US — elargit le stamp et la garde zero (repli EN = buffer zero -> tuile espace, pas d'OOB alphabet).",
       "old": "    for (i = 0; i < 10; i++)\n    {\n        if (gCaughtTextChars[i] == ' ')\n        {\n            DmaCopy16(3, gSpaceTileGfx, OBJ_VRAM_ADDR_WAS_CAUGHT_TEXT_CHAR(i), SIZE_OF_VRAM_LETTER_TILE);\n        }",
-      "new": "    for (i = 0; i < 11; i++)\n    {\n        if (gCaughtTextChars[i] == ' ' || gCaughtTextChars[i] == 0)\n        {\n            DmaCopy16(3, gSpaceTileGfx, OBJ_VRAM_ADDR_WAS_CAUGHT_TEXT_CHAR(i), SIZE_OF_VRAM_LETTER_TILE);\n        }"
+      "new": "    for (i = 0; i < 11; i++)\n    {\n        if (gCaughtTextChars[i] == ' ' || gCaughtTextChars[i] == 0)\n        {\n            DmaCopy16(3, gSpaceTileGfx, OBJ_VRAM_ADDR_WAS_CAUGHT_TEXT_CHAR(i), SIZE_OF_VRAM_LETTER_TILE);\n        }",
+      "eu": "skip"
     },
     {
       "note": "PORT : phrase FR = 11 s16 (\" EST ATTRAPE \") vs 10 US — elargit le stamp et la garde zero (repli EN = buffer zero -> tuile espace, pas d'OOB alphabet). (positionnement des 13 sprites pendant le reveal)",
       "old": "        group = gMain.fieldSpriteGroups[FIELD_SG_WAS_CAUGHT_TEXT];\n            for (i = 0; i < 10; i++)\n            {\n                if (gCurrentPinballGame->nameRevealDelaysRow2[i])\n                {\n                    gCurrentPinballGame->nameRevealDelaysRow2[i]--;\n                }",
-      "new": "        group = gMain.fieldSpriteGroups[FIELD_SG_WAS_CAUGHT_TEXT];\n            for (i = 0; i < 11; i++)\n            {\n                if (gCurrentPinballGame->nameRevealDelaysRow2[i])\n                {\n                    gCurrentPinballGame->nameRevealDelaysRow2[i]--;\n                }"
+      "new": "        group = gMain.fieldSpriteGroups[FIELD_SG_WAS_CAUGHT_TEXT];\n            for (i = 0; i < 11; i++)\n            {\n                if (gCurrentPinballGame->nameRevealDelaysRow2[i])\n                {\n                    gCurrentPinballGame->nameRevealDelaysRow2[i]--;\n                }",
+      "eu": "skip"
     },
     {
       "note": "PORT : phrase FR = 11 s16 (\" EST ATTRAPE \") vs 10 US — elargit le stamp et la garde zero (repli EN = buffer zero -> tuile espace, pas d'OOB alphabet). (phase B)",
       "old": "            group = gMain.fieldSpriteGroups[FIELD_SG_WAS_CAUGHT_TEXT];\n            for (i = 0; i < 10; i++)\n            {\n                if (gCurrentPinballGame->nameRevealDelaysRow2[i])\n                    gCurrentPinballGame->nameRevealDelaysRow2[i]--;",
-      "new": "            group = gMain.fieldSpriteGroups[FIELD_SG_WAS_CAUGHT_TEXT];\n            for (i = 0; i < 11; i++)\n            {\n                if (gCurrentPinballGame->nameRevealDelaysRow2[i])\n                    gCurrentPinballGame->nameRevealDelaysRow2[i]--;"
+      "new": "            group = gMain.fieldSpriteGroups[FIELD_SG_WAS_CAUGHT_TEXT];\n            for (i = 0; i < 11; i++)\n            {\n                if (gCurrentPinballGame->nameRevealDelaysRow2[i])\n                    gCurrentPinballGame->nameRevealDelaysRow2[i]--;",
+      "eu": "skip"
     },
     {
       "note": "PORT : phrase FR = 11 s16 (\" EST ATTRAPE \") vs 10 US — elargit le stamp et la garde zero (repli EN = buffer zero -> tuile espace, pas d'OOB alphabet). (parc : sprites ranges hors bande)",
       "old": "        group = gMain.fieldSpriteGroups[FIELD_SG_WAS_CAUGHT_TEXT];\n        if (group->active)\n        {\n            group->baseX = 0;\n            group->baseY = 180;\n            for (i = 0; i < 10; i++)",
-      "new": "        group = gMain.fieldSpriteGroups[FIELD_SG_WAS_CAUGHT_TEXT];\n        if (group->active)\n        {\n            group->baseX = 0;\n            group->baseY = 180;\n            for (i = 0; i < 11; i++)"
+      "new": "        group = gMain.fieldSpriteGroups[FIELD_SG_WAS_CAUGHT_TEXT];\n        if (group->active)\n        {\n            group->baseX = 0;\n            group->baseY = 180;\n            for (i = 0; i < 11; i++)",
+      "eu": "skip"
     },
     {
       "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
@@ -136,7 +146,11 @@
     {
       "note": "BOUCLE INFINIE DU JEU. AgbMain() fait `while (1) { ReadKeys(); gMainFuncs[... ](); MainLoopIter(); }`. Sur GBA c'est correct (chaque iteration attend le VBLANK via DefaultMainCallback -> VBlankIntrWait). Sur le port, la boucle doit rendre la main a la plateforme entre deux frames, pour que celle-ci puisse rasteriser et presenter l'image. On insere donc Port_FrameHook() en fin d'iteration : c'est le SEUL point ou la plateforme reprend la main, et il se trouve apres que le jeu a ecrit tous ses registres d'affichage. Le port fournit Port_FrameHook() (platform/common/port/game_loop.c) qui rend la main a l'appelant de Platform_RunGameFrame().",
       "old": "    while (1)\n    {\n        ReadKeys();\n        gMainFuncs[gMain.mainState]();\n        MainLoopIter();\n    }",
-      "new": "    while (1)\n    {\n        ReadKeys();\n        gMainFuncs[gMain.mainState]();\n        MainLoopIter();\n        Port_FrameHook();\n    }"
+      "new": "    while (1)\n    {\n        ReadKeys();\n        gMainFuncs[gMain.mainState]();\n        MainLoopIter();\n        Port_FrameHook();\n    }",
+      "eu": {
+        "old": "    while (1)\n    {\n#ifdef PLATFORM_PC\n        if (PcHook_LoopTop())\n            goto restart;\n#endif\n        ReadKeys();\n#ifdef PLATFORM_PC\n        PcHook_AfterKeys();\n#endif\n        gMainFuncs[gMain.mainState]();\n        MainLoopIter();\n    }",
+        "new": "    while (1)\n    {\n#ifdef PLATFORM_PC\n        if (PcHook_LoopTop())\n            goto restart;\n#endif\n        ReadKeys();\n#ifdef PLATFORM_PC\n        PcHook_AfterKeys();\n#endif\n        gMainFuncs[gMain.mainState]();\n        MainLoopIter();\n        Port_FrameHook();\n    }"
+      }
     }
   ],
   "src/agb_sram.c": [
@@ -167,7 +181,8 @@
     {
       "note": "B2b : inclus EN PREMIER pour rediriger les symboles de donnees linguistiques vers les buffers lang_data (lang_data_redirect.h). Doit preceder toute declaration/lecture des symboles.",
       "old": "#include \"global.h\"",
-      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\""
+      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\"",
+      "eu": "skip"
     }
   ],
   "include/types.h": [
@@ -367,7 +382,8 @@
     {
       "note": "B2b : inclus EN PREMIER pour rediriger les symboles de donnees linguistiques vers les buffers lang_data (lang_data_redirect.h). Doit preceder toute declaration/lecture des symboles.",
       "old": "#include \"global.h\"",
-      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\""
+      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\"",
+      "eu": "skip"
     },
     {
       "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
@@ -406,7 +422,8 @@
     {
       "note": "B2b : inclus EN PREMIER pour rediriger les symboles de donnees linguistiques vers les buffers lang_data (lang_data_redirect.h). Doit preceder toute declaration/lecture des symboles.",
       "old": "#include \"global.h\"",
-      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\""
+      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\"",
+      "eu": "skip"
     },
     {
       "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
@@ -481,7 +498,8 @@
     {
       "note": "B2b : inclus EN PREMIER pour rediriger les symboles de donnees linguistiques vers les buffers lang_data (lang_data_redirect.h). Doit preceder toute declaration/lecture des symboles.",
       "old": "#include \"global.h\"",
-      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\""
+      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\"",
+      "eu": "skip"
     },
     {
       "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
@@ -539,7 +557,8 @@
     {
       "note": "B2b : inclus EN PREMIER pour rediriger les symboles de donnees linguistiques vers les buffers lang_data (lang_data_redirect.h). Doit preceder toute declaration/lecture des symboles.",
       "old": "#include \"global.h\"",
-      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\""
+      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\"",
+      "eu": "skip"
     }
   ],
   "src/main_board_evolution_mode.c": [
@@ -556,7 +575,8 @@
     {
       "note": "B2b : inclus EN PREMIER pour rediriger les symboles de donnees linguistiques vers les buffers lang_data (lang_data_redirect.h). Doit preceder toute declaration/lecture des symboles.",
       "old": "#include \"global.h\"",
-      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\""
+      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\"",
+      "eu": "skip"
     },
     {
       "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
@@ -587,7 +607,8 @@
     {
       "note": "B2b : inclus EN PREMIER pour rediriger les symboles de donnees linguistiques vers les buffers lang_data (lang_data_redirect.h). Doit preceder toute declaration/lecture des symboles.",
       "old": "#include \"global.h\"",
-      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\""
+      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\"",
+      "eu": "skip"
     },
     {
       "note": "PORT parks-monde : park GBA 'baseY = 180' (>=160 = hors ecran GBA) non converti par les sweeps precedents — en coord monde 180 = lignes 22-23 (sous la grotte / shop bar N1) = ghost. 600 = hors bandes 0..447 (r.3).",
@@ -629,7 +650,8 @@
     {
       "note": "B2b : inclus EN PREMIER pour rediriger les symboles de donnees linguistiques vers les buffers lang_data (lang_data_redirect.h). Doit preceder toute declaration/lecture des symboles.",
       "old": "#include \"global.h\"",
-      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\""
+      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\"",
+      "eu": "skip"
     },
     {
       "note": "PORT parks-monde : park écran GBA (160 px) converti hors bandes 0..447 — en coords monde le littéral 180/200/… devenait visible = ghost (modèle jvppbport portrewrite r.3).",
@@ -659,7 +681,8 @@
     {
       "note": "B2b : inclus EN PREMIER pour rediriger les symboles de donnees linguistiques vers les buffers lang_data (lang_data_redirect.h). Doit preceder toute declaration/lecture des symboles.",
       "old": "#include \"global.h\"",
-      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\""
+      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\"",
+      "eu": "skip"
     }
   ],
   "src/sapphire_seedot_egg_shop.c": [
@@ -693,7 +716,11 @@
     {
       "note": "PORT : gate caméra (hudSpriteBaseY) ouvert — les écritures sont des art boards en coordonnées monde (tables de pointeurs fixes, zéro référence caméra dans le fichier) ; le culling caméra GBA n'a plus de sens avec YV gelé (Axe C).",
       "old": "    if (gCurrentPinballGame->hudSpriteBaseY >= 216)\n    {\n        DmaCopy16(3, src[2], dest[2], 0xA0);\n        DmaCopy16(3, src[3], dest[3], 0x40);\n    }\n}\n\nvoid AnimateRubyCatchArrowPalette(void)\n{\n    s16 index;\n    const u8 **src;\n    const u8 **dest;\n\n    index = 0;\n    if (gCurrentPinballGame->catchArrowPaletteActive > 0)\n        index = 1 - gCurrentPinballGame->hudBlinkPhase;\n\n    src = gRubyHatchArrowTilePointer[index];\n    dest = gRubyHatchArrowTilePointer[2];\n    if (gCurrentPinballGame->hudSpriteBaseY > 48)\n    {\n        if (gCurrentPinballGame->hudSpriteBaseY < 216)\n        {\n            DmaCopy16(3, src[0], dest[0], 0x80);\n        }\n\n        if (gCurrentPinballGame->hudSpriteBaseY < 224)\n        {\n            DmaCopy16(3, src[1], dest[1], 0x80);\n        }\n    }\n    if (gCurrentPinballGame->hudSpriteBaseY > 64)\n    {\n        DmaCopy16(3, src[2], dest[2], 0x80);\n        DmaCopy16(3, src[3], dest[3], 0x80);\n    }\n}\n\nvoid AnimateRubyEvoArrowPalette(void)\n{\n    s16 index;\n    const u8 **src;\n    const u8 **dest;\n\n    index = 0;\n    if (gCurrentPinballGame->evoArrowPaletteActive > 0)\n        index = 1 - gCurrentPinballGame->hudBlinkPhase;\n\n    src = gRubyBumperArrowTilePointer[index];\n    dest = gRubyBumperArrowTilePointer[2];\n    if (gCurrentPinballGame->hudSpriteBaseY > 40)\n    {\n        if (gCurrentPinballGame->hudSpriteBaseY < 208)\n        {\n            DmaCopy16(3, src[0], dest[0], 0x40);\n        }\n\n        if (gCurrentPinballGame->hudSpriteBaseY < 216)\n        {\n            DmaCopy16(3, src[1], dest[1], 0x80);\n        }\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 56)\n    {\n        if (gCurrentPinballGame->hudSpriteBaseY < 224)",
-      "new": "    if (TRUE)\n    {\n        DmaCopy16(3, src[2], dest[2], 0xA0);\n        DmaCopy16(3, src[3], dest[3], 0x40);\n    }\n}\n\nvoid AnimateRubyCatchArrowPalette(void)\n{\n    s16 index;\n    const u8 **src;\n    const u8 **dest;\n\n    index = 0;\n    if (gCurrentPinballGame->catchArrowPaletteActive > 0)\n        index = 1 - gCurrentPinballGame->hudBlinkPhase;\n\n    src = gRubyHatchArrowTilePointer[index];\n    dest = gRubyHatchArrowTilePointer[2];\n    if (TRUE)\n    {\n        if (TRUE)\n        {\n            DmaCopy16(3, src[0], dest[0], 0x80);\n        }\n\n        if (TRUE)\n        {\n            DmaCopy16(3, src[1], dest[1], 0x80);\n        }\n    }\n    if (TRUE)\n    {\n        DmaCopy16(3, src[2], dest[2], 0x80);\n        DmaCopy16(3, src[3], dest[3], 0x80);\n    }\n}\n\nvoid AnimateRubyEvoArrowPalette(void)\n{\n    s16 index;\n    const u8 **src;\n    const u8 **dest;\n\n    index = 0;\n    if (gCurrentPinballGame->evoArrowPaletteActive > 0)\n        index = 1 - gCurrentPinballGame->hudBlinkPhase;\n\n    src = gRubyBumperArrowTilePointer[index];\n    dest = gRubyBumperArrowTilePointer[2];\n    if (TRUE)\n    {\n        if (TRUE)\n        {\n            DmaCopy16(3, src[0], dest[0], 0x40);\n        }\n\n        if (TRUE)\n        {\n            DmaCopy16(3, src[1], dest[1], 0x80);\n        }\n    }\n\n    if (TRUE)\n    {\n        if (TRUE)"
+      "new": "    if (TRUE)\n    {\n        DmaCopy16(3, src[2], dest[2], 0xA0);\n        DmaCopy16(3, src[3], dest[3], 0x40);\n    }\n}\n\nvoid AnimateRubyCatchArrowPalette(void)\n{\n    s16 index;\n    const u8 **src;\n    const u8 **dest;\n\n    index = 0;\n    if (gCurrentPinballGame->catchArrowPaletteActive > 0)\n        index = 1 - gCurrentPinballGame->hudBlinkPhase;\n\n    src = gRubyHatchArrowTilePointer[index];\n    dest = gRubyHatchArrowTilePointer[2];\n    if (TRUE)\n    {\n        if (TRUE)\n        {\n            DmaCopy16(3, src[0], dest[0], 0x80);\n        }\n\n        if (TRUE)\n        {\n            DmaCopy16(3, src[1], dest[1], 0x80);\n        }\n    }\n    if (TRUE)\n    {\n        DmaCopy16(3, src[2], dest[2], 0x80);\n        DmaCopy16(3, src[3], dest[3], 0x80);\n    }\n}\n\nvoid AnimateRubyEvoArrowPalette(void)\n{\n    s16 index;\n    const u8 **src;\n    const u8 **dest;\n\n    index = 0;\n    if (gCurrentPinballGame->evoArrowPaletteActive > 0)\n        index = 1 - gCurrentPinballGame->hudBlinkPhase;\n\n    src = gRubyBumperArrowTilePointer[index];\n    dest = gRubyBumperArrowTilePointer[2];\n    if (TRUE)\n    {\n        if (TRUE)\n        {\n            DmaCopy16(3, src[0], dest[0], 0x40);\n        }\n\n        if (TRUE)\n        {\n            DmaCopy16(3, src[1], dest[1], 0x80);\n        }\n    }\n\n    if (TRUE)\n    {\n        if (TRUE)",
+      "eu": {
+        "old": "    if (gCurrentPinballGame->hudSpriteBaseY >= 216)                 \\\n    {                                                               \\\n        DmaCopy16(3, src[2], dest[2], RUBY_SAVER_TILES_2_SIZE##lang); \\\n        DmaCopy16(3, src[3], dest[3], 0x40);                        \\\n    }\n    LANG4_SWITCH_ENDE(SAVER_TILES)\n}\n\nvoid AnimateRubyCatchArrowPalette(void)\n{\n    s16 index;\n    TILE_PTRS_SRC_DEST_DECL;\n\n    index = 0;\n    if (gCurrentPinballGame->catchArrowPaletteActive > 0)\n        index = 1 - gCurrentPinballGame->hudBlinkPhase;\n\n    LANG5_SET_SRC_DEST(gRubyHatchArrowTilePointer, index, 2);\n    if (gCurrentPinballGame->hudSpriteBaseY > 48)\n    {\n        if (gCurrentPinballGame->hudSpriteBaseY < 216)\n        {\n            DmaCopy16(3, src[0], dest[0], 0x80);\n        }\n\n        if (gCurrentPinballGame->hudSpriteBaseY < 224)\n        {\n            DmaCopy16(3, src[1], dest[1], 0x80);\n        }\n    }\n    if (gCurrentPinballGame->hudSpriteBaseY > 64)\n    {\n        DmaCopy16(3, src[2], dest[2], 0x80);\n        DmaCopy16(3, src[3], dest[3], 0x80);\n    }\n}\n\nvoid AnimateRubyEvoArrowPalette(void)\n{\n    s16 index;\n    TILE_PTRS_SRC_DEST_DECL;\n\n    index = 0;\n    if (gCurrentPinballGame->evoArrowPaletteActive > 0)\n        index = 1 - gCurrentPinballGame->hudBlinkPhase;\n\n    LANG5_SET_SRC_DEST(gRubyBumperArrowTilePointer, index, 2);\n    if (gCurrentPinballGame->hudSpriteBaseY > 40)\n    {\n        if (gCurrentPinballGame->hudSpriteBaseY < 208)\n        {\n            DmaCopy16(3, src[0], dest[0], 0x40);\n        }\n\n        if (gCurrentPinballGame->hudSpriteBaseY < 216)\n        {\n            DmaCopy16(3, src[1], dest[1], 0x80);\n        }\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 56)\n    {\n        if (gCurrentPinballGame->hudSpriteBaseY < 224)",
+        "new": "    if (TRUE) \\\n    {                                                               \\\n        DmaCopy16(3, src[2], dest[2], RUBY_SAVER_TILES_2_SIZE##lang); \\\n        DmaCopy16(3, src[3], dest[3], 0x40);                        \\\n    }\n    LANG4_SWITCH_ENDE(SAVER_TILES)\n}\n\nvoid AnimateRubyCatchArrowPalette(void)\n{\n    s16 index;\n    TILE_PTRS_SRC_DEST_DECL;\n\n    index = 0;\n    if (gCurrentPinballGame->catchArrowPaletteActive > 0)\n        index = 1 - gCurrentPinballGame->hudBlinkPhase;\n\n    LANG5_SET_SRC_DEST(gRubyHatchArrowTilePointer, index, 2);\n    if (TRUE)\n    {\n        if (TRUE)\n        {\n            DmaCopy16(3, src[0], dest[0], 0x80);\n        }\n\n        if (TRUE)\n        {\n            DmaCopy16(3, src[1], dest[1], 0x80);\n        }\n    }\n    if (TRUE)\n    {\n        DmaCopy16(3, src[2], dest[2], 0x80);\n        DmaCopy16(3, src[3], dest[3], 0x80);\n    }\n}\n\nvoid AnimateRubyEvoArrowPalette(void)\n{\n    s16 index;\n    TILE_PTRS_SRC_DEST_DECL;\n\n    index = 0;\n    if (gCurrentPinballGame->evoArrowPaletteActive > 0)\n        index = 1 - gCurrentPinballGame->hudBlinkPhase;\n\n    LANG5_SET_SRC_DEST(gRubyBumperArrowTilePointer, index, 2);\n    if (TRUE)\n    {\n        if (TRUE)\n        {\n            DmaCopy16(3, src[0], dest[0], 0x40);\n        }\n\n        if (TRUE)\n        {\n            DmaCopy16(3, src[1], dest[1], 0x80);\n        }\n    }\n\n    if (TRUE)\n    {\n        if (TRUE)"
+      }
     },
     {
       "note": "PORT : gate caméra (hudSpriteBaseY) ouvert — les écritures sont des art boards en coordonnées monde (tables de pointeurs fixes, zéro référence caméra dans le fichier) ; le culling caméra GBA n'a plus de sens avec YV gelé (Axe C).",
@@ -713,19 +740,31 @@
     {
       "note": "PORT : gate caméra (hudSpriteBaseY) ouvert — les écritures sont des art boards en coordonnées monde (tables de pointeurs fixes, zéro référence caméra dans le fichier) ; le culling caméra GBA n'a plus de sens avec YV gelé (Axe C).",
       "old": "    if (gCurrentPinballGame->hudSpriteBaseY < 264)\n    {\n        DmaCopy16(3, src[0], dest[0], 0x60);\n    }\n\n    DmaCopy16(3, src[1], dest[1], 0x60);\n    DmaCopy16(3, src[2], dest[2], 0x60);\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 120)\n    {\n        src = gRubyEvoArrowTilePtrs[1][sp0[1]];\n        dest = gRubyEvoArrowTilePtrs[1][4];\n        DmaCopy16(3, src[0], dest[0], 0x60);\n        DmaCopy16(3, src[1], dest[1], 0x60);\n        DmaCopy16(3, src[2], dest[2], 0x60);\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 136)",
-      "new": "    if (TRUE)\n    {\n        DmaCopy16(3, src[0], dest[0], 0x60);\n    }\n\n    DmaCopy16(3, src[1], dest[1], 0x60);\n    DmaCopy16(3, src[2], dest[2], 0x60);\n\n    if (TRUE)\n    {\n        src = gRubyEvoArrowTilePtrs[1][sp0[1]];\n        dest = gRubyEvoArrowTilePtrs[1][4];\n        DmaCopy16(3, src[0], dest[0], 0x60);\n        DmaCopy16(3, src[1], dest[1], 0x60);\n        DmaCopy16(3, src[2], dest[2], 0x60);\n    }\n\n    if (TRUE)"
+      "new": "    if (TRUE)\n    {\n        DmaCopy16(3, src[0], dest[0], 0x60);\n    }\n\n    DmaCopy16(3, src[1], dest[1], 0x60);\n    DmaCopy16(3, src[2], dest[2], 0x60);\n\n    if (TRUE)\n    {\n        src = gRubyEvoArrowTilePtrs[1][sp0[1]];\n        dest = gRubyEvoArrowTilePtrs[1][4];\n        DmaCopy16(3, src[0], dest[0], 0x60);\n        DmaCopy16(3, src[1], dest[1], 0x60);\n        DmaCopy16(3, src[2], dest[2], 0x60);\n    }\n\n    if (TRUE)",
+      "eu": {
+        "old": "    if (gCurrentPinballGame->hudSpriteBaseY < 264) \\\n    { \\\n        DmaCopy16(3, src[0], dest[0], 0x60); \\\n    } \\\n \\\n    DmaCopy16(3, src[1], dest[1], 0x60); \\\n    DmaCopy16(3, src[2], dest[2], 0x60); \\\n \\\n    if (gCurrentPinballGame->hudSpriteBaseY > 120) \\\n    { \\\n        src = gRubyEvoArrowTilePtrs##lang[1][sp0[1]]; \\\n        dest = gRubyEvoArrowTilePtrs##lang[1][4]; \\\n        DmaCopy16(3, src[0], dest[0], 0x60); \\\n        DmaCopy16(3, src[1], dest[1], 0x60); \\\n        DmaCopy16(3, src[2], dest[2], 0x60); \\\n    } \\\n \\\n    if (gCurrentPinballGame->hudSpriteBaseY > 136) \\",
+        "new": "    if (TRUE) \\\n    { \\\n        DmaCopy16(3, src[0], dest[0], 0x60); \\\n    } \\\n \\\n    DmaCopy16(3, src[1], dest[1], 0x60); \\\n    DmaCopy16(3, src[2], dest[2], 0x60); \\\n \\\n    if (TRUE) \\\n    { \\\n        src = gRubyEvoArrowTilePtrs##lang[1][sp0[1]]; \\\n        dest = gRubyEvoArrowTilePtrs##lang[1][4]; \\\n        DmaCopy16(3, src[0], dest[0], 0x60); \\\n        DmaCopy16(3, src[1], dest[1], 0x60); \\\n        DmaCopy16(3, src[2], dest[2], 0x60); \\\n    } \\\n \\\n    if (TRUE) \\"
+      }
     },
     {
       "note": "PORT : gate caméra (hudSpriteBaseY) ouvert — les écritures sont des art boards en coordonnées monde (tables de pointeurs fixes, zéro référence caméra dans le fichier) ; le culling caméra GBA n'a plus de sens avec YV gelé (Axe C).",
       "old": "    if (gCurrentPinballGame->hudSpriteBaseY < 264)\n    {\n        DmaCopy16(3, src[0], dest[0], 0x60);\n    }\n\n    DmaCopy16(3, src[1], dest[1], 0x60);\n    DmaCopy16(3, src[2], dest[2], 0x60);\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 120)\n    {\n        src = gRubyGetArrowTilePtrs[1][sp0[1]];\n        dest = gRubyGetArrowTilePtrs[1][4];\n        DmaCopy16(3, src[0], dest[0], 0x40);\n        DmaCopy16(3, src[1], dest[1], 0x40);\n        DmaCopy16(3, src[2], dest[2], 0x60);\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 136)",
-      "new": "    if (TRUE)\n    {\n        DmaCopy16(3, src[0], dest[0], 0x60);\n    }\n\n    DmaCopy16(3, src[1], dest[1], 0x60);\n    DmaCopy16(3, src[2], dest[2], 0x60);\n\n    if (TRUE)\n    {\n        src = gRubyGetArrowTilePtrs[1][sp0[1]];\n        dest = gRubyGetArrowTilePtrs[1][4];\n        DmaCopy16(3, src[0], dest[0], 0x40);\n        DmaCopy16(3, src[1], dest[1], 0x40);\n        DmaCopy16(3, src[2], dest[2], 0x60);\n    }\n\n    if (TRUE)"
+      "new": "    if (TRUE)\n    {\n        DmaCopy16(3, src[0], dest[0], 0x60);\n    }\n\n    DmaCopy16(3, src[1], dest[1], 0x60);\n    DmaCopy16(3, src[2], dest[2], 0x60);\n\n    if (TRUE)\n    {\n        src = gRubyGetArrowTilePtrs[1][sp0[1]];\n        dest = gRubyGetArrowTilePtrs[1][4];\n        DmaCopy16(3, src[0], dest[0], 0x40);\n        DmaCopy16(3, src[1], dest[1], 0x40);\n        DmaCopy16(3, src[2], dest[2], 0x60);\n    }\n\n    if (TRUE)",
+      "eu": {
+        "old": "    if (gCurrentPinballGame->hudSpriteBaseY < 264) \\\n    { \\\n        DmaCopy16(3, src[0], dest[0], 0x60); \\\n    } \\\n \\\n    DmaCopy16(3, src[1], dest[1], 0x60); \\\n    DmaCopy16(3, src[2], dest[2], 0x60); \\\n \\\n    if (gCurrentPinballGame->hudSpriteBaseY > 120) \\\n    { \\\n        src = gRubyGetArrowTilePtrs##lang[1][sp0[1]]; \\\n        dest = gRubyGetArrowTilePtrs##lang[1][4]; \\\n        DmaCopy16(3, src[0], dest[0], 0x40); \\\n        DmaCopy16(3, src[1], dest[1], 0x40); \\\n        DmaCopy16(3, src[2], dest[2], 0x60); \\\n    } \\\n \\\n    if (gCurrentPinballGame->hudSpriteBaseY > 136) \\",
+        "new": "    if (TRUE) \\\n    { \\\n        DmaCopy16(3, src[0], dest[0], 0x60); \\\n    } \\\n \\\n    DmaCopy16(3, src[1], dest[1], 0x60); \\\n    DmaCopy16(3, src[2], dest[2], 0x60); \\\n \\\n    if (TRUE) \\\n    { \\\n        src = gRubyGetArrowTilePtrs##lang[1][sp0[1]]; \\\n        dest = gRubyGetArrowTilePtrs##lang[1][4]; \\\n        DmaCopy16(3, src[0], dest[0], 0x40); \\\n        DmaCopy16(3, src[1], dest[1], 0x40); \\\n        DmaCopy16(3, src[2], dest[2], 0x60); \\\n    } \\\n \\\n    if (TRUE) \\"
+      }
     }
   ],
   "src/sapphire_board_indicators.c": [
     {
       "note": "PORT : gate caméra (hudSpriteBaseY) ouvert — les écritures sont des art boards en coordonnées monde (tables de pointeurs fixes, zéro référence caméra dans le fichier) ; le culling caméra GBA n'a plus de sens avec YV gelé (Axe C).",
       "old": "    if (gCurrentPinballGame->hudSpriteBaseY > 83)\n        AnimateSapphireHatchArrow();\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 18)\n        AnimateSapphireBumperArrowPalette();\n\n    if (gCurrentPinballGame->hudSpriteBaseY >= 56 && gCurrentPinballGame->hudSpriteBaseY < 243)\n        AnimateSapphireShopArrow();\n\n    AnimateRubyBallPowerUpSequence();\n    if (gCurrentPinballGame->hudSpriteBaseY < 112)\n        DrawSapphireBallPowerUpLights();\n\n    if (gCurrentPinballGame->hudSpriteBaseY >= 64 && gCurrentPinballGame->hudSpriteBaseY < 254)\n        AnimateSapphireHatchArrowFlash();\n\n    if (gCurrentPinballGame->hudSpriteBaseY >= 27 && gCurrentPinballGame->hudSpriteBaseY < 211)\n    {\n        AnimateRotatingBackground();\n        DrawSapphireProgressDigits();\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 104)\n    {\n        DrawSapphireEvoArrowProgress();\n        DrawSapphireCatchArrowProgress();\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 72)\n        DrawSapphireCoinRewardMeter();\n\n    UpdateCoinRewardTimer();\n    if (gCurrentPinballGame->hudSpriteBaseY > 110)\n        AnimateSapphireTrapIndicator();\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 178)\n    {\n        AnimateSapphireCatchLightBlink();\n        AnimateSapphireHoleIndicators();\n        AnimateSapphireSlingshotHit();\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 202)\n        DrawSapphireModeTimerDisplay();\n\n    if (gCurrentPinballGame->hudSpriteBaseY >= 8 && gCurrentPinballGame->hudSpriteBaseY < 182)\n        AnimatePelipperBumper();\n\n    if (gCurrentPinballGame->saverTimeRemaining\n        && gCurrentPinballGame->ballCatchState == NOT_TRAPPED)\n        gCurrentPinballGame->saverTimeRemaining--;\n}\n\nvoid DrawSapphireProgressDigits(void)\n{\n    s16 var0, var1;\n    const u8 **src;\n    const u8 **dest;\n\n    var0 = LEAD_DIGIT_10S(gCurrentPinballGame->bonusMultTracker);\n    var1 = DIGIT_1S(gCurrentPinballGame->bonusMultTracker);\n    if (gCurrentPinballGame->hudSpriteBaseY > 36)",
-      "new": "    if (TRUE)\n        AnimateSapphireHatchArrow();\n\n    if (TRUE)\n        AnimateSapphireBumperArrowPalette();\n\n    if (TRUE)\n        AnimateSapphireShopArrow();\n\n    AnimateRubyBallPowerUpSequence();\n    if (TRUE)\n        DrawSapphireBallPowerUpLights();\n\n    if (TRUE)\n        AnimateSapphireHatchArrowFlash();\n\n    if (TRUE)\n    {\n        AnimateRotatingBackground();\n        DrawSapphireProgressDigits();\n    }\n\n    if (TRUE)\n    {\n        DrawSapphireEvoArrowProgress();\n        DrawSapphireCatchArrowProgress();\n    }\n\n    if (TRUE)\n        DrawSapphireCoinRewardMeter();\n\n    UpdateCoinRewardTimer();\n    if (TRUE)\n        AnimateSapphireTrapIndicator();\n\n    if (TRUE)\n    {\n        AnimateSapphireCatchLightBlink();\n        AnimateSapphireHoleIndicators();\n        AnimateSapphireSlingshotHit();\n    }\n\n    if (TRUE)\n        DrawSapphireModeTimerDisplay();\n\n    if (TRUE)\n        AnimatePelipperBumper();\n\n    if (gCurrentPinballGame->saverTimeRemaining\n        && gCurrentPinballGame->ballCatchState == NOT_TRAPPED)\n        gCurrentPinballGame->saverTimeRemaining--;\n}\n\nvoid DrawSapphireProgressDigits(void)\n{\n    s16 var0, var1;\n    const u8 **src;\n    const u8 **dest;\n\n    var0 = LEAD_DIGIT_10S(gCurrentPinballGame->bonusMultTracker);\n    var1 = DIGIT_1S(gCurrentPinballGame->bonusMultTracker);\n    if (TRUE)"
+      "new": "    if (TRUE)\n        AnimateSapphireHatchArrow();\n\n    if (TRUE)\n        AnimateSapphireBumperArrowPalette();\n\n    if (TRUE)\n        AnimateSapphireShopArrow();\n\n    AnimateRubyBallPowerUpSequence();\n    if (TRUE)\n        DrawSapphireBallPowerUpLights();\n\n    if (TRUE)\n        AnimateSapphireHatchArrowFlash();\n\n    if (TRUE)\n    {\n        AnimateRotatingBackground();\n        DrawSapphireProgressDigits();\n    }\n\n    if (TRUE)\n    {\n        DrawSapphireEvoArrowProgress();\n        DrawSapphireCatchArrowProgress();\n    }\n\n    if (TRUE)\n        DrawSapphireCoinRewardMeter();\n\n    UpdateCoinRewardTimer();\n    if (TRUE)\n        AnimateSapphireTrapIndicator();\n\n    if (TRUE)\n    {\n        AnimateSapphireCatchLightBlink();\n        AnimateSapphireHoleIndicators();\n        AnimateSapphireSlingshotHit();\n    }\n\n    if (TRUE)\n        DrawSapphireModeTimerDisplay();\n\n    if (TRUE)\n        AnimatePelipperBumper();\n\n    if (gCurrentPinballGame->saverTimeRemaining\n        && gCurrentPinballGame->ballCatchState == NOT_TRAPPED)\n        gCurrentPinballGame->saverTimeRemaining--;\n}\n\nvoid DrawSapphireProgressDigits(void)\n{\n    s16 var0, var1;\n    const u8 **src;\n    const u8 **dest;\n\n    var0 = LEAD_DIGIT_10S(gCurrentPinballGame->bonusMultTracker);\n    var1 = DIGIT_1S(gCurrentPinballGame->bonusMultTracker);\n    if (TRUE)",
+      "eu": {
+        "old": "    if (gCurrentPinballGame->hudSpriteBaseY > 83)\n        AnimateSapphireHatchArrow();\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 18)\n        AnimateSapphireBumperArrowPalette();\n\n    if (gCurrentPinballGame->hudSpriteBaseY >= 56 && gCurrentPinballGame->hudSpriteBaseY < 243)\n        AnimateSapphireShopArrow();\n\n    AnimateRubyBallPowerUpSequence();\n    if (gCurrentPinballGame->hudSpriteBaseY < 112)\n        DrawSapphireBallPowerUpLights();\n\n    if (gCurrentPinballGame->hudSpriteBaseY >= 64 && gCurrentPinballGame->hudSpriteBaseY < 254)\n        AnimateSapphireHatchArrowFlash();\n\n    if (gCurrentPinballGame->hudSpriteBaseY >= 27 && gCurrentPinballGame->hudSpriteBaseY < 211)\n    {\n        AnimateRotatingBackground();\n        DrawSapphireProgressDigits();\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 104)\n    {\n        DrawSapphireEvoArrowProgress();\n        DrawSapphireCatchArrowProgress();\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 72)\n        DrawSapphireCoinRewardMeter();\n\n    UpdateCoinRewardTimer();\n    if (gCurrentPinballGame->hudSpriteBaseY > 110)\n        AnimateSapphireTrapIndicator();\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 178)\n    {\n        AnimateSapphireCatchLightBlink();\n        AnimateSapphireHoleIndicators();\n        AnimateSapphireSlingshotHit();\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 202)\n        DrawSapphireModeTimerDisplay();\n\n    if (gCurrentPinballGame->hudSpriteBaseY >= 8 && gCurrentPinballGame->hudSpriteBaseY < 182)\n        AnimatePelipperBumper();\n\n    if (gCurrentPinballGame->saverTimeRemaining\n        && gCurrentPinballGame->ballCatchState == NOT_TRAPPED\n#ifdef PLATFORM_PC\n        && PcHook_SaverTick()\n#endif\n        )\n        gCurrentPinballGame->saverTimeRemaining--;\n}\n\nvoid DrawSapphireProgressDigits(void)\n{\n    s16 var0, var1;\n    const u8 **src;\n    const u8 **dest;\n\n    var0 = LEAD_DIGIT_10S(gCurrentPinballGame->bonusMultTracker);\n    var1 = DIGIT_1S(gCurrentPinballGame->bonusMultTracker);\n    if (gCurrentPinballGame->hudSpriteBaseY > 36)",
+        "new": "    if (TRUE)\n        AnimateSapphireHatchArrow();\n\n    if (TRUE)\n        AnimateSapphireBumperArrowPalette();\n\n    if (TRUE)\n        AnimateSapphireShopArrow();\n\n    AnimateRubyBallPowerUpSequence();\n    if (TRUE)\n        DrawSapphireBallPowerUpLights();\n\n    if (TRUE)\n        AnimateSapphireHatchArrowFlash();\n\n    if (TRUE)\n    {\n        AnimateRotatingBackground();\n        DrawSapphireProgressDigits();\n    }\n\n    if (TRUE)\n    {\n        DrawSapphireEvoArrowProgress();\n        DrawSapphireCatchArrowProgress();\n    }\n\n    if (TRUE)\n        DrawSapphireCoinRewardMeter();\n\n    UpdateCoinRewardTimer();\n    if (TRUE)\n        AnimateSapphireTrapIndicator();\n\n    if (TRUE)\n    {\n        AnimateSapphireCatchLightBlink();\n        AnimateSapphireHoleIndicators();\n        AnimateSapphireSlingshotHit();\n    }\n\n    if (TRUE)\n        DrawSapphireModeTimerDisplay();\n\n    if (TRUE)\n        AnimatePelipperBumper();\n\n    if (gCurrentPinballGame->saverTimeRemaining\n        && gCurrentPinballGame->ballCatchState == NOT_TRAPPED\n#ifdef PLATFORM_PC\n        && PcHook_SaverTick()\n#endif\n        )\n        gCurrentPinballGame->saverTimeRemaining--;\n}\n\nvoid DrawSapphireProgressDigits(void)\n{\n    s16 var0, var1;\n    const u8 **src;\n    const u8 **dest;\n\n    var0 = LEAD_DIGIT_10S(gCurrentPinballGame->bonusMultTracker);\n    var1 = DIGIT_1S(gCurrentPinballGame->bonusMultTracker);\n    if (TRUE)"
+      }
     },
     {
       "note": "PORT : gate caméra (hudSpriteBaseY) ouvert — les écritures sont des art boards en coordonnées monde (tables de pointeurs fixes, zéro référence caméra dans le fichier) ; le culling caméra GBA n'a plus de sens avec YV gelé (Axe C).",
@@ -740,17 +779,29 @@
     {
       "note": "PORT : gate caméra (hudSpriteBaseY) ouvert — les écritures sont des art boards en coordonnées monde (tables de pointeurs fixes, zéro référence caméra dans le fichier) ; le culling caméra GBA n'a plus de sens avec YV gelé (Axe C).",
       "old": "    if (gCurrentPinballGame->hudSpriteBaseY < 240)\n    {\n        DmaCopy16(3, src[0], dest[0], 0x40);\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY < 248)\n    {\n        DmaCopy16(3, src[1], dest[1], 0x60);\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 88)\n    {\n        src = gSapphireCoinRewardTilePtrs[1][sp0[1]];\n        dest = gSapphireCoinRewardTilePtrs[1][3];\n        if (gCurrentPinballGame->hudSpriteBaseY < 254)\n        {\n            DmaCopy16(3, src[0], dest[0], 0x40);\n        }\n        if (gCurrentPinballGame->hudSpriteBaseY < 262)\n        {\n            DmaCopy16(3, src[1], dest[1], 0x40);\n        }\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 96)\n    {\n        src = gSapphireCoinRewardTilePtrs[2][sp0[2]];\n        dest = gSapphireCoinRewardTilePtrs[2][3];\n        if (gCurrentPinballGame->hudSpriteBaseY < 264)\n        {\n            DmaCopy16(3, src[0], dest[0], 0x40);\n        }\n\n        DmaCopy16(3, src[1], dest[1], 0x40);\n        if (gCurrentPinballGame->hudSpriteBaseY > 104)\n        {\n            DmaCopy16(3, src[2], dest[2], 0x40);\n        }\n    }\n}\n\nvoid AnimateSapphireHatchArrow(void)\n{\n    s16 index;\n    const u8 **src;\n    const u8 **dest;\n\n    index = 0;\n    if (gCurrentPinballGame->catchArrowPaletteActive > 0)\n        index = 1 - gCurrentPinballGame->hudBlinkPhase;\n\n    src = gSapphireHatchArrowTilePtrs[index];\n    dest = gSapphireHatchArrowTilePtrs[2];\n    if (gCurrentPinballGame->hudSpriteBaseY < 256)\n    {\n        DmaCopy16(3, src[0], dest[0], 0x40);\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY >= 97 && gCurrentPinballGame->hudSpriteBaseY < 264)\n    {\n        DmaCopy16(3, src[1], dest[1], 0x80);\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 0x67)\n    {\n        DmaCopy16(3, src[2], dest[2], 0x80);\n        DmaCopy16(3, src[3], dest[3], 0x80);\n    }\n}\n\nvoid AnimateSapphireBumperArrowPalette(void)\n{\n    s16 index;\n    const u8 **src;\n    const u8 **dest;\n\n    index = 0;\n    if (gCurrentPinballGame->evoArrowPaletteActive > 0)\n        index = 1 - gCurrentPinballGame->hudBlinkPhase;\n\n    src = gSapphireBumperArrowTilePtrs[index];\n    dest = gSapphireBumperArrowTilePtrs[2];\n    if (gCurrentPinballGame->hudSpriteBaseY < 195)\n    {\n        DmaCopy16(3, src[1], dest[1], 0x80);\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 30)\n    {\n        DmaCopy16(3, src[2], dest[2], 0x80);\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 38)",
-      "new": "    if (TRUE)\n    {\n        DmaCopy16(3, src[0], dest[0], 0x40);\n    }\n\n    if (TRUE)\n    {\n        DmaCopy16(3, src[1], dest[1], 0x60);\n    }\n\n    if (TRUE)\n    {\n        src = gSapphireCoinRewardTilePtrs[1][sp0[1]];\n        dest = gSapphireCoinRewardTilePtrs[1][3];\n        if (TRUE)\n        {\n            DmaCopy16(3, src[0], dest[0], 0x40);\n        }\n        if (TRUE)\n        {\n            DmaCopy16(3, src[1], dest[1], 0x40);\n        }\n    }\n\n    if (TRUE)\n    {\n        src = gSapphireCoinRewardTilePtrs[2][sp0[2]];\n        dest = gSapphireCoinRewardTilePtrs[2][3];\n        if (TRUE)\n        {\n            DmaCopy16(3, src[0], dest[0], 0x40);\n        }\n\n        DmaCopy16(3, src[1], dest[1], 0x40);\n        if (TRUE)\n        {\n            DmaCopy16(3, src[2], dest[2], 0x40);\n        }\n    }\n}\n\nvoid AnimateSapphireHatchArrow(void)\n{\n    s16 index;\n    const u8 **src;\n    const u8 **dest;\n\n    index = 0;\n    if (gCurrentPinballGame->catchArrowPaletteActive > 0)\n        index = 1 - gCurrentPinballGame->hudBlinkPhase;\n\n    src = gSapphireHatchArrowTilePtrs[index];\n    dest = gSapphireHatchArrowTilePtrs[2];\n    if (TRUE)\n    {\n        DmaCopy16(3, src[0], dest[0], 0x40);\n    }\n\n    if (TRUE)\n    {\n        DmaCopy16(3, src[1], dest[1], 0x80);\n    }\n\n    if (TRUE)\n    {\n        DmaCopy16(3, src[2], dest[2], 0x80);\n        DmaCopy16(3, src[3], dest[3], 0x80);\n    }\n}\n\nvoid AnimateSapphireBumperArrowPalette(void)\n{\n    s16 index;\n    const u8 **src;\n    const u8 **dest;\n\n    index = 0;\n    if (gCurrentPinballGame->evoArrowPaletteActive > 0)\n        index = 1 - gCurrentPinballGame->hudBlinkPhase;\n\n    src = gSapphireBumperArrowTilePtrs[index];\n    dest = gSapphireBumperArrowTilePtrs[2];\n    if (TRUE)\n    {\n        DmaCopy16(3, src[1], dest[1], 0x80);\n    }\n\n    if (TRUE)\n    {\n        DmaCopy16(3, src[2], dest[2], 0x80);\n    }\n\n    if (TRUE)"
+      "new": "    if (TRUE)\n    {\n        DmaCopy16(3, src[0], dest[0], 0x40);\n    }\n\n    if (TRUE)\n    {\n        DmaCopy16(3, src[1], dest[1], 0x60);\n    }\n\n    if (TRUE)\n    {\n        src = gSapphireCoinRewardTilePtrs[1][sp0[1]];\n        dest = gSapphireCoinRewardTilePtrs[1][3];\n        if (TRUE)\n        {\n            DmaCopy16(3, src[0], dest[0], 0x40);\n        }\n        if (TRUE)\n        {\n            DmaCopy16(3, src[1], dest[1], 0x40);\n        }\n    }\n\n    if (TRUE)\n    {\n        src = gSapphireCoinRewardTilePtrs[2][sp0[2]];\n        dest = gSapphireCoinRewardTilePtrs[2][3];\n        if (TRUE)\n        {\n            DmaCopy16(3, src[0], dest[0], 0x40);\n        }\n\n        DmaCopy16(3, src[1], dest[1], 0x40);\n        if (TRUE)\n        {\n            DmaCopy16(3, src[2], dest[2], 0x40);\n        }\n    }\n}\n\nvoid AnimateSapphireHatchArrow(void)\n{\n    s16 index;\n    const u8 **src;\n    const u8 **dest;\n\n    index = 0;\n    if (gCurrentPinballGame->catchArrowPaletteActive > 0)\n        index = 1 - gCurrentPinballGame->hudBlinkPhase;\n\n    src = gSapphireHatchArrowTilePtrs[index];\n    dest = gSapphireHatchArrowTilePtrs[2];\n    if (TRUE)\n    {\n        DmaCopy16(3, src[0], dest[0], 0x40);\n    }\n\n    if (TRUE)\n    {\n        DmaCopy16(3, src[1], dest[1], 0x80);\n    }\n\n    if (TRUE)\n    {\n        DmaCopy16(3, src[2], dest[2], 0x80);\n        DmaCopy16(3, src[3], dest[3], 0x80);\n    }\n}\n\nvoid AnimateSapphireBumperArrowPalette(void)\n{\n    s16 index;\n    const u8 **src;\n    const u8 **dest;\n\n    index = 0;\n    if (gCurrentPinballGame->evoArrowPaletteActive > 0)\n        index = 1 - gCurrentPinballGame->hudBlinkPhase;\n\n    src = gSapphireBumperArrowTilePtrs[index];\n    dest = gSapphireBumperArrowTilePtrs[2];\n    if (TRUE)\n    {\n        DmaCopy16(3, src[1], dest[1], 0x80);\n    }\n\n    if (TRUE)\n    {\n        DmaCopy16(3, src[2], dest[2], 0x80);\n    }\n\n    if (TRUE)",
+      "eu": {
+        "old": "    if (gCurrentPinballGame->hudSpriteBaseY < 240)\n    {\n        DmaCopy16(3, src[0], dest[0], 0x40);\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY < 248)\n    {\n        DmaCopy16(3, src[1], dest[1], 0x60);\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 88)\n    {\n        src = gSapphireCoinRewardTilePtrs[1][sp0[1]];\n        dest = gSapphireCoinRewardTilePtrs[1][3];\n        if (gCurrentPinballGame->hudSpriteBaseY < 254)\n        {\n            DmaCopy16(3, src[0], dest[0], 0x40);\n        }\n        if (gCurrentPinballGame->hudSpriteBaseY < 262)\n        {\n            DmaCopy16(3, src[1], dest[1], 0x40);\n        }\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 96)\n    {\n        src = gSapphireCoinRewardTilePtrs[2][sp0[2]];\n        dest = gSapphireCoinRewardTilePtrs[2][3];\n        if (gCurrentPinballGame->hudSpriteBaseY < 264)\n        {\n            DmaCopy16(3, src[0], dest[0], 0x40);\n        }\n\n        DmaCopy16(3, src[1], dest[1], 0x40);\n        if (gCurrentPinballGame->hudSpriteBaseY > 104)\n        {\n            DmaCopy16(3, src[2], dest[2], 0x40);\n        }\n    }\n}\n\nvoid AnimateSapphireHatchArrow(void)\n{\n    s16 index;\n    TILE_PTRS_SRC_DEST_DECL;\n\n    index = 0;\n    if (gCurrentPinballGame->catchArrowPaletteActive > 0)\n        index = 1 - gCurrentPinballGame->hudBlinkPhase;\n\n    LANG5_SET_SRC_DEST(gSapphireHatchArrowTilePtrs, index, 2);\n    if (gCurrentPinballGame->hudSpriteBaseY < 256)\n    {\n        DmaCopy16(3, src[0], dest[0], 0x40);\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY >= 97 && gCurrentPinballGame->hudSpriteBaseY < 264)\n    {\n        DmaCopy16(3, src[1], dest[1], 0x80);\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 0x67)\n    {\n        DmaCopy16(3, src[2], dest[2], 0x80);\n        DmaCopy16(3, src[3], dest[3], 0x80);\n    }\n}\n\nvoid AnimateSapphireBumperArrowPalette(void)\n{\n    s16 index;\n    TILE_PTRS_SRC_DEST_DECL;\n\n    index = 0;\n    if (gCurrentPinballGame->evoArrowPaletteActive > 0)\n        index = 1 - gCurrentPinballGame->hudBlinkPhase;\n\n    LANG5_SET_SRC_DEST(gSapphireBumperArrowTilePtrs, index, 2);\n    if (gCurrentPinballGame->hudSpriteBaseY < 195)\n    {\n        DmaCopy16(3, src[1], dest[1], 0x80);\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 30)\n    {\n        DmaCopy16(3, src[2], dest[2], 0x80);\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 38)",
+        "new": "    if (TRUE)\n    {\n        DmaCopy16(3, src[0], dest[0], 0x40);\n    }\n\n    if (TRUE)\n    {\n        DmaCopy16(3, src[1], dest[1], 0x60);\n    }\n\n    if (TRUE)\n    {\n        src = gSapphireCoinRewardTilePtrs[1][sp0[1]];\n        dest = gSapphireCoinRewardTilePtrs[1][3];\n        if (TRUE)\n        {\n            DmaCopy16(3, src[0], dest[0], 0x40);\n        }\n        if (TRUE)\n        {\n            DmaCopy16(3, src[1], dest[1], 0x40);\n        }\n    }\n\n    if (TRUE)\n    {\n        src = gSapphireCoinRewardTilePtrs[2][sp0[2]];\n        dest = gSapphireCoinRewardTilePtrs[2][3];\n        if (TRUE)\n        {\n            DmaCopy16(3, src[0], dest[0], 0x40);\n        }\n\n        DmaCopy16(3, src[1], dest[1], 0x40);\n        if (TRUE)\n        {\n            DmaCopy16(3, src[2], dest[2], 0x40);\n        }\n    }\n}\n\nvoid AnimateSapphireHatchArrow(void)\n{\n    s16 index;\n    TILE_PTRS_SRC_DEST_DECL;\n\n    index = 0;\n    if (gCurrentPinballGame->catchArrowPaletteActive > 0)\n        index = 1 - gCurrentPinballGame->hudBlinkPhase;\n\n    LANG5_SET_SRC_DEST(gSapphireHatchArrowTilePtrs, index, 2);\n    if (TRUE)\n    {\n        DmaCopy16(3, src[0], dest[0], 0x40);\n    }\n\n    if (TRUE)\n    {\n        DmaCopy16(3, src[1], dest[1], 0x80);\n    }\n\n    if (TRUE)\n    {\n        DmaCopy16(3, src[2], dest[2], 0x80);\n        DmaCopy16(3, src[3], dest[3], 0x80);\n    }\n}\n\nvoid AnimateSapphireBumperArrowPalette(void)\n{\n    s16 index;\n    TILE_PTRS_SRC_DEST_DECL;\n\n    index = 0;\n    if (gCurrentPinballGame->evoArrowPaletteActive > 0)\n        index = 1 - gCurrentPinballGame->hudBlinkPhase;\n\n    LANG5_SET_SRC_DEST(gSapphireBumperArrowTilePtrs, index, 2);\n    if (TRUE)\n    {\n        DmaCopy16(3, src[1], dest[1], 0x80);\n    }\n\n    if (TRUE)\n    {\n        DmaCopy16(3, src[2], dest[2], 0x80);\n    }\n\n    if (TRUE)"
+      }
     },
     {
       "note": "PORT : gate caméra (hudSpriteBaseY) ouvert — les écritures sont des art boards en coordonnées monde (tables de pointeurs fixes, zéro référence caméra dans le fichier) ; le culling caméra GBA n'a plus de sens avec YV gelé (Axe C).",
       "old": "    if (gCurrentPinballGame->hudSpriteBaseY < 264)\n    {\n        DmaCopy16(3, src[0], dest[0], 0x60);\n    }\n    DmaCopy16(3, src[1], dest[1], 0x60);\n    DmaCopy16(3, src[2], dest[2], 0x60);\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 120)\n    {\n        src = gSapphireEvoArrowTilePtrs[1][sp0[1]];\n        dest = gSapphireEvoArrowTilePtrs[1][4];\n        DmaCopy16(3, src[0], dest[0], 0x60);\n        DmaCopy16(3, src[1], dest[1], 0x60);\n        DmaCopy16(3, src[2], dest[2], 0x60);\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 136) {",
-      "new": "    if (TRUE)\n    {\n        DmaCopy16(3, src[0], dest[0], 0x60);\n    }\n    DmaCopy16(3, src[1], dest[1], 0x60);\n    DmaCopy16(3, src[2], dest[2], 0x60);\n\n    if (TRUE)\n    {\n        src = gSapphireEvoArrowTilePtrs[1][sp0[1]];\n        dest = gSapphireEvoArrowTilePtrs[1][4];\n        DmaCopy16(3, src[0], dest[0], 0x60);\n        DmaCopy16(3, src[1], dest[1], 0x60);\n        DmaCopy16(3, src[2], dest[2], 0x60);\n    }\n\n    if (TRUE) {"
+      "new": "    if (TRUE)\n    {\n        DmaCopy16(3, src[0], dest[0], 0x60);\n    }\n    DmaCopy16(3, src[1], dest[1], 0x60);\n    DmaCopy16(3, src[2], dest[2], 0x60);\n\n    if (TRUE)\n    {\n        src = gSapphireEvoArrowTilePtrs[1][sp0[1]];\n        dest = gSapphireEvoArrowTilePtrs[1][4];\n        DmaCopy16(3, src[0], dest[0], 0x60);\n        DmaCopy16(3, src[1], dest[1], 0x60);\n        DmaCopy16(3, src[2], dest[2], 0x60);\n    }\n\n    if (TRUE) {",
+      "eu": {
+        "old": "    if (gCurrentPinballGame->hudSpriteBaseY < 264) \\\n    { \\\n        DmaCopy16(3, src[0], dest[0], 0x60); \\\n    } \\\n    DmaCopy16(3, src[1], dest[1], 0x60); \\\n    DmaCopy16(3, src[2], dest[2], 0x60); \\\n \\\n    if (gCurrentPinballGame->hudSpriteBaseY > 120) \\\n    { \\\n        src = gSapphireEvoArrowTilePtrs##lang[1][sp0[1]]; \\\n        dest = gSapphireEvoArrowTilePtrs##lang[1][4]; \\\n        DmaCopy16(3, src[0], dest[0], 0x60); \\\n        DmaCopy16(3, src[1], dest[1], 0x60); \\\n        DmaCopy16(3, src[2], dest[2], 0x60); \\\n    } \\\n \\\n    if (gCurrentPinballGame->hudSpriteBaseY > 136) { \\",
+        "new": "    if (TRUE) \\\n    { \\\n        DmaCopy16(3, src[0], dest[0], 0x60); \\\n    } \\\n    DmaCopy16(3, src[1], dest[1], 0x60); \\\n    DmaCopy16(3, src[2], dest[2], 0x60); \\\n \\\n    if (TRUE) \\\n    { \\\n        src = gSapphireEvoArrowTilePtrs##lang[1][sp0[1]]; \\\n        dest = gSapphireEvoArrowTilePtrs##lang[1][4]; \\\n        DmaCopy16(3, src[0], dest[0], 0x60); \\\n        DmaCopy16(3, src[1], dest[1], 0x60); \\\n        DmaCopy16(3, src[2], dest[2], 0x60); \\\n    } \\\n \\\n    if (TRUE) { \\"
+      }
     },
     {
       "note": "PORT : gate caméra (hudSpriteBaseY) ouvert — les écritures sont des art boards en coordonnées monde (tables de pointeurs fixes, zéro référence caméra dans le fichier) ; le culling caméra GBA n'a plus de sens avec YV gelé (Axe C).",
       "old": "    if (gCurrentPinballGame->hudSpriteBaseY < 264)\n    {\n        DmaCopy16(3, src[0], dest[0], 0x60);\n    }\n\n    DmaCopy16(3, src[1], dest[1], 0x60);\n    DmaCopy16(3, src[2], dest[2], 0x60);\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 120)\n    {\n        src = gSapphireGetArrowTilePtrs[1][sp0[1]];\n        dest = gSapphireGetArrowTilePtrs[1][4];\n        DmaCopy16(3, src[0], dest[0], 0x40);\n        DmaCopy16(3, src[1], dest[1], 0x40);\n        DmaCopy16(3, src[2], dest[2], 0x60);\n    }\n\n    if (gCurrentPinballGame->hudSpriteBaseY > 136)",
-      "new": "    if (TRUE)\n    {\n        DmaCopy16(3, src[0], dest[0], 0x60);\n    }\n\n    DmaCopy16(3, src[1], dest[1], 0x60);\n    DmaCopy16(3, src[2], dest[2], 0x60);\n\n    if (TRUE)\n    {\n        src = gSapphireGetArrowTilePtrs[1][sp0[1]];\n        dest = gSapphireGetArrowTilePtrs[1][4];\n        DmaCopy16(3, src[0], dest[0], 0x40);\n        DmaCopy16(3, src[1], dest[1], 0x40);\n        DmaCopy16(3, src[2], dest[2], 0x60);\n    }\n\n    if (TRUE)"
+      "new": "    if (TRUE)\n    {\n        DmaCopy16(3, src[0], dest[0], 0x60);\n    }\n\n    DmaCopy16(3, src[1], dest[1], 0x60);\n    DmaCopy16(3, src[2], dest[2], 0x60);\n\n    if (TRUE)\n    {\n        src = gSapphireGetArrowTilePtrs[1][sp0[1]];\n        dest = gSapphireGetArrowTilePtrs[1][4];\n        DmaCopy16(3, src[0], dest[0], 0x40);\n        DmaCopy16(3, src[1], dest[1], 0x40);\n        DmaCopy16(3, src[2], dest[2], 0x60);\n    }\n\n    if (TRUE)",
+      "eu": {
+        "old": "    if (gCurrentPinballGame->hudSpriteBaseY < 264) \\\n    { \\\n        DmaCopy16(3, src[0], dest[0], 0x60); \\\n    } \\\n \\\n    DmaCopy16(3, src[1], dest[1], 0x60); \\\n    DmaCopy16(3, src[2], dest[2], 0x60); \\\n \\\n    if (gCurrentPinballGame->hudSpriteBaseY > 120) \\\n    { \\\n        src = gSapphireGetArrowTilePtrs##lang[1][sp0[1]]; \\\n        dest = gSapphireGetArrowTilePtrs##lang[1][4]; \\\n        DmaCopy16(3, src[0], dest[0], 0x40); \\\n        DmaCopy16(3, src[1], dest[1], 0x40); \\\n        DmaCopy16(3, src[2], dest[2], 0x60); \\\n    } \\\n \\\n    if (gCurrentPinballGame->hudSpriteBaseY > 136) \\",
+        "new": "    if (TRUE) \\\n    { \\\n        DmaCopy16(3, src[0], dest[0], 0x60); \\\n    } \\\n \\\n    DmaCopy16(3, src[1], dest[1], 0x60); \\\n    DmaCopy16(3, src[2], dest[2], 0x60); \\\n \\\n    if (TRUE) \\\n    { \\\n        src = gSapphireGetArrowTilePtrs##lang[1][sp0[1]]; \\\n        dest = gSapphireGetArrowTilePtrs##lang[1][4]; \\\n        DmaCopy16(3, src[0], dest[0], 0x40); \\\n        DmaCopy16(3, src[1], dest[1], 0x40); \\\n        DmaCopy16(3, src[2], dest[2], 0x60); \\\n    } \\\n \\\n    if (TRUE) \\"
+      }
     },
     {
       "note": "PORT : gate caméra (hudSpriteBaseY) ouvert — les écritures sont des art boards en coordonnées monde (tables de pointeurs fixes, zéro référence caméra dans le fichier) ; le culling caméra GBA n'a plus de sens avec YV gelé (Axe C).",
@@ -792,47 +843,54 @@
     {
       "note": "B2b : inclus EN PREMIER pour rediriger les symboles de donnees linguistiques vers les buffers lang_data (lang_data_redirect.h). Doit preceder toute declaration/lecture des symboles.",
       "old": "#include \"global.h\"",
-      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\""
+      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\"",
+      "eu": "skip"
     }
   ],
   "src/bonus_field_select.c": [
     {
       "note": "B2b : inclus EN PREMIER pour rediriger les symboles de donnees linguistiques vers les buffers lang_data (lang_data_redirect.h). Doit preceder toute declaration/lecture des symboles.",
       "old": "#include \"global.h\"",
-      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\""
+      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\"",
+      "eu": "skip"
     }
   ],
   "src/all_board_mode_change_and_debug_menu.c": [
     {
       "note": "B2b : inclus EN PREMIER pour rediriger les symboles de donnees linguistiques vers les buffers lang_data (lang_data_redirect.h). Doit preceder toute declaration/lecture des symboles.",
       "old": "#include \"global.h\"",
-      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\""
+      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\"",
+      "eu": "skip"
     }
   ],
   "src/main_board_catch_hatch_picker.c": [
     {
       "note": "B2b : inclus EN PREMIER pour rediriger les symboles de donnees linguistiques vers les buffers lang_data (lang_data_redirect.h). Doit preceder toute declaration/lecture des symboles.",
       "old": "#include \"global.h\"",
-      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\""
+      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\"",
+      "eu": "skip"
     }
   ],
   "src/main_board_catch_holes.c": [
     {
       "note": "B2b : inclus EN PREMIER pour rediriger les symboles de donnees linguistiques vers les buffers lang_data (lang_data_redirect.h). Doit preceder toute declaration/lecture des symboles.",
       "old": "#include \"global.h\"",
-      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\""
+      "new": "#include \"port/lang_data_redirect.h\"\n#include \"global.h\"",
+      "eu": "skip"
     }
   ],
   "data/rom_2.s": [
     {
       "note": "PORT : sprite set du texte WAS CAUGHT elargi 10 -> 11 slots (la phrase FR ' EST ATTRAPE ' = 11 s16 ; tiles 744-749 = zone scratch FX_BASE, protegees par le re-stamp par frame). L'EU a rebuilt les siens ; on elargit l'US. Les 2 premiers slots ajoutés restent blancs en EN (repli = codes 0).",
       "old": "gLegendaryCatchWasCaughtTextSpriteSet:: @ 0x086B1F78\n.2byte 10\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2d4, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2d6, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2d8, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2da, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2dc, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2de, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2e0, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2e2, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2e4, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2e6, paletteNum=PAL_IX_1",
-      "new": "gLegendaryCatchWasCaughtTextSpriteSet:: @ 0x086B1F78\n.2byte 11\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2d4, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2d6, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2d8, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2da, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2dc, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2de, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2e0, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2e2, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2e4, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2e6, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2e8, paletteNum=PAL_IX_1\n"
+      "new": "gLegendaryCatchWasCaughtTextSpriteSet:: @ 0x086B1F78\n.2byte 11\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2d4, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2d6, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2d8, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2da, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2dc, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2de, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2e0, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2e2, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2e4, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2e6, paletteNum=PAL_IX_1\n    packed_sprite_oaml x=0x0, y=0x0, spriteSize=SPRITE_SIZE_8x16, tileNum=0x2e8, paletteNum=PAL_IX_1\n",
+      "eu": "skip"
     },
     {
       "note": "B2b : bandeau MODE CAPTURE redirige vers le buffer lang_data (5 copies EU, un pack par langue). Macro LOCALE ici : inclure lang_data_redirect.h entier renommerait AUSSI les definitions de rom_2.s (gCaughtTextChars, gBonusSummaryTextTemplates) -> le repli anglais de lang_data.c deviendrait undefined ref. Seul ce symbole-là est lu par les deux call sites (gModeBannerTilemaps[2] dans main_board_catch_normal_and_jirachi_modes.c + slide dans all_board_banners.c, frame*0x21C0), jamais par nom en C.",
       "old": "gModeBannerTilemaps:: @ 0x086ACEF8",
-      "new": "#define gMainCatchModeBanner_Gfx gLangCatchModeBanner\ngModeBannerTilemaps:: @ 0x086ACEF8"
+      "new": "#define gMainCatchModeBanner_Gfx gLangCatchModeBanner\ngModeBannerTilemaps:: @ 0x086ACEF8",
+      "eu": "skip"
     }
   ],
   "include/gba/m4a_internal.h": [
