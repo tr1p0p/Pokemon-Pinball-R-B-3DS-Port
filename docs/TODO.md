@@ -1,6 +1,6 @@
 # TODO — suivi de session
 
-**Session courante** : beta N3DS — roadmap `arch/11` (R0 fait, R1 cuisson BG next)
+**Session courante** : **R1 cuisson BG** — prompt prêt : `docs/SESSION-R1-KICKOFF.md` (nouvelle session à ouvrir)
 **Dernière mise à jour** : 2026-11-09 (blocs S3 + beta ci-dessous)
 
 Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / décision requise

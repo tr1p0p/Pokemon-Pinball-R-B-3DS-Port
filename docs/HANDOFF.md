@@ -1,5 +1,9 @@
 # HANDOFF — Pokémon Pinball RS → 3DS · Session 2026-11-09 — **base EU = défaut du port, alpha → beta**
 
+> **PROCHAINE SESSION (R1) :** le prompt de démarrage prêt à coller est dans
+> **`docs/SESSION-R1-KICKOFF.md`** (cuisson BG par bande — lane R1 de
+> `arch/11`, jalon 0.6). Ouvrir une session neuve et coller ce prompt.
+
 > Lis aussi `docs/ARCHITECTURE.md` (carte des docs), `docs/arch/` (briques :
 > état/dette `arch/08`, **Partie B `arch/05-07`**, **plan de reprise
 > `arch/10`**), `docs/TODO.md` (suivi). PRATIQUES = règles du projet.
