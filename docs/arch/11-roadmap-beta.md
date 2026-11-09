@@ -1,0 +1,66 @@
+# 11 — Roadmap beta : de 0.5 à 1.0
+
+*Session 2026-11-09 — clôture alpha, diagnostic beta N3DS, évaluation des
+références rendu (`Refs/jvppbport/`, `Refs/pokepinballrsEU/pc/`).*
+*Companions : `04` (rendu/60fps), `05` §7 (mods & langues), `03` (split/mémoire), `08` (dette).*
+
+## 1. État du projet — version 0.5 (jugement utilisateur 2026-11-09)
+
+**Acquis (validés écran/utilisateur)** :
+- Base EU native = défaut du port (S3) : dex 5 langues, portraits, sprites,
+  écrans — bugs de traduction morts à la racine ; `.sav` EU acceptée ;
+- `.cia` installable N3DS (FBI) + `.3dsx` (Homebrew Menu) — **jouable** ;
+- rendu natif par bandes 240×448 (ruby « plutôt solide »), fallback VirtuaPPU,
+  94-patchs mur porté aux deux bases, oracle PPU + harness différentiel ;
+- identité ROM/IPS (classes A/B/C), extraction par contenu (98,2 %), packs
+  US `lang_data` (réactivables), variantes `MOD=plus_v1_1_6` (BASE=us) ;
+- audio m4a complet (chaîne JVPPBPort adaptée), 30 fps constants.
+
+**Constats beta N3DS (2026-11-09, audits sous-agents)** :
+| Constat | Diagnostic | Traitement |
+|---|---|---|
+| **Crash au bouton HOME** | `Platform_Shutdown()` vide → `gfxExit()` tue le GSP avec la command list GPU en vol (réf. emerald 3ds_video.c : « target deletion waits for queued GPU work »). Invisible sur Azahar. | ✅ **fixé le 2026-11-09** : workers PPU joints + `Platform3DS_Presenter_Exit` (RenderTargetDelete → TexDelete → C2D/C3D) + `romfsExit`. Persistance SRAM = P1 séparée (perte de partie, pas un crash) |
+| **« Grillage » des tiles qui se dessine** | H1 (forte) : 1 quad 8×8 par tuile à échelle **fractionnaire** (k=240/232) + UV aux bords sans inset → seams/liserés + backdrop qui transparaît ; Azahar (upscale) masque, LCD 1:1 montre. H2 (moyenne) : budget quads C2D dépassé (`gPortGpuDrops` à lire sur console). H3-H5 écartées par construction | **R1** (cuisson BG par bande) — le fix de fond, cf. §3 |
+| Rendu « plutôt mal » globalement | pas de cuisson (tout par-tuile/par-frame), pas de filtres, pas d'options | **R1 → R2** |
+
+## 2. Ce que les références apportent (audits 2026-11-09)
+
+| Réf. | Ce qu'elle est | À reprendre | À NE PAS reprendre |
+|---|---|---|---|
+| **JVPPBPort** (PC/Android SDL2, rendu logiciel, vue table entière) | le port le plus abouti « feature-wise » | **kit de hooks vue table** : streaming des 56 rangées de tiles + re-journal des lumières board réappliqué immédiatement (LE fix anti-clignotement), OAM 16 bits, caméra simulée −2048, HUD arraché du BG0, prolongement des bords, palette egg/Spoink privée, wobble ; **options intégrées à l'écran Options du jeu** (boxes style-GBA dessinées avec l'art du jeu, tabs, capture de touches) ; **pokédex pleine hauteur** (capture de pages rejouées + portraits décodés + tiroir tout-affiché + barre longue) ; **boards bonus** = écran GBA + table atténuée + cadre (zéro code spécifique) ; field select 2 miniatures ; photos de tables cuites (à refaire **in-process**, pas de fork) ; sortie propre : snapshot-save + SRAM atomique `.tmp`+rename ; tactile « cabinet » | ppu.c tel quel, couche SDL/android, filtres CPU lcd.c (LCD grid sur écran 3DS = non-sens), fork() pour cooks, suppositions PC (512 sprites, CPU infini). **Aucun gyro/3DS-keys** — à inventer |
+| **pokepinballrsEU `pc/`** (build natif Windows du décomp EU) | la référence « exactitude + options » | **rasteriseur par scanline** (aucun tile-objet → **aucune couture possible**) ; cache de lignes (rowKey : ne refetcher que les lignes sales) ; **interpolation de positions uniquement** (scroll BG + sprites, seuils de coupe MAX_BG_STEP 40 / MAX_SPRITE_STEP 32, tiles/palettes jamais interpolées) ; frame pool 2-5 + publish horodaté ; lowLatency (appliquer les registres d'affichage au début de la V-Blank = 1 frame gagnée) ; struct d'options plate + menu à pages/hints (ui.c) ; **menu/overlay dessinés avec l'art du jeu** (écran Options + fonte dex) ; side panels + minimap (1 frame/8) ; rumble → table de patterns transposable (gyro 3DS) | multi-worker (mono-thread chez nous), whole-table à 4 ré-exécutions/frame (hors budget 3DS), HLSL (Pica ≠ D3D), replay déterministe |
+
+**Convergence des deux références** : le « 1 quad par tuile » est le point faible commun
+identifié — leur réponse est le même geste : **composer des couches en buffers, plus jamais
+échantillonner par tuile**. C'est exactement la cuisson BG planifiée (`04` §6 levier 2).
+
+## 3. Lanes de la beta → 1.0
+
+| Lane | Contenu | Sources | Taille | Dépend |
+|---|---|---|---|---|
+| **R0 — quick fixes** (0.6) | ✅ sortie propre + boost N3DS (`CpuSpeed 804MHz`, `L2`, `core2` dans le RSF ; `osSetSpeedupEnable` à évaluer) ; à finir : lire `gPortGpuDrops`/`gPortGpuStats` **sur console** pendant le grillage (trancher H1/H2 en 1 min) | audit 3 | ~¼ s | — |
+| **R1 — cœur rendu : cuisson BG par bande** (0.6) | 1 texture par couche×bande (256×232 / 256×216), composée aux sémantiques GBA exactes (modèle scanline EU `FetchTextRow`), **invalidée par écriture VRAM** (mécanique memcmp+`palVersion` existante, étendue aux bandes ; garde **Q6** : Spheal/Kyogre réécrivent BG3 par frame) ; 1 quad/couche/bande (~10-100 au lieu de ~1700) ; scroll = offset texel entier. Tue le grillage + débloque 60fps | EU `pc/ppu.c` (rowKey, per-line IO), emerald offscreen, JVPPB streaming rows | 2-3 s | R0 |
+| **R2 — options, filtres, touches 3DS** (0.7) | struct plate d'options (modèle `settings.c`) ; **menu intégré à l'écran Options du jeu** à la JVPPBPort (boxes GBA avec l'art du jeu, fonte dex) ; touches : Circle Pad (bille ? non — bidons), C-Stick/ZL/ZR mappables, **gyro = tilt/nudge** (HID New3DS, option toggle) ; filtres réalisables Pica : NEAREST / linéaire / « sharp » via TEV + grille LCD légère optionnelle ; overlay texte (fonte dex) | JVPPB `screenmenu.c`+`ppu.c:849-1078`, EU `ui.c`/`settings.c` | 2-3 s | R1 |
+| **R3 — écrans UI** (0.7) | pokédex pleine hauteur (capture pages + portraits décodés + tiroir + barre longue) ; présentation boards bonus (GBA plein + table atténuée + cadre) ; field select 2 miniatures ; high scores empilés ; side panel bas d'écran (score/minimap 1 f/8) | JVPPB `layouts.c`/`pokedex.c:2575-2790` | 2-3 s | R1 (cook), R2 (options) |
+| **R4 — parité Sapphire** (0.6) | pass complète board sapphire (indicateurs, Zigzagoon, Seedot shop, machine hatch, boards bonus kyogre/spheal) avec harness `b3_compare` vs oracle ; ajuster `a4_budget_vram` (ruby-only aujourd'hui) | notre base | 1-2 s | R1 recommandé |
+| **R5 — mods/IPS** (0.8) | cf. `05` §7 : premier mod data → recettes (base-agnostique) ; variants `eu` des piles capacity ; arbitrage pack mod-text | `05` §7, F2/F3 | 2-4 s | — |
+| **R6 — 60fps + interpolation** (0.9) | présentation à chaque tick (budget libéré par R1) + interpolation balle/caméra façon EU `pc/video.c` (seuils de coupe, off = exact) ; tiers N3DS/O3DS | `04` §6, EU `pc/video.c` | 1-2 s | R1 |
+| **R7 — pérennité & 1.0** | persistance SRAM (P1 : flush `.sav`, RSF `DirectSdmcWrite`) ; engine ABI (06 §3) → `.pak`/SD ; doc joueur ; parité F5 (captures console vs oracle) ; packaging final | `06` §3, `05` §5 | 2 s | tout |
+
+**Jalons** : **0.6** = R0+R1+R4 (rendu propre + sapphire jouable) → **0.7** = R2+R3
+(options/filtres + écrans) → **0.8** = R5 mods → **0.9** = R6 60fps → **1.0** = R7.
+~12-17 sessions. Règle anti-dispersion : **une lane à la fois**, chaque lane livrée =
+build vert + verdict écran utilisateur + doc à jour ; pas d'intersection R1×R3 avant 0.6.
+
+## 4. Découvertes de session (à ne pas perdre)
+
+- Le streaming des rangées de tiles GBA (22 rangées rotating sur 56, wrap `(r+10)%22`)
+  et le re-journal des tuiles « allumées » (JVPPB `staticview.c`) expliquent des
+  comportements jusqu'ici mystérieux du board — à réutiliser pour R1/R4 ;
+- les registres IO **par scanline** (blend/mosaic mid-frame) existent dans ce jeu
+  (panneau boutique, barres de cutscene) : toute cuisson doit capturer par ligne et
+  couper les bandes aux changements (EU `gba_bios.c CaptureLine`) ;
+- ArcTan2 au rounding exact du BIOS conditionne le cap de vitesse de balle
+  (JVPPB `bios.c`) — notre `gba_bios.c` à vérifier sur ce point (R4) ;
+- nos probes perf + stub GDB :34567 restent le banc de mesure ; re-mesurer sur
+  board après R1.

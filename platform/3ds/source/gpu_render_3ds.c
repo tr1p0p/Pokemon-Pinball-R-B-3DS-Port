@@ -77,6 +77,7 @@ static int sObjXOff;
 static int sCanvasW;   /* largeur canvas (clip X des sprites table) */
 
 static C3D_Tex sAtlas;
+static int sAtlasReady;
 static Tile sTiles[CACHE_COUNT];
 static uint16_t sHash[HASH_COUNT];
 static uint32_t sUsed;
@@ -570,10 +571,20 @@ static void drawStagedObjs(int prio, int worldY0, float sx, float sy, int page) 
     }
 }
 
+void GpuRender_Exit(void) {
+    /* Sortie propre (beta N3DS) : libérer l'atlas (tas linéaire) — appelé
+     * APRÈS C2D_Fini/attente GPU, ordre emerald (3ds_video.c). */
+    if (sAtlasReady) {
+        C3D_TexDelete(&sAtlas);
+        sAtlasReady = 0;
+    }
+}
+
 bool GpuRender_Init(void) {
     unsigned i;
     if (!C3D_TexInit(&sAtlas, ATLAS_SIZE, ATLAS_SIZE, GPU_RGBA5551))
         return false;
+    sAtlasReady = 1;
     C3D_TexSetFilter(&sAtlas, GPU_NEAREST, GPU_NEAREST);
     C3D_TexSetWrap(&sAtlas, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
     for (i = 0; i < 64; i++) {

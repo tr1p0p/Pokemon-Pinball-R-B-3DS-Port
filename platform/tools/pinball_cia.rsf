@@ -42,10 +42,13 @@ AccessControlInfo:
   CanShareDeviceMemory          : true
   RunnableOnSleep               : false
   SpecialMemoryArrange          : true
-  SystemModeExt                 : Legacy # profils N3DS (804MHz/L2) = lane 04 §6, pas ici
-  CpuSpeed                      : 268MHz # parité avec les tests Azahar
-  EnableL2Cache                 : false
-  CanAccessCore2                : false
+  SystemModeExt                 : Legacy
+  # Beta N3DS (2026-11-09) : boost console — ignoré par une Old3DS.
+  # Le chemin natif construit ~1700 quads/bande côté CPU : 804 MHz + L2
+  # aident directement ; core2 = worker PPU (déjà géré dans mode1.c).
+  CpuSpeed                      : 804MHz # 268MHz(Default)/804MHz
+  EnableL2Cache                 : true
+  CanAccessCore2                : true
   IORegisterMapping:
    - 1ff00000-1ff7ffff   # DSP memory
   MemoryMapping:

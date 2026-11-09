@@ -188,6 +188,7 @@ int main(int argc, char** argv) {
     mainLoop();
 
     Platform_Shutdown();
+    romfsExit(); /* parité TMC : démonter le romfs même absent */
     gfxExit();
     return 0;
 }

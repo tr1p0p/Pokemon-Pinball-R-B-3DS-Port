@@ -1,7 +1,7 @@
 # TODO — suivi de session
 
-**Session courante** : S3 build EU (2026-11-09) — verdict runtime en cours
-**Dernière mise à jour** : 2026-11-09 (bloc S3 ci-dessous)
+**Session courante** : beta N3DS — roadmap `arch/11` (R0 fait, R1 cuisson BG next)
+**Dernière mise à jour** : 2026-11-09 (blocs S3 + beta ci-dessous)
 
 Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / décision requise
 
@@ -74,6 +74,35 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / dé
 - [ ] **Lane 60fps** (`04` §6, étapes 0-3) : mesure sur board (sondes
   existantes), cuisson BG par bande, interpolation balle/caméra
   (prior art `Refs/pokepinballrsEU/pc/video.c`), tiers N3DS/O3DS.
+
+---
+
+## Session 2026-11-09 (3) — beta N3DS : diagnostics + roadmap `arch/11` ✅
+
+Retour du terrain (.cia N3DS) + audits sous-agents (JVPPBPort, EU `pc/`,
+notre chaîne présentation) → **`docs/arch/11-roadmap-beta.md`** (0.5 → 1.0,
+lanes R0-R7, jalons 0.6/0.7/0.8/0.9/1.0).
+
+- [x] **Crash HOME diagnostiqué ET fixé** : `Platform_Shutdown()` vide →
+  GPU tué avec command list en vol (réf. emerald). Fix : workers PPU joints
+  (`virtuappu_mode1_shutdown_workers`, premier appel de son histoire) +
+  `Platform3DS_Presenter_Exit` (RenderTargetDelete attend le GPU → TexDelete
+  → C2D/C3D) + `GpuRender_Exit` (atlas) + `romfsExit`. Builds verts, cia
+  régénérée — **à re-tester sur console**.
+- [x] **Boost N3DS du .cia** : RSF `CpuSpeed 804MHz` + `EnableL2Cache` +
+  `CanAccessCore2` (ignoré par O3DS).
+- [x] **« Grillage » diagnostiqué** : H1 forte = seams de quads par tuile à
+  échelle fractionnaire (k=240/232, UV sans inset) ; H2 = budget quads.
+  Fix de fond = **R1 cuisson BG par bande** (convergence des 2 refs :
+  composer des couches, ne jamais échantillonner par tuile). H2 à trancher
+  en 1 min sur console (`gPortGpuDrops`).
+- [x] **Évaluations références** consignées dans `11` §2 : JVPPBPort
+  (port PC/Android — kit hooks table entière, options intégrées à l'écran
+  Options, pokédex capture/relayout, bonus = GBA+table atténuée) ; EU `pc/`
+  (scanline sans tiles-objets, interp positions-only + seuils de coupe,
+  options plate, menu avec l'art du jeu).
+- [ ] **Prochaine lane = R1** (cuisson BG, 2-3 sessions) puis R4 (Sapphire)
+  → jalon **0.6**.
 
 ---
 

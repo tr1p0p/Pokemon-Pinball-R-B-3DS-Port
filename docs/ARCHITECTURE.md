@@ -25,7 +25,8 @@ est recompilée pour l'ARM11 ; la couche `platform/` remplace le hardware GBA
 | [`arch/07-extraction-eu-gbarecomp.md`](arch/07-extraction-eu-gbarecomp.md) | **Partie B/3** : extraction ROM Europe par décompilation gbarecomp vs base US (mesures + workflow) |
 | [`arch/08-etat-dette-et-outils.md`](arch/08-etat-dette-et-outils.md) | État, journal des sessions, dette ouverte, outils |
 | [`arch/09-session-2026-10-30-extraction-eu.md`](arch/09-session-2026-10-30-extraction-eu.md) | **Session 2026-10-30 (Partie B)** : extraction EU réalisée → 5 packs de langues générés, outils, structures EU mesurées, hypothèses, **plan d'intégration B2b** |
-| [`arch/10-plan-couverture-traductions-eu.md`](arch/10-plan-couverture-traductions-eu.md) | **Plan de reprise** : couverture réelle des traductions EU (banques par langue), bugs ouverts (corruption, mélange d'espèces, `.sav` US/EU), étapes 1→5 |
+| [`arch/10-plan-couverture-traductions-eu.md`](arch/10-plan-couverture-traductions-eu.md) | **Plan de reprise** : couverture réelle des traductions EU (banques par langue), bugs ouverts (corruption, mélange d'espèces, `.sav` US/EU), étapes 1→5 — *largement supplanté par la base EU native (S3)* |
+| [`arch/11-roadmap-beta.md`](arch/11-roadmap-beta.md) | **ROADMAP 0.5 → 1.0** (2026-11-09) : état beta N3DS, diagnostics (crash HOME fixé, grillage → R1 cuisson BG), évaluations JVPPBPort / pokepinballrsEU `pc/`, lanes R0-R7 + jalons 0.6/0.7/0.8/0.9/1.0 |
 
 ## 3. Les deux moitiés du projet
 

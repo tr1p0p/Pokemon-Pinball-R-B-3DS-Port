@@ -96,22 +96,16 @@
    → **alpha → beta** (restent des bugs d'affichage, dette `08`).
    **Livré aussi** : cible `build.sh cia` (makerom + `pinball_cia.rsf`,
    4,5 Mo — installable FBI sur N3DS, `.sav` EU en `/3ds/pinball.sav`).
-7. **Prochaine couche — mods/IPS + beta (ordre)** :
-   a. **Beta N3DS** : le joueur consigne sur le temps long les bugs
-      d'affichage restants (dette `08`) + régressions éventuelles —
-      reproduction Azahar + GDB au fil des sessions. `.sav` EU sur la
-      carte SD (`/3ds/pinball.sav`).
-   b. **Campagne mods/IPS** (`05` §7) : premier mod data → recettes
-      (mécanisme F2 réutilisable tel quel, base-agnostique) ; capacity
-      patches → générer les variants `eu` des piles (mécanisme S3 prouvé) ;
-      arbitrer « pack mod text » vs `BASE=us` (05 §7.3) au premier cas.
-   c. **Boards (S/R1)** : lane inchangée — le mur existe désormais sur les
-      deux bases ; les diffs fonctionnels des mods restent calculés contre
-      l'US (référence scène).
-   d. **Lane 60fps** (`04` §6) : étape 0 (mesure board) → cuisson BG →
-      interpolation balle/caméra.
-   e. L'ex-« vague 2 » (slot_options ×5, HUD ×5, tri des 102 banques) est
-      **obsolète** : couvert nativement par la base EU — ne PAS faire.
+7. **Prochaine couche — roadmap beta (`arch/11`)** :
+   a. **R1 cuisson BG par bande** (2-3 s) — tue le « grillage » + débloque
+      la 60fps ; invalidation par écriture VRAM (garde Q6 Spheal/Kyogre),
+      registres par ligne pour les coupes ;
+   b. **R4 parité Sapphire** (1-2 s) → jalon **0.6** ;
+   c. R2 options/filtres/touches 3DS + gyro (tilt console), R3 écrans UI
+      (pokédex à la JVPPBPort, bonus, field select) → jalon **0.7** ;
+   d. R5 mods/IPS (05 §7) → 0.8 ; R6 60fps/interpolation → 0.9 ;
+   e. R7 persistance SRAM + engine ABI + parité F5 → **1.0**.
+   (Détail, sources et tailles : `docs/arch/11-roadmap-beta.md`.)
 
 
 ## 1. RÉSULTAT DE LA SESSION

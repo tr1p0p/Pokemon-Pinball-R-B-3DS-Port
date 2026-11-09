@@ -10,6 +10,7 @@
 
 /* Atlas + caches. À appeler après C2D_Prepare(). false = fallback PPU. */
 bool GpuRender_Init(void);
+void GpuRender_Exit(void);
 
 /* Appelé une fois par frame (après C3D_FrameBegin, avant le premier
  * DrawScene) : réinitialise l'atlas plein. SYNCDRAW garantit que la frame

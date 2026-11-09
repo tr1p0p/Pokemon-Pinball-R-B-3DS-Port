@@ -18,6 +18,9 @@
 #include "port/frame_pacer.h"
 #include "view/view_policy.h"
 #include "virtuappu.h"
+#include "cpu/mode1.h"
+
+extern void Platform3DS_Presenter_Exit(void); /* presenter_3ds.c */
 #include "audio_port.h"
 #include "cpu/mode1.h"
 
@@ -212,7 +215,13 @@ void Platform_Init(void) {
 }
 
 void Platform_Shutdown(void) {
-    /* Rien a liberer : toute la memoire est statique. */
+    /* Sortie propre (beta N3DS 2026-11-09 : crash au HOME).
+     * 1. joindre les workers PPU (repli VirtuaPPU ; inoffensif sinon) ;
+     * 2. démonter le GPU en attendant les commandes en vol (emerald :
+     *    « Target deletion waits for queued GPU work before buffers
+     *    are freed ») — AVANT le gfxExit() de main_3ds.c. */
+    virtuappu_mode1_shutdown_workers();
+    Platform3DS_Presenter_Exit();
 }
 
 int Platform_PumpServices(void) {

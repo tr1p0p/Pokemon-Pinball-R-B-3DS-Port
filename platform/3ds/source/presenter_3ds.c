@@ -181,6 +181,24 @@ static void configureAbgrTexEnv(void) {
     C3D_TexEnvColor(env, C2D_Color32(0, 0, 255, 255));
 }
 
+void Platform3DS_Presenter_Exit(void) {
+    /* Sortie propre (beta N3DS 2026-11-09 : crash au HOME) — l'ordre
+     * d'emerald (3ds_video.c:11327) : le delete du render target ATTEND
+     * les commandes GPU en vol avant toute libération ; puis textures
+     * VRAM, C2D, atlas (tas linéaire), C3D. gfxExit() ne doit jamais
+     * tuer le GSP avec une command list active. */
+    if (!sGpuReady)
+        return;
+    if (sTargetTop) { C3D_RenderTargetDelete(sTargetTop); sTargetTop = NULL; }
+    if (sTargetBot) { C3D_RenderTargetDelete(sTargetBot); sTargetBot = NULL; }
+    C3D_TexDelete(&sFrameTex);
+    C3D_TexDelete(&sBandTex1);
+    C2D_Fini();
+    GpuRender_Exit();
+    C3D_Fini();
+    sGpuReady = 0;
+}
+
 static int gpuInit(void) {
     if (!C3D_Init(C3D_DEFAULT_CMDBUF_SIZE)) {
         printf("PHASE_C: C3D_Init KO, repli blit CPU\n");
