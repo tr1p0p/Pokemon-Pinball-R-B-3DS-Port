@@ -52,6 +52,12 @@ identifié — leur réponse est le même geste : **composer des couches en buff
 ~12-17 sessions. Règle anti-dispersion : **une lane à la fois**, chaque lane livrée =
 build vert + verdict écran utilisateur + doc à jour ; pas d'intersection R1×R3 avant 0.6.
 
+**Prompts de démarrage** (à coller dans une session neuve au moment d'ouvrir
+la lane) : `docs/SESSION-R1-KICKOFF.md`, `-R4-`, `-R2-`, `-R3-`, `-R5-`,
+`-R6-`, `-R7-` (un fichier par lane, dans l'ordre d'exécution R1 → R4 →
+R2 → R3 → R5 → R6 → R7 ; l'état « 30 s » de chaque fichier suppose les
+prérequis livrés — le rafraîchir si la réalité a divergé).
+
 ## 4. Découvertes de session (à ne pas perdre)
 
 - Le streaming des rangées de tiles GBA (22 rangées rotating sur 56, wrap `(r+10)%22`)
