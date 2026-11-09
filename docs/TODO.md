@@ -1,7 +1,7 @@
 # TODO — suivi de session
 
-**Session courante** : **roadmap D→R1→R4→R2→R3→R5→R6→R7** — kickoffs prêts : `docs/SESSION-D-KICKOFF.md` + `docs/SESSION-R{1,4,2,3,5,6,7}-KICKOFF.md` (une session neuve par lane ; D = outil transversal, ordre dans `arch/11`)
-**Dernière mise à jour** : 2026-11-09 (blocs S3 + beta ci-dessous)
+**Session courante** : **roadmap D ✅ → R1 → R4 → R2 →R3→R5→R6→R7** — kickoffs prêts : `docs/SESSION-D-KICKOFF.md` + `docs/SESSION-R{1,4,2,3,5,6,7}-KICKOFF.md` (une session neuve par lane ; D = outil transversal, ordre dans `arch/11`)
+**Dernière mise à jour** : 2026-11-09 (bloc lane D + S3 + beta ci-dessous)
 
 Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / décision requise
 
@@ -74,6 +74,52 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / dé
 - [ ] **Lane 60fps** (`04` §6, étapes 0-3) : mesure sur board (sondes
   existantes), cuisson BG par bande, interpolation balle/caméra
   (prior art `Refs/pokepinballrsEU/pc/video.c`), tiers N3DS/O3DS.
+
+---
+
+## Session 2026-11-09 (4) — lane D : build debug / warp training ✅
+
+- [x] **`DEBUG=1`** (`build.sh`) : macro `-DPORT_DEBUG` + pile
+  `platform/common/port/patches_debug.json` (dual-tree : motifs `eu`/`us`
+  pour `src/main.c`, 136 éd. EU / 162 US, 0 échec). Garde dure :
+  `DEBUG=1` incompatible avec `MOD=` (ils partagent le 3e argument
+  d'`apply_port_patches.py`).
+- [x] **Warp training** (`platform/common/port/trainer.c`, inert sans la
+  macro) : au boot (ancre `main.c` après `InitGame()`, insert `Port_DebugBoot`
+  — jamais `PLATFORM_PC`), lecture `sdmc:/3ds/pinball_debug.cfg`
+  (`field=` nom ou 0-7, `mode=none|catch|hatch|evo|travel|jirachi|
+  bonus_hole|boss_hole`, `lang=` EU, `seed=`) → pose
+  `selectedField`/`tempField`/`isBonusField`/`continueFromSave` (modèle
+  `ApplyRunHeader` de `pc/hooks.c`) + `SetMainGameState(STATE_GAME_MAIN)` =
+  skip boot screens. Demande de mode au board-ready (condition exacte de
+  `PcHook_LoopTop` : `subState==1` + `MAIN_BOARD_STATE_DEFAULT` + champs
+  principaux), port de `StartTrainingMode` (Évolution injecte Ralts).
+  `.cfg` absent = retour 0 → boot normal strictement identique.
+- [x] **Menu debug natif armé** : combo SELECT+↑+R →
+  `gMain.modeChangeFlags ^= MODE_CHANGE_DEBUG` (bit x4, jamais levé par le
+  retail), pollé par `Port_DebugPoll()` depuis `Port_FrameHook` — donc sans
+  patch supplémentaire. **Fix racine au passage** : `gIoMem` (KEYINPUT)
+  initialisé à `0x03FF` (« rien pressé ») — memset 0 = « toutes touches
+  pressées » sur la frame 1, le combo s'armait tout seul au boot (et les
+  écrans « appuyez sur une touche » voyaient une frappe fantôme universelle).
+- [x] **Garde SRAM** : `gPortSramGuard` (`gba_ram.c`), posée au warp ;
+  **R7 devra le tester avant d'écrire le `.sav`** (note posée dans `arch/11`
+  R7).
+- [x] **Trace** : console (`printf`) + `sdmc:/3ds/pinball_debug.log`
+  (Azahar ne route pas l' stdout de l'app — limite connue du repo).
+- [x] **Builds verts** : `DEBUG=1` EU 78/78 + US 77/77 ; build standard
+  (DEBUG unset) = 135 éd. (sans la pile debug) et **zéro symbole debug dans
+  l'ELF** (`trainer.o` vide, `gPortSramGuard` GC-d ; `game_loop.o` disassembly
+  identique à HEAD).
+- [x] **Validation** (harnais `platform/tools/azahar_debug.sh`, 2 bases) :
+  warps **8/8 boards** (logs `field_*`, state = board principal su capture) ;
+  modes **7/7** (board states 4/5/6/7/8/2/3 su log, captures `m2_*` = field
+  seul, sapphire jouable) ; boot nomal sans `.cfg` (capture `no_cfg_boot`) ;
+  **`.sav` sha256 `cdc8936c…` unchanged** = rien sauvegardé en training ;
+  combo SELECT+↑+R = menu debug natif OK à la console (verdict du user à la
+  N3DS/Azahar — la injection `heldKeys` via stub GDB se ne retoured pas,
+  `shortcut:` combo = poll-only, upgrade = tester GDB si le menu se misarme).
+- Non commité : lane R1 in progress (`bg_cook_3ds.c/h` + `gpu_render_3ds.c/h`).
 
 ---
 

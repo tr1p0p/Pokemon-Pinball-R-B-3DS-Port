@@ -25,6 +25,14 @@ centre — on le rend première classe.
 - Déjà dans le binaire : sapphire complet (code+data décomp), boards bonus
   dusclops/kecleon/kyogre/groudon/rayquaza/spheal compilés (hors-jeu par
   dette L3/scènes — `03` §6).
+- **Lane D LIVRÉE (outil transversal)** : `DEBUG=1 ./platform/tools/build.sh
+  all` = build debug — warp direct vers `field=sapphire` (+ les 7 autres
+  boards) et modes `mode=catch|hatch|evo|travel|jirachi|bonus_hole|boss_hole`
+  via `sdmc:/3ds/pinball_debug.cfg` (trace `sdmc:/3ds/pinball_debug.log`),
+  skip des boot screens, combo SELECT+↑+R = menu debug natif du jeu,
+  garde `gPortSramGuard` (rien de sauvegardé en training) —
+  `docs/SESSION-D-KICKOFF.md`. Sert directement pour parcourir sapphire et
+  les boards bonus sans l'intro ni le field select.
 
 ### Lecture obligatoire (ordre)
 

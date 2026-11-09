@@ -1,11 +1,14 @@
 # HANDOFF — Pokémon Pinball RS → 3DS · Session 2026-11-09 — **base EU = défaut du port, alpha → beta**
 
-> **PROCHAINES SESSIONS (roadmap `arch/11`, ordre D → R1 → R4 → R2 → R3 → R5
-> → R6 → R7) :** les prompts de démarrage prêts à coller sont dans
-> **`docs/SESSION-D-KICKOFF.md`** (build debug/training — outil transversal,
-> n'importe quand) puis **`docs/SESSION-Rn-KICKOFF.md`** (R1, R4, R2, R3,
-> R5, R6, R7). Ouvrir une session neuve et coller le prompt de la lane
-> suivante.
+> **PROCHAINES SESSIONS (roadmap `arch/11`, ordre D ✅ → R1 → R4 → R2 → R3
+> → R5 → R6 → R7) :** les prompts de démarrage prêts à coller sont dans
+> **`docs/SESSION-Rn-KICKOFF.md`** (R1, R4, R2, R3, R5, R6, R7).
+> **Lane D LIVRÉE** : `DEBUG=1 ./platform/tools/build.sh all` = build debug
+> (warp vers les 8 boards + 7 modes via `sdmc:/3ds/pinball_debug.cfg`, skip
+> boot screens, combo SELECT+↑+R = menu debug natif du jeu, trace
+> `sdmc:/3ds/pinball_debug.log`, garde `gPortSramGuard`) — cf.
+> `docs/SESSION-D-KICKOFF.md`. Ouvrir une session neuve et coller le prompt
+> de la lane suivante (R1).
 
 > Lis aussi `docs/ARCHITECTURE.md` (carte des docs), `docs/arch/` (briques :
 > état/dette `arch/08`, **Partie B `arch/05-07`**, **plan de reprise
@@ -103,7 +106,24 @@
    → **alpha → beta** (restent des bugs d'affichage, dette `08`).
    **Livré aussi** : cible `build.sh cia` (makerom + `pinball_cia.rsf`,
    4,5 Mo — installable FBI sur N3DS, `.sav` EU en `/3ds/pinball.sav`).
-7. **Prochaine couche — roadmap beta (`arch/11`)** :
+7. **Lane D — build debug / warp training (2026-11-09) : LIVRÉE** :
+   `DEBUG=1 ./platform/tools/build.sh all` → `-DPORT_DEBUG` + pile
+   `patches_debug.json` (1 édition `src/main.c` dual-tree, ancre après
+   `InitGame()` — **jamais `PLATFORM_PC`**) ; `platform/common/port/
+   trainer.c` (inert sans la macro) lit `sdmc:/3ds/pinball_debug.cfg`
+   (`field=` 0-7 ou nom, `mode=` 7 modes, `lang=` EU, `seed=`) et warp
+   direct en `STATE_GAME_MAIN` (modèle `ApplyRunHeader` de
+   `Refs/pokepinballrsEU/pc/hooks.c`) ; le mode part quand le board est
+   prêt (`subState==1` + `MAIN_BOARD_STATE_DEFAULT`, champs 0-1) ;
+   combo **SELECT+↑+R** = menu debug **natif** (`MODE_CHANGE_DEBUG`) ;
+   trace `sdmc:/3ds/pinball_debug.log` ; garde **`gPortSramGuard`**
+   (`gba_ram.c`) = rien de sauvegardé en training, **R7 devra la
+   tester avant d'écrire le `.sav`**. `.cfg` absent = boot normal
+   identique. Fix racine associé : KEYINPUT (`gIoMem+0x130`) initialisé à
+   `0x03FF` — avant, la frame 1 voyait « toutes touches pressées » (combo
+   armé au boot). Builds verts DEBUG : EU 78/78, US 77/77 ; build standard
+   inchangé (135 éd., aucun symbole debug dans l'ELF).
+8. **Prochaine couche — roadmap beta (`arch/11`)** :
    a. **R1 cuisson BG par bande** (2-3 s) — tue le « grillage » + débloque
       la 60fps ; invalidation par écriture VRAM (garde Q6 Spheal/Kyogre),
       registres par ligne pour les coupes ;

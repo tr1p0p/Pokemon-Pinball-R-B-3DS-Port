@@ -169,6 +169,11 @@ void Platform_Init(void) {
     }
     /* La memoire GBA simulee est en RAM statique : rien a allouer. */
     memset(gIoMem, 0, sizeof(gIoMem));
+    /* KEYINPUT (offset 0x130, actif-bas) : 0 = « toutes touches pressées ».
+     * Sans cette pose, la frame 1 du jeu voit une frappe fantome
+     * universelle (combo SELECT+UP+R armé au boot, écrans « appuyez sur
+     * une touche » sautés). Valeur du GBA au repos : 0x03FF. */
+    ((uint16_t *)gIoMem)[0x130 >> 1] = 0x03FF;
     memset(gEwram, 0, sizeof(gEwram));
     memset(gIwram, 0, sizeof(gIwram));
     memset(gVram, 0, sizeof(gVram));

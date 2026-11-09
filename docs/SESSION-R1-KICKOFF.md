@@ -93,9 +93,12 @@ roadmap `docs/arch/11-roadmap-beta.md` (jalon 0.6). Objectif double :
 ### Plan de travail proposé
 
 0. Lire docs+refs, écrire un mini-plan d'implémentation dans le rapport ;
-   **si le build `DEBUG=1` existe déjà (lane D, `docs/SESSION-D-KICKOFF.md`),
-   l'utiliser pour accéder directement aux boards bonus (warp) — sinon noter
-   le besoin** ;
+   **lane D LIVRÉE — utiliser `DEBUG=1 ./platform/tools/build.sh all`** :
+   warp direct vers les 8 boards (cfg `sdmc:/3ds/pinball_debug.cfg`,
+   `field=kyogre|…`, `mode=catch|…`, trace `sdmc:/3ds/pinball_debug.log`),
+   combo SELECT+↑+R = menu debug natif (déplacement balle/vitesse). Idéal
+   pour mesurer Q6 (Spheal/Kyogre) sans passer par l'intro —
+   `docs/SESSION-D-KICKOFF.md` ;
 1. Mesurer l'état initial **sur board** (probes + `gPortGpuDrops`, intro ET
    ruby en jeu) — refix H1/H2 par la mesure ;
 2. Cuisson BG1-3 d'abord (le plus statique), BG0/HUD ensuite si utile ;

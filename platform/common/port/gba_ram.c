@@ -151,3 +151,9 @@ u8 gMPlayInfo_SE3[0x40] __attribute__((aligned(16)));
  * Actuellement non persistant (RAM seule) : les sauvegardes vivent le
  * temps de la session — persistance = axe 8 (packaging, archives FS). */
 u8 gPortSram[0x10000];
+
+/* Garde d'écriture save (lane D) : != 0 → aucun flush de sdmc:/3ds/
+ * pinball.sav. Posée par trainer.c au warp training (« rien n'est sauvegardé
+ * en mode training ») ; le flush R7 doit tester ce drapeau avant d'écrire
+ * (arch/11, lane R7 — P1). */
+int gPortSramGuard = 0;

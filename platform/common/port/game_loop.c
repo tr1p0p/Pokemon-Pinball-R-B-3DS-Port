@@ -146,6 +146,18 @@ void Port_FrameHook(void) {
     Port_IntrMain_BeginFrame();
     Port_IntrMain_CallVBlank();
     Port_IntrMain_CallVCount();
+
+#ifdef PORT_DEBUG
+    /* Lane D : armement du menu debug natif (combo SELECT+↑+R), démarrage
+     * du mode de training, lancement auto du board (platform/common/port/
+     * trainer.c — inert sans -DPORT_DEBUG). EN DERNIER, donc après
+     * Platform_PumpServices : le KEYINPUT positionné ici (bit A pressé)
+     * reste en place jusqu'à ReadKeys() de la frame suivante. */
+    {
+        extern void Port_DebugPoll(void);
+        Port_DebugPoll();
+    }
+#endif
 }
 
 /* ---------------------------------------------------------------------

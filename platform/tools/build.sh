@@ -32,6 +32,11 @@
 #   MOD         variante de mod, ex. MOD=plus_v1_1_6 (dex etendu 205 -> 249,
 #               pack d'extraits + pile de correctifs patches_mod_plus.json ;
 #               le build sans MOD reste bit-exact vanilla)
+#   DEBUG       (défaut 0) DEBUG=1 = build debug/lane D : -DPORT_DEBUG
+#               (trainer.c actif : warp training via sdmc:/3ds/pinball_debug.cfg
+#               + combo SELECT+↑+R du menu debug natif) + pile
+#               patches_debug.json (skip boot screens, motifs eu+us).
+#               Incompatible avec MOD= (garde dure).
 #   BASE        (défaut eu) base de décompilation : eu | us — EU = défaut
 #               du port (multilingue natif) ; US = variante MOD (obligatoire
 #               avec MOD=) et banc de non-régression
@@ -101,6 +106,33 @@ if [ -n "$MOD" ]; then
     fi
 fi
 
+# --- Mode debug (lane D, docs/SESSION-D-KICKOFF.md) -------------------------
+# DEBUG=1 : macro -DPORT_DEBUG (trainer.c compile son vrai corps) + pile de
+# correctifs patches_debug.json (ancres main.c, motifs eu+us). Sans la macro,
+# trainer.c est vide et le build est identique au standard. Mod et debug
+# n'utilisent tous deux que le 3e argument d'apply_port_patches.py : garde
+# dure, ils ne se combinent pas.
+DEBUG="${DEBUG:-0}"
+DEBUG_MACRO=""
+DEBUG_PATCHES=""
+case "$DEBUG" in
+    0) ;;
+    1)
+        if [ -n "$MOD" ]; then
+            echo "[x] DEBUG=1 incompatible avec MOD=$MOD" >&2
+            exit 1
+        fi
+        DEBUG_MACRO="-DPORT_DEBUG"
+        DEBUG_PATCHES="$REPO_ROOT/platform/common/port/patches_debug.json"
+        ;;
+    *)
+        echo "[x] DEBUG inconnu : $DEBUG (attendu : 0|1)" >&2
+        exit 1
+        ;;
+esac
+# Pile variante : mod OU debug (jamais les deux — voir ci-dessus).
+EXTRA_PATCHES="${MOD_PATCHES:-$DEBUG_PATCHES}"
+
 PREFIX="arm-none-eabi-"
 CC="${PREFIX}gcc"
 CPP="${PREFIX}cpp"
@@ -136,10 +168,12 @@ ARCH_AS="-march=armv6k"
 # logique du jeu = 2e poste de coût mesuré ~20 ms/frame en -O2).
 # Aucun -ffast-math / -Ofast (R10) — -O3 ne change pas la sémantique.
 # ${MOD_MACRO} : vide sans MOD, -DPORT_MOD_PLUS en variante mod (F3).
+# ${DEBUG_MACRO} : vide sans DEBUG, -DPORT_DEBUG avec DEBUG=1 (lane D —
+# trainer.c et les inserts main.c de patches_debug.json).
 # ${BASE_MACRO} : vide en base us, -DPORT_BASE_EU en base eu (layout
 # struct Main +4 → assert spriteGroups 0x2FC, gba_ram.c).
 CFLAGS_COMMON="-std=gnu11 -O3 -ffunction-sections -fdata-sections \
--fno-strict-aliasing -fno-strict-overflow -mword-relocations -w ${MOD_MACRO} ${BASE_MACRO}"
+-fno-strict-aliasing -fno-strict-overflow -mword-relocations -w ${MOD_MACRO} ${DEBUG_MACRO} ${BASE_MACRO}"
 
 log()  { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[!]\033[0m %s\n' "$*" >&2; }
@@ -174,10 +208,10 @@ build_assets() {
 # ---------------------------------------------------------------------------
 prepare_overlay() {
     log "Copie du decompilation et application des correctifs"
-    # ${MOD_PATCHES:+...} : pile variante ajoutée seulement en mode MOD.
-    # --base : variante/sauts des correctifs selon l'arbre (us/eu).
+    # ${EXTRA_PATCHES:+...} : pile variante ajoutée seulement en mode MOD
+    # ou DEBUG (jamais les deux) — --base choisit variante/sauts eu|us.
     python3 "$REPO_ROOT/platform/tools/apply_port_patches.py" \
-        "$DECOMP" "$OVERLAY" --base "$BASE" ${MOD_PATCHES:+"$MOD_PATCHES"}
+        "$DECOMP" "$OVERLAY" --base "$BASE" ${EXTRA_PATCHES:+"$EXTRA_PATCHES"}
 
     # On copie aussi charmap.txt ( necessaire au pipeline preproc) et le
     # repertoire constants/ utilise par les .s.
