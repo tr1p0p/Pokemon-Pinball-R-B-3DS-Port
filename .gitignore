@@ -21,6 +21,7 @@ platform/tools/bin/
 
 # References externes (repos git imbriques) — visibles pour les prompts,
 # pas versionnées ici : le projet n'est pas encore poussé (choix utilisateur).
+Refs/
 
 # ROMs du projet (racine)
 *.gba
@@ -29,3 +30,4 @@ platform/tools/bin/
 
 *.sps
 saves/
+.cortexkit/magic-context/
