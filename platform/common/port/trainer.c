@@ -3,26 +3,34 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * LANE D — build debug (DEBUG=1) : warp direct vers un board + modes de
- * training. Port du « Training » de la réf. PC
- * (Refs/pokepinballrsEU/pc/hooks.c : SetTrainingHeader L212,
- * StartTrainingMode L229, conditon de démarrage PcHook_LoopTop L485).
+ * training, décrits dans le README de la réf. EU (« Training: straight to
+ * any bonus stage, or to a table in Catch, Hatch, Evolution, Travel or… »).
+ * Port du Training de Refs/pokepinballrsEU/pc/hooks.c (SetTrainingHeader
+ * L212, StartTrainingMode L229, condition de démarrage PcHook_LoopTop L485)
+ * et du menu associé pc/ui.c BuildTraining/BuildTrainingModes.
  *
  * Tout le corps est inert sans -DPORT_DEBUG : un build standard compile
  * un fichier vide et ne change pas d'un octet.
  *
- * CONFIG — sdmc:/3ds/pinball_debug.cfg, lignes `cle=valeur` :
- *
- *     field=ruby|sapphire|dusclops|kecleon|kyogre|groudon|rayquaza|spheal
- *     mode=none|catch|hatch|evo|travel|jirachi|bonus_hole|boss_hole
- *     lang=en|fr|de|it|es        (base EU seulement)
- *     seed=12345                 (gMain.rngValue initial, optionnel)
- *
- * `field` accepte aussi 0-7. Fichier absent/illisible/`field` invalide =
- * retour 0 → boot normal, strictement identique au build standard ; le
- * combo SELECT+↑+R reste disponible en jeu.
+ * Deux entrées :
+ *  - au boot : sdmc:/3ds/pinball_debug.cfg, lignes `cle=valeur` :
+ *        field=ruby|sapphire|dusclops|kecleon|kyogre|groudon|rayquaza|spheal
+ *        mode=none|catch|hatch|evo|travel|jirachi|bonus_hole|boss_hole
+ *        lang=en|fr|de|it|es   (base EU)      seed=12345  (optionnel)
+ *    `field` accepte aussi 0-7. Fichier absent/illisible/`field` invalide =
+ *    retour 0 → boot normal, strictement identique au build standard.
+ *  - en jeu (sur board) : combo SELECT+↓+R → menu Training à l'écran
+ *    (liste des 8 boards → liste des 8 entrées de mode, comme
+ *    BuildTraining/BuildTrainingModes). A = OK, B = retour/fermer.
+ *    SELECT+↑+R arme le menu debug NATIF (MODE_CHANGE_DEBUG).
  *
  * Permanence : rien n'est sauvegardé en training — gPortSramGuard (gba_ram.c)
  * est posé dès le warp et le flush R7 devra le respecter (arch/11 R7).
+ *
+ * Raccourcis assumés : le menu n'arrête pas la simulation (la bille joue
+ * pendant la navigation — le port n'a pas de pause hôte) ; le menu n'est
+ * dessiné que sur STATE_GAME_MAIN (le tilemap BG0 des autres écrans n'est
+ * pas celui des boards).
  */
 
 #ifdef PORT_DEBUG
@@ -37,13 +45,14 @@
 #include "constants/fields.h"
 #include "constants/board/main_board.h"
 #include "constants/species.h"
-#include "port/gba_mem.h" /* port_Reg16 : KEYINPUT pour le lancement auto */
+#include "port/gba_mem.h" /* port_Reg16 : KEYINPUT réel (post-PumpServices) */
 
 /* Garde d'écriture save (gba_ram.c) : != 0 → le flush R7 n'écrit PAS
  * sdmc:/3ds/pinball.sav (« rien n'est sauvegardé en mode training »). */
 extern int gPortSramGuard;
 
-/* Modes du menu training de la réf. PC (hooks.c L226) ; 0 = board seul. */
+/* Modes du menu training de la réf. PC (hooks.c L226) ; 0 = board seul.
+ * L'index du menu page 2 vaut directement le mode. */
 enum {
     TRAIN_NONE,
     TRAIN_CATCH,
@@ -65,9 +74,38 @@ static const char *const sModeNames[] = {
     "bonus_hole", "boss_hole"
 };
 
-static int sTrainingArmed;   /* warp debug effectué (garde SRAM posée) */
-static int sTrainingMode;    /* TRAIN_* */
-static int sTrainingStarted; /* transition de mode déjà demandée */
+/* Libellés affichés (fonte = tuiles ASCII « caractère - 32 », majuscules
+ * comme les chaînes natives gDebugTextStrings). */
+static const char *const sBoardMenu[8] = {
+    "RUBY", "SAPPHIRE", "DUSCLOPS", "KECLEON",
+    "KYOGRE", "GROUDON", "RAYQUAZA", "SPHEAL"
+};
+
+static const char *const sModeMenu[8] = {
+    "NORMAL TABLE", "CATCH", "HATCH", "EVOLUTION",
+    "TRAVEL", "JIRACHI", "BONUS HOLE", "BOSS HOLE"
+};
+
+static int sTrainingArmed;    /* warp debug effectué (garde SRAM posée) */
+static int sTrainingMode;     /* TRAIN_* */
+static int sTrainingStarted;  /* transition de mode déjà demandée */
+static int sAutoLaunchSeen;   /* fenêtre WAIT_FOR_LAUNCH déjà servie */
+static int sAutoLaunchPress;  /* frames restantes avec A pressé */
+
+/* --- Menu Training in-game ------------------------------------------- */
+#define MENU_ROW0 2
+#define MENU_ROWN 13
+#define MENU_ITEM_ROW 4
+
+static int sMenuOpen;
+static int sMenuPage;   /* 0 = boards, 1 = modes (champs 0-1) */
+static int sMenuCursor;
+static int sMenuField;  /* champ choisi pour la page modes */
+static u16 sMenuSnapshot[(MENU_ROWN - MENU_ROW0 + 1) * 32];
+static int sMenuSnapValid;
+static u16 sMenuPrevKeys;     /* edge sur les touches réelles */
+static int sDbgComboDown;     /* edge combo debug (SELECT+↑+R) */
+static int sTrnComboDown;     /* edge combo menu  (SELECT+↓+R) */
 
 /* Trace lisible : console (printf — non routé par Azahar, limite connue du
  * repo) + sdmc:/3ds/pinball_debug.log, lisible côté hôte comme console. */
@@ -207,6 +245,34 @@ static void StartTrainingMode(void)
 }
 
 /* ---------------------------------------------------------------------
+ * ApplyWarp — pose l'état de training et redémarre en STATE_GAME_MAIN.
+ * Même pose que ApplyRunHeader (hooks.c L156) : nouveau jeu sur le champ
+ * choisi, pas de reprise de sauvegarde. Utilisé par le boot (.cfg) et par
+ * le menu Training.
+ * --------------------------------------------------------------------- */
+static void ApplyWarp(int field, int mode, int seed)
+{
+    gMain.selectedField = field;
+    gMain.tempField = field;
+    gMain.isBonusField = field >= FIELD_BONUS_START;
+    gMain.continueFromSave = FALSE;
+    if (seed != 0)
+        gMain.rngValue = seed;
+
+    gPortSramGuard = 1;
+    sTrainingArmed = 1;
+    sTrainingMode = mode;
+    sTrainingStarted = 0;
+    sAutoLaunchSeen = 0;
+    sAutoLaunchPress = 0;
+
+    Trace("[debug] warp field=%s(%d) bonus=%d mode=%s seed=%d — SRAM en garde\n",
+          sFieldNames[field], field, gMain.isBonusField, sModeNames[mode], seed);
+
+    SetMainGameState(STATE_GAME_MAIN);
+}
+
+/* ---------------------------------------------------------------------
  * Port_DebugBoot — appelé par l'insert main.c (patches_debug.json) juste
  * APRÈS InitGame(), avant InitGameBoyPlayer().
  *
@@ -262,64 +328,141 @@ int Port_DebugBoot(void)
         gMain_saveData.language = LANGUAGE_ENGLISH;
 #endif
 
-    /* Même pose que ApplyRunHeader (hooks.c L156) : nouveau jeu sur le
-     * champ choisi, pas de reprise de sauvegarde. */
-    gMain.selectedField = field;
-    gMain.tempField = field;
-    gMain.isBonusField = field >= FIELD_BONUS_START;
-    gMain.continueFromSave = FALSE;
-    if (seed != 0)
-        gMain.rngValue = seed;
-
-    gPortSramGuard = 1;
-    sTrainingArmed = 1;
-    sTrainingMode = mode;
-    sTrainingStarted = 0;
-
-    Trace("[debug] warp field=%s(%d) bonus=%d mode=%s seed=%d — SRAM en garde\n",
-          sFieldNames[field], field, gMain.isBonusField, sModeNames[mode], seed);
-
-    SetMainGameState(STATE_GAME_MAIN);
+    ApplyWarp(field, mode, seed);
     return 1;
 }
 
 /* ---------------------------------------------------------------------
+ * Menu Training : ouverture/fermeture avec snapshot du tilemap BG0
+ * (le jeu ne redessine pas ses lignes statiques à la fermeture — même
+ * limitation que le menu debug natif, cf. ClearDebugTextDisplay).
+ * --------------------------------------------------------------------- */
+static void MenuSetOpen(int on)
+{
+    int i;
+
+    if (on == sMenuOpen)
+        return;
+    if (on)
+    {
+        if (gMain.mainState != STATE_GAME_MAIN)
+            return;
+        for (i = 0; i < (int)(sizeof(sMenuSnapshot) / sizeof(sMenuSnapshot[0])); i++)
+            sMenuSnapshot[i] = gBG0TilemapBuffer[MENU_ROW0 * 32 + i];
+        sMenuSnapValid = 1;
+        sMenuOpen = 1;
+        sMenuPage = 0;
+        sMenuCursor = 0;
+        Trace("[debug] menu training ouvert\n");
+    }
+    else
+    {
+        sMenuOpen = 0;
+        if (sMenuSnapValid && gMain.mainState == STATE_GAME_MAIN)
+        {
+            for (i = 0; i < (int)(sizeof(sMenuSnapshot) / sizeof(sMenuSnapshot[0])); i++)
+                gBG0TilemapBuffer[MENU_ROW0 * 32 + i] = sMenuSnapshot[i];
+            DmaCopy16(3, gBG0TilemapBuffer, BG_VRAM_ADDR_ALL_BOARDS_LAYER_0_TILEMAP,
+                      MEM_SIZE_OF_TILEMAP_256_BY_256);
+        }
+        sMenuSnapValid = 0;
+        Trace("[debug] menu training fermé\n");
+    }
+}
+
+/* ---------------------------------------------------------------------
+ * Port_DebugMenuDraw — appelé en DÉBUT de Port_FrameHook, AVANT
+ * Platform_PresentFrame : le jeu a fini d'écrire son tilemap, le menu est
+ * donc visible sur la frame présentée. Même technique que le menu debug
+ * natif : lignes à 0, texte brut (caractère - 32), puis +0xC100
+ * (tuile +256 = fonte, palette 12) sur le bloc, DMA du premier écran.
+ * --------------------------------------------------------------------- */
+void Port_DebugMenuDraw(void)
+{
+    char line[20];
+    const char *name;
+    int row, col, i;
+
+    if (!sMenuOpen || gMain.mainState != STATE_GAME_MAIN)
+        return;
+
+    for (row = MENU_ROW0; row <= MENU_ROWN; row++)
+        for (col = 0; col < 32; col++)
+            gBG0TilemapBuffer[row * 32 + col] = 0;
+
+    if (sMenuPage == 0)
+    {
+        DrawTextToTilemap((const u8 *)"TRAINING", MENU_ROW0, 4);
+        for (i = 0; i < 8; i++)
+        {
+            name = sBoardMenu[i];
+            line[0] = (i == sMenuCursor) ? '*' : ' ';
+            line[1] = ' ';
+            memcpy(&line[2], name, strlen(name));
+            line[2 + strlen(name)] = '\0';
+            DrawTextToTilemap((const u8 *)line, MENU_ITEM_ROW + i, 3);
+        }
+    }
+    else
+    {
+        DrawTextToTilemap((const u8 *)"TRAINING MODES", MENU_ROW0, 2);
+        DrawTextToTilemap((const u8 *)sBoardMenu[sMenuField], MENU_ROW0, 17);
+        for (i = 0; i < 8; i++)
+        {
+            name = sModeMenu[i];
+            line[0] = (i == sMenuCursor) ? '*' : ' ';
+            line[1] = ' ';
+            memcpy(&line[2], name, strlen(name));
+            line[2 + strlen(name)] = '\0';
+            DrawTextToTilemap((const u8 *)line, MENU_ITEM_ROW + i, 3);
+        }
+    }
+    DrawTextToTilemap((const u8 *)"A:OK B:BACK", MENU_ROWN, 3);
+
+    for (row = MENU_ROW0; row <= MENU_ROWN; row++)
+        for (col = 0; col < 32; col++)
+            gBG0TilemapBuffer[row * 32 + col] += 0xC100;
+
+    DmaCopy16(3, gBG0TilemapBuffer, BG_VRAM_ADDR_ALL_BOARDS_LAYER_0_TILEMAP,
+              MEM_SIZE_OF_TILEMAP_256_BY_256);
+}
+
+/* ---------------------------------------------------------------------
  * Port_DebugPoll — appelé en FIN de Port_FrameHook (game_loop.c), donc
- * APRÈS Platform_PumpServices : la pression virtuelle ci-dessous reste
- * lisible par ReadKeys() de la frame suivante.
+ * APRÈS Platform_PumpServices : KEYINPUT contient l'état réel des touches
+ * de la frame, et ce qu'on y écrit reste lisible par ReadKeys() de la
+ * frame suivante.
  *
- * 1. Combo SELECT+↑+R : arme/désarme le menu debug NATIF du jeu
- *    (MODE_CHANGE_DEBUG, bit x4 de gMain.modeChangeFlags — jamais levé
- *    par le code retail, cf. all_board_mode_change_and_debug_menu.c L69).
- *    Sur les 2 premières frames, heldKeys=0 face à KEYINPUT=0x03FF :
- *    toutes les touches paraissent « nouvellement pressées » (le retail
- *    a le même edge, il n'a aucune commande dessus) → on les ignore.
- * 2. Démarrage du mode de training dès que le board est prêt — même
- *    condition que PcHook_LoopTop (hooks.c L485) : les modes de training
- *    sont des états du board principal, donc champs 0-1 uniquement.
- * 3. Lancement automatique : l'intro du board attend une pression de
- *    lancement (RIGHT FLIPPER = A par défaut, gButtonInfoTable[0]) avant
- *    de rejoindre MAIN_BOARD_STATE_DEFAULT — sans elle le mode demandé
- *    n'part jamais. Une seule pression de 24 frames, on ne fait que
- *    positionner le bit A dans le KEYINPUT fraîchement écrit par la
- *    plateforme : les vraies touches continuent de passer.
+ * 1. SELECT+↑+R : menu debug NATIF (MODE_CHANGE_DEBUG, bit x4 — jamais
+ *    levé par le retail). SELECT+↓+R : menu Training (ci-dessus). Les
+ *    combos lisent le KEYINPUT réel (pas gMain.heldKeys : la frame 1 a
+ *    heldKeys=0 face à 0x03FF = edge fantôme).
+ * 2. Démarrage du mode — même condition que PcHook_LoopTop (L485) :
+ *    champs 0-1 uniquement (les modes sont des états du board principal).
+ * 3. Lancement automatique : l'intro du board attend une pression
+ *    (RIGHT FLIPPER = A par défaut, gButtonInfoTable[0]) avant
+ *    MAIN_BOARD_STATE_DEFAULT — sans elle le mode n'part jamais.
+ * 4. Menu ouvert : on recopie 0x03FF dans KEYINPUT → le jeu ne reçoit
+ *    plus rien (les combos/flippers ne le traversent pas) ; la navigation
+ *    lit l'état réel ci-dessus.
  * --------------------------------------------------------------------- */
 void Port_DebugPoll(void)
 {
-    static int sAge;             /* frames de garde anti-edge fantôme */
-    static int sComboDown;       /* combo tenu à la frame précédente */
-    static int sAutoLaunchSeen;  /* fenêtre WAIT_FOR_LAUNCH déjà servie */
-    static int sAutoLaunchPress; /* frames restantes avec A pressé */
-    int comboDown;
-    u16 keyReg;
+    u16 reg = *port_Reg16(0x130);
+    u16 keys = (~reg) & KEYS_MASK;   /* touches pressées, état réel */
+    u16 edge = (u16)(keys & ~sMenuPrevKeys);
+    int dbgCombo = (keys & (SELECT_BUTTON | DPAD_UP | R_BUTTON))
+                   == (SELECT_BUTTON | DPAD_UP | R_BUTTON);
+    int trnCombo = (keys & (SELECT_BUTTON | DPAD_DOWN | R_BUTTON))
+                   == (SELECT_BUTTON | DPAD_DOWN | R_BUTTON);
 
-    comboDown = JOY_HELD(SELECT_BUTTON) && JOY_HELD(DPAD_UP)
-                && JOY_HELD(R_BUTTON);
-    if (sAge >= 2 && comboDown && !sComboDown)
+    if (dbgCombo && !sDbgComboDown)
         gMain.modeChangeFlags ^= MODE_CHANGE_DEBUG;
-    sComboDown = comboDown;
-    if (sAge < 2)
-        sAge++;
+    sDbgComboDown = dbgCombo;
+
+    if (trnCombo && !sTrnComboDown)
+        MenuSetOpen(!sMenuOpen);
+    sTrnComboDown = trnCombo;
 
     if (sTrainingArmed && !sTrainingStarted && gCurrentPinballGame
         && gMain.mainState == STATE_GAME_MAIN && gMain.subState == 1
@@ -341,12 +484,58 @@ void Port_DebugPoll(void)
         Trace("[debug] lancement auto du board (mode %s)\n",
               sModeNames[sTrainingMode]);
     }
+
+    /* Navigation du menu (page 0 : champs ; page 1 : modes = TRAIN_*). */
+    if (sMenuOpen)
+    {
+        if (gMain.mainState != STATE_GAME_MAIN)
+            MenuSetOpen(0);
+        else
+        {
+            if (edge & DPAD_UP)
+                sMenuCursor = (sMenuCursor + 7) & 7;
+            if (edge & DPAD_DOWN)
+                sMenuCursor = (sMenuCursor + 1) & 7;
+            if (edge & B_BUTTON)
+            {
+                if (sMenuPage)
+                {
+                    sMenuPage = 0;
+                    sMenuCursor = sMenuField;
+                }
+                else
+                    MenuSetOpen(0);
+            }
+            if (edge & A_BUTTON)
+            {
+                if (sMenuPage == 0)
+                {
+                    if (sMenuCursor < MAIN_FIELD_COUNT)
+                    {
+                        sMenuField = sMenuCursor;
+                        sMenuPage = 1;
+                        sMenuCursor = 0;
+                    }
+                    else
+                        ApplyWarp(sMenuCursor, TRAIN_NONE, 0);
+                }
+                else
+                    ApplyWarp(sMenuField, sMenuCursor, 0);
+            }
+        }
+    }
+
+    /* Lancement auto d'abord (doit traverser), sinon on avale les
+     * touches tant que le menu est ouvert. */
     if (sAutoLaunchPress > 0)
     {
-        keyReg = *port_Reg16(0x130); /* KEYINPUT = état réel de la frame */
-        *port_Reg16(0x130) = keyReg & (u16)~A_BUTTON;
+        *port_Reg16(0x130) = reg & (u16)~A_BUTTON;
         sAutoLaunchPress--;
     }
+    else if (sMenuOpen)
+        *port_Reg16(0x130) = 0x03FF;
+
+    sMenuPrevKeys = keys;
 }
 
 #endif /* PORT_DEBUG */

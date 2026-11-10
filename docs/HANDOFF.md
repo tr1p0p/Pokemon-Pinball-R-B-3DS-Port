@@ -5,10 +5,11 @@
 > **`docs/SESSION-Rn-KICKOFF.md`** (R1, R4, R2, R3, R5, R6, R7).
 > **Lane D LIVRÉE** : `DEBUG=1 ./platform/tools/build.sh all` = build debug
 > (warp vers les 8 boards + 7 modes via `sdmc:/3ds/pinball_debug.cfg`, skip
-> boot screens, combo SELECT+↑+R = menu debug natif du jeu, trace
-> `sdmc:/3ds/pinball_debug.log`, garde `gPortSramGuard`) — cf.
-> `docs/SESSION-D-KICKOFF.md`. Ouvrir une session neuve et coller le prompt
-> de la lane suivante (R1).
+> boot screens, **menu Training in-game SELECT+↓+R** (boards → modes, modèle
+> `pc/ui.c` BuildTraining/BuildTrainingModes), combo SELECT+↑+R = menu debug
+> natif du jeu, trace `sdmc:/3ds/pinball_debug.log`, garde `gPortSramGuard`)
+> — cf. `docs/SESSION-D-KICKOFF.md`. Ouvrir une session neuve et coller le
+> prompt de la lane suivante (R1).
 
 > Lis aussi `docs/ARCHITECTURE.md` (carte des docs), `docs/arch/` (briques :
 > état/dette `arch/08`, **Partie B `arch/05-07`**, **plan de reprise
@@ -115,7 +116,13 @@
    direct en `STATE_GAME_MAIN` (modèle `ApplyRunHeader` de
    `Refs/pokepinballrsEU/pc/hooks.c`) ; le mode part quand le board est
    prêt (`subState==1` + `MAIN_BOARD_STATE_DEFAULT`, champs 0-1) ;
-   combo **SELECT+↑+R** = menu debug **natif** (`MODE_CHANGE_DEBUG`) ;
+   **menu Training in-game** : combo **SELECT+↓+R** → liste des 8 boards →
+   8 entrées de mode (modèle `pc/ui.c` BuildTraining/BuildTrainingModes),
+   dessin du tilemap BG0 en début de `Port_FrameHook` (avant présentation,
+   snapshot/restore des lignes), touches avalées pendant l'ouverture,
+   lancement auto du board en mode ; combo **SELECT+↑+R** = menu debug
+   **natif** (`MODE_CHANGE_DEBUG`) ; les combos lisent le KEYINPUT réel
+   post-`PumpServices` (pas `gMain.heldKeys` — edge fantôme frame 1) ;
    trace `sdmc:/3ds/pinball_debug.log` ; garde **`gPortSramGuard`**
    (`gba_ram.c`) = rien de sauvegardé en training, **R7 devra la
    tester avant d'écrire le `.sav`**. `.cfg` absent = boot normal

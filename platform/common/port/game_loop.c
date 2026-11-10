@@ -109,6 +109,16 @@ volatile unsigned int gPortTickCounter; /* ticks de sim (présentés OU sautés)
 
 void Port_FrameHook(void) {
     ++gPortTickCounter;
+
+#ifdef PORT_DEBUG
+    /* Lane D : menu Training dessiné APRÈS que le jeu a écrit son
+     * tilemap et AVANT la présentation (trainer.c — inert sans
+     * -DPORT_DEBUG). */
+    {
+        extern void Port_DebugMenuDraw(void);
+        Port_DebugMenuDraw();
+    }
+#endif
     /* 1. Présentation (pacer P3) : tick sauté → ni rendu, ni swap, ni
      *    compteur — la simulation continue à son rythme GBA. Le jeu a
      *    fini d'écrire DISPCNT, BGnHOFS/VOFS, OAM pour la frame. */

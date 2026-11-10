@@ -4,7 +4,10 @@
 > (garde dure : incompatible `MOD=`) ; cfg : `sdmc:/3ds/pinball_debug.cfg`
 > (`field=ruby|sapphire|dusclops|kecleon|kyogre|groudon|rayquaza|spheal`
 > ou 0-7, `mode=none|catch|hatch|evo|travel|jirachi|bonus_hole|boss_hole`,
-> `lang=` (EU), `seed=`) ; en jeu : combo **SELECT+↑+R** = menu debug natif ;
+> `lang=` (EU), `seed=`) ; **en jeu, sur board** : combo **SELECT+↓+R** =
+> **menu Training in-game** (modèle `pc/ui.c` BuildTraining/BuildTrainingModes :
+> liste des 8 boards → 8 entrées de mode, A = OK, B = retour/fermer ;
+> lancement auto du board en mode) ; combo **SELECT+↑+R** = menu debug natif ;
 > trace : `sdmc:/3ds/pinball_debug.log` ; code : `platform/common/port/
 > trainer.c` + `patches_debug.json` (1 édition `main.c` dual-tree). Sans
 > `.cfg` : boot standard identique.
