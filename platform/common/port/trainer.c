@@ -299,6 +299,18 @@ int Port_DebugBoot(void)
     fclose(f);
     buf[n] = '\0';
 
+    /* R2 : présentation testable sans GDB — clé `view=` (0/1/2, presenter
+     * probe gPortView) honorée sur boot normal ET training, hors porte
+     * field. shortcut: knob debug provisoire, step 2 la déplace dans
+     * pinball.cfg (config_3ds.c) pour tous les builds. */
+    if (CfgLookup(buf, "view", val, sizeof(val)))
+    {
+        extern volatile int gPortView; /* presenter_3ds.c */
+        gPortView = (int)strtol(val, NULL, 0);
+        if (gPortView < 0) gPortView = 0;
+        if (gPortView > 2) gPortView = 2;
+    }
+
     if (CfgLookup(buf, "field", val, sizeof(val)))
         field = ParseField(val);
     if (field < 0)

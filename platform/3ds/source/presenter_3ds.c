@@ -103,6 +103,21 @@
 #define PPU_TOP_OX ((400.0f - PPU_BAND_W) * 0.5f)
 #define PPU_BOT_OX ((320.0f - PPU_BAND_W) * 0.5f)
 
+/* R2 step 1 — vues des scènes non-split (menus/title/pokédex), modèle
+ * jvppbport PortRenderBegin : fenêtre GBA centrée, présentation à part.
+ * Vue 2 (canvas à cheval) : canvas CONTINU à travers la charnière —
+ * l'écran haut porte les lignes 0..239 (fenêtre 0..159 + continuation
+ * 160..239 pour les panneaux re-placés step 3/R3, modèle
+ * DrawOptionsPanel : le panneau démarre à la ligne 64 et continue SOUS
+ * l'écran GBA), l'écran bas porte les lignes 240..447. Le chemin board
+ * (split) n'est jamais concerné par ces vues. */
+#define GBA_VIEW_OX ((400.0f - (float)FRAME_W) * 0.5f)  /* marge 80 haut */
+#define GBA_VIEW_OY ((240.0f - (float)FRAME_H) * 0.5f)  /* marge 40 (vue 1) */
+#define GBA_CONT_DY (-240.0f)   /* ligne canvas 240 → y écran bas 0 (vue 2) */
+#define GBA_CONT_TOP_H 240      /* haut de la vue 2 : lignes 0..239 */
+#define GBA_CONT_H 256          /* bas de la vue 2 : 240..255 (cartes 32×32) */
+#define GBA_CONT_OX ((320.0f - (float)FRAME_W) * 0.5f)  /* marge 40 bas */
+
 static uint32_t* sFrame;             /* ≥232 lignes : scènes 160 + bande 0 */
 static uint32_t* sFrameBand1;        /* 216 lignes : bande 1 (A4) */
 
@@ -135,6 +150,13 @@ static int sGpuReady;                 /* 0 → repli blit CPU */
 /* Exporté pour le probe GDB : bascule native/PPU en live (set var
  * gPortNativeGpu=0) — le diff interne PPU vs GPU sans oracle externe. */
 volatile int gPortNativeGpu;           /* Axe R : quads natifs (sinon PPU) */
+/* Exporté pour le probe GDB (modèle gPortNativeGpu/gPortCooked) :
+ * présentation des scènes NON-split (menus/title/pokédex). 0 = FIT 1.5×
+ * + miroir (historique), 1 = GBAView 1:1 centré haut + bas noir,
+ * 2 = + canvas à cheval (écran bas = continuation, cf. GBA_CONT_*).
+ * Le chemin board (split) ignore cette variable ; cfg step 2 la posera
+ * au boot, menu Options step 3 ensuite. */
+volatile int gPortView;
 static int sFallbackCleared;          /* repli : clear bas effectué */
 static C3D_Tex sFrameTex;             /* conteneur 512×256 (GX impose 512×256) */
 static C3D_Tex sBandTex1;             /* conteneur bande 1 (2 textures = zéro
@@ -507,6 +529,31 @@ void Platform_PresentFrame(void) {
                 io[0x14 >> 1] = savedHofs[0];
                 io[0x18 >> 1] = savedHofs[1];
                 io[0x1c >> 1] = savedHofs[2];
+            } else if (gPortView) {
+                /* R2 step 1 — scènes classiques, vues gPortView 1/2
+                 * (0 = FIT + miroir historique, branche else ci-dessous).
+                 * Modèle jvppbport : fenêtre GBA 1:1 ; vue 2 = canvas
+                 * continu à travers la charnière (haut porte 0..239, bas
+                 * porte 240..447) — les panneaux re-placés (step 3/R3)
+                 * traversent la charnière sans couture. height = 240 à
+                 * l'écran bas (carte BG 32×32/64 : jamais de clone). */
+                C2D_TargetClear(sTargetTop, C2D_Color32(0, 0, 0, 255));
+                C2D_SceneBegin(sTargetTop);
+                if (gPortView == 1) {
+                    /* Vue 1 : fenêtre GBA centrée, bas noir. */
+                    GpuRender_DrawScene(-1, FRAME_H, FRAME_W, 1.0f, 1.0f,
+                                        GBA_VIEW_OX, GBA_VIEW_OY, 0);
+                } else {
+                    /* Vue 2 : canvas continu — haut porte les lignes
+                     * 0..239 (fenêtre + continuation), bas 240..255 des
+                     * cartes BG (panneaux port par-dessus, step 3). */
+                    GpuRender_DrawScene(-1, GBA_CONT_TOP_H, FRAME_W, 1.0f,
+                                        1.0f, GBA_VIEW_OX, 0.0f, 0);
+                    C2D_TargetClear(sTargetBot, C2D_Color32(0, 0, 0, 255));
+                    C2D_SceneBegin(sTargetBot);
+                    GpuRender_DrawScene(-1, GBA_CONT_H, FRAME_W, 1.0f, 1.0f,
+                                        GBA_CONT_OX, GBA_CONT_DY, 0);
+                }
             } else {
                 /* Scènes classiques : FIT aspect en haut (240×160 →
                  * 360×240, marge 20 px), miroir remplissage en bas. */

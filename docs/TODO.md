@@ -111,15 +111,6 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / dé
   (DEBUG unset) = 135 éd. (sans la pile debug) et **zéro symbole debug dans
   l'ELF** (`trainer.o` vide, `gPortSramGuard` GC-d ; `game_loop.o` disassembly
   identique à HEAD).
-- [x] **Validation** (harnais `platform/tools/azahar_debug.sh`, 2 bases) :
-  warps **8/8 boards** (logs `field_*`, state = board principal su capture) ;
-  modes **7/7** (board states 4/5/6/7/8/2/3 su log, captures `m2_*` = field
-  seul, sapphire jouable) ; boot nomal sans `.cfg` (capture `no_cfg_boot`) ;
-  **`.sav` sha256 `cdc8936c…` unchanged** = rien sauvegardé en training ;
-  combo SELECT+↑+R = menu debug natif OK à la console (verdict du user à la
-  N3DS/Azahar — la injection `heldKeys` via stub GDB se ne retoured pas,
-  `shortcut:` combo = poll-only, upgrade = tester GDB si le menu se misarme).
-- Non commité : lane R1 in progress (`bg_cook_3ds.c/h` + `gpu_render_3ds.c/h`).
 
 ---
 

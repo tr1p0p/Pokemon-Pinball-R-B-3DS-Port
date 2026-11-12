@@ -43,6 +43,7 @@
 #include "port/frame_sync.h"
 #include "port/lang_data.h"
 #include "lang_select.h"
+#include "config_3ds.h"
 
 /* SRAM émulé (platform/common/port/gba_ram.c) ; le jeu y accède via le
  * patch SRAM -> gPortSram. Taille explicite = celle de gba_ram.c. */
@@ -183,6 +184,11 @@ int main(int argc, char** argv) {
     /* Sauvegarde utilisateur (optionnelle) : sdmc:/3ds/pinball.sav —
      * dex complet, high scores, etc. voir loadUserSav() ci-dessus. */
     loadUserSav();
+
+    /* Options 3DS persistantes (R2) : sdmc:/3ds/pinball.cfg — avant
+     * Platform_Init (présentation posée dès la 1re frame). En build
+     * debug, pinball_debug.cfg reste prioritaire (lu plus tard). */
+    Config3DS_Load();
 
     Platform_Init();
     mainLoop();

@@ -44,4 +44,14 @@
  */
 void Port_FrameHook(void);
 
+/* PortOptionsPanel_Frame — lane R2 step 3 : panneau d'options port
+ * intégré à l'écran Options du jeu (vue 2 seulement). Appelé en tête
+ * du case OPTIONS_STATE_MAIN de Options_HandleInput() (patch
+ * platform/common/port/patches.json). Retourne 1 si la touche a été
+ * consommée par le panneau (flux vanilla court-circuité), 0 sinon.
+ *
+ * Implémentation : platform/3ds/source/options_panel_3ds.c
+ */
+int PortOptionsPanel_Frame(void);
+
 #endif /* PINBALL_PORT_GBA_GBA_H */

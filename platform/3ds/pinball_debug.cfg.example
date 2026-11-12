@@ -1,0 +1,34 @@
+# Pokémon Pinball RS — build debug (DEBUG=1)
+# Copier sur la SD en /3ds/pinball_debug.cfg ; fichier absent = boot normal.
+#
+# Boards disponibles pour `field=` (8 boards, nom ou 0-7) :
+#   field=ruby          (0) board Ruby
+#   field=sapphire      (1) board Sapphire
+#   field=dusclops      (2) bonus Dusclops
+#   field=kecleon       (3) bonus Kecleon
+#   field=kyogre        (4) bonus Kyogre
+#   field=groudon       (5) bonus Groudon
+#   field=rayquaza      (6) bonus Rayquaza
+#   field=spheal        (7) bonus Spheal
+#
+# Modes de training pour `mode=` (7 modes) :
+#   mode=none         board seul, pas de consigne
+#   mode=catch        capture du pokémon du board
+#   mode=hatch        éclosion de l'œuf
+#   mode=evo          évolution
+#   mode=travel       voyage (Illumise/pinceaux)
+#   mode=jirachi      bonus Jirachi
+#   mode=bonus_hole   trou bonus
+#   mode=boss_hole    trou boss
+#
+# Autres clés :
+#   lang=en|fr|de|it|es   (base EU uniquement ; en par défaut si unset)
+#   seed=12345            RNG du board (optionnel)
+#   view=0|1|2            présentation menus (0=historique, 1=GBAView 1:1,
+#                         2=canvas à cheval 2 écrans) — R2, knob debug
+
+field=sapphire
+mode=none
+#lang=fr
+#seed=0
+#view=2

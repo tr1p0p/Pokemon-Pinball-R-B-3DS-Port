@@ -5,6 +5,16 @@
 > livrée** (textures par couche → les filtres deviennent un choix de
 > sampling) ; idéalement R4 (parité Sapphire).
 
+> ## ÉTAT 2026-11-12 — partie 1 livrée, SCOPE CORRIGÉ
+> **Lire `docs/SESSION-R2-PLAN.md` AVANT le prompt** : partie 1 déjà livrée
+> (vues `gPortView`, `pinball.cfg`, panneau intégré à l'écran Options +
+> navigation validée) et **3 corrections de scope de l'utilisateur** :
+> (1) priorité aux **modes d'affichage type TMC** (stretched/pixel-perfect/
+> upscale — `Refs/zelda-tmc-3ds`), (2) **tous les menus sous logique
+> JVPPBPort canvas 2 écrans**, écran Options fixe sur les 2 écrans,
+> (3) bug texte du panneau (valeur en cache qui se chevauche) noté §3 du
+> plan. La spec ci-dessous reste valable pour tout le reste.
+
 ---
 
 ## Le prompt à coller

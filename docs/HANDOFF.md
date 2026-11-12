@@ -8,8 +8,15 @@
 > boot screens, **menu Training in-game SELECT+↓+R** (boards → modes, modèle
 > `pc/ui.c` BuildTraining/BuildTrainingModes), combo SELECT+↑+R = menu debug
 > natif du jeu, trace `sdmc:/3ds/pinball_debug.log`, garde `gPortSramGuard`)
-> — cf. `docs/SESSION-D-KICKOFF.md`. Ouvrir une session neuve et coller le
-> prompt de la lane suivante (R1).
+> — cf. `docs/SESSION-D-KICKOFF.md`.
+>
+> **R1 ✅ livrée** (cuisson BG par bande, `bg_cook_3ds.c/h`). **R4 = lane
+> ouverte** (parité Sapphire, jamais démarrée). **R2 partie 1 ✅ 2026-11-12**
+> (vues présentation `gPortView`, cfg `pinball.cfg`, panneau intégré à
+> l'écran Options + nav validée) — **scope R2 corrigé par l'utilisateur** et
+> état complet = **`docs/SESSION-R2-PLAN.md`** (lire avant le kickoff R2) ;
+> suite : modes rendu type TMC + menus tous en canvas 2 écrans + bug texte
+> panneau.
 
 > Lis aussi `docs/ARCHITECTURE.md` (carte des docs), `docs/arch/` (briques :
 > état/dette `arch/08`, **Partie B `arch/05-07`**, **plan de reprise
