@@ -20,6 +20,25 @@ corrigée, board pleinement jouable, très bonne stabilisation ». ⚠️ Le ré
 « bille derrière le cadre pendant le ball save » ci-dessus est une dette
 **antérieure au fix priorités** : à revalider en jeu avant de le maintenir.
 
+**MAJ 2026-11-13 (lane R2 partie 2 — code livré, validation en attente)** :
+les bugs panneau **3.1** (texte qui « garde l'ancien choix »), **3.2**
+(fond rose) et **3.3** (fragment « OPTIONS » en bas) sont corrigés à la
+racine — box opaque lignes 20..31 + glyphes opaques (le vidage en tuile
+31 laissait transparaître le backdrop rose) + `GBA_CONT_DRAW_H = height-8`
+(contre le `H = height + 8` du cook, qui débordait au-delà de la ligne 31
+et wrappait sur la ligne 0) ; le panneau descend sous la fenêtre (la
+ligne 19 porte l'art du cadre vanilla) donc **la fenêtre reste
+vanilla-exacte**. **Dette ajoutée** : (a) validation A/B non faite
+(émulateur occupé en fin de session) ; (b) seuils et sens du gyro (±3 px,
+hystérésis ≈40 raw @512/g) à caler sur **console** ; (c) grille LCD =
+UV > 1 + WRAP REPEAT sur tuile 8×8 → à confirmer à l'écran (si C2D borne
+les UV : motif unique 8×8, visible en coin) ; (d) repli PPU = ni modes
+ECRAN, ni canvas Options, ni filtres, ni overlays (dégradé assumé) ;
+(e) la régression **US** cassait le lien (`gOptionsCursorPositionTable_
+Default` n'existe qu'en EU) → guard `PORT_BASE_EU` : relancer
+`BASE=us MOD=plus_v1_1_6 build.sh` après tout patch touchant un symbole du
+décomp.
+
 ## 2. Journal (contenu archi déplacé)
 
 - **Axe R** (racines « rouge plein / bas noir », probes GDB, atlas reset) →

@@ -52,6 +52,7 @@
 
 #include "bg_cook_3ds.h"
 #include "gpu_render_3ds.h" /* GpuRender_TexPal / GpuRender_BgPalVersion */
+#include "config_3ds.h"     /* gPortConfig.filter — R2 step 4 */
 #include "port/board_split.h"
 #include "port/gba_mem.h" /* gIoMem, gVram */
 
@@ -247,6 +248,16 @@ int BgCook_Render(int bg, int worldY0, int height, int width,
         view = (worldY0 == 0) ? BOARD_BAND_TOP : BOARD_BAND_BOTTOM;
     ly = &sLayers[view][bg];
     cookPrepare(bg, view, height);
+
+    /* R2 step 4 — filtre de sampling PAR TEXTURE (les couches cuites
+     * seulement ; l'atlas des polices/sprites reste NEAREST ailleurs,
+     * le texte doit rester net). NET = défaut = rendu inchangé. La
+     * grille LCD (filtre 2) est un overlay côté présentateur. */
+    {
+        GPU_TEXTURE_FILTER_PARAM f =
+            (gPortConfig.filter != 0) ? GPU_LINEAR : GPU_NEAREST;
+        C3D_TexSetFilter(&ly->tex, f, f);
+    }
 
     scrollX = rd16(gIoMem, 0x10 + (unsigned)bg * 4) & 511;
     scrollY = rd16(gIoMem, 0x12 + (unsigned)bg * 4) & 511;

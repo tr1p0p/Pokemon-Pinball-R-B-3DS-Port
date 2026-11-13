@@ -98,9 +98,13 @@ int Config3DS_Load(void) {
         gPortConfig.rumble = (strtol(val, NULL, 0) != 0);
         keys++;
     }
+    if (cfgLookup(buf, "showfps", val, sizeof(val))) {
+        gPortConfig.showfps = (strtol(val, NULL, 0) != 0);
+        keys++;
+    }
 
-    /* Autres clés (filter/gyro/rumble/showfps) : ajoutées au fil des
-     * steps qui les consomment — rien d'inutilisé ici. */
+    /* Autres clés ajoutées au fil des steps qui les consomment — rien
+     * d'inutilisé ici (toutes sont lues par le panneau/présentateur). */
     if (keys)
         printf("cfg: %d cle(s) chargees (view=%d)\n", keys,
                gPortConfig.view);
@@ -119,8 +123,9 @@ void Config3DS_Save(void) {
         printf("cfg: ecriture %s impossible\n", tmp);
         return;
     }
-    fprintf(f, "# Pokemon Pinball 3DS - options presentation (view 0=fit "
-               "1=gba 2=2ecrans, filter 0=net 1=lineaire 2=grille)\n");
+    fprintf(f, "# Pokemon Pinball 3DS - options presentation (view 0=upscale "
+               "1=pixel-perfect 2=stretched, filter 0=net 1=lineaire "
+               "2=grille)\n");
     /* view = source live gPortView (pinball.cfg ET knob debug écrivent
      * ce probe — on persiste ce qui est affiché). */
     extern volatile int gPortView; /* presenter_3ds.c */
@@ -129,6 +134,7 @@ void Config3DS_Save(void) {
     fprintf(f, "filter=%d\n", gPortConfig.filter);
     fprintf(f, "gyro=%d\n", gPortConfig.gyro);
     fprintf(f, "rumble=%d\n", gPortConfig.rumble);
+    fprintf(f, "showfps=%d\n", gPortConfig.showfps);
     fclose(f);
     if (rename(tmp, CFG_PATH) != 0)
         printf("cfg: rename %s -> %s impossible\n", tmp, CFG_PATH);

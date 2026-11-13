@@ -1,9 +1,62 @@
 # TODO — suivi de session
 
 **Session courante** : **roadmap D ✅ → R1 → R4 → R2 →R3→R5→R6→R7** — kickoffs prêts : `docs/SESSION-D-KICKOFF.md` + `docs/SESSION-R{1,4,2,3,5,6,7}-KICKOFF.md` (une session neuve par lane ; D = outil transversal, ordre dans `arch/11`)
-**Dernière mise à jour** : 2026-11-09 (bloc lane D + S3 + beta ci-dessous)
+**Dernière mise à jour** : 2026-11-13 (bloc **R2 partie 2** ci-dessus ; antérieur : 2026-11-09 — bloc lane D + S3 + beta)
 
 Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / décision requise
+
+---
+
+## Session 2026-11-13 — lane R2 **partie 2** : code livré ✅ (validation en attente)
+
+> État détaillé + protocole de reprise : **`docs/SESSION-R2-PLAN.md` §4/§4A**.
+
+- [x] **Modes ECRAN** (modèle TMC `top_view_3ds.c`) : `gPortView`
+  **0 UPSCALE** (360×240 uniforme 1,5× = l'ancien FIT ⇒ **défaut inchangé**)
+  / **1 PIXEL-PERFECT** (240×160 1:1 centré, bas noir) / **2 STRETCHED**
+  (400×240 déformé) — panneau, `pinball.cfg`, exemple de cfg et docs à jour.
+- [x] **Menus en canvas 2 écrans fixe** (§1.2) : `mainState == STATE_OPTIONS`
+  → canvas continu forcé (ancienne branche vue 2), gate `gPortView != 2`
+  supprimé du panneau ; ECRAN ne s'applique plus qu'aux autres scènes.
+- [x] **Bugs 3.1 / 3.2 / 3.3 corrigés à la racine** : panneau descendu aux
+  lignes tuiles 20..23 (la **ligne 19 porte l'art du cadre vanilla** → la
+  fenêtre reste vanilla-exacte), **BOX opaque** lignes 20..31 (tuile port
+  #288 en idx2 = `gOptionsBackground_Pals[2]`), glyphes **opaques** (le
+  vidage en tuile 31 laissait transparaître le rose du backdrop), et
+  `GBA_CONT_DRAW_H = height-8` contre le `H = height + 8` de
+  `BgCook_Render` qui débordait d'une tuile et **wrappait sur la ligne 0**
+  (racine du fragment « OPTIONS » sur l'écran bas).
+- [x] **Filtres GPU** : `C3D_TexSetFilter` **par texture** dans
+  `BgCook_Render` → seules les couches cuites sont lissées (atlas texte/
+  sprites intact) ; NET = défaut inchangé ; **grille LCD** = overlay tuile
+  8×8 alpha en WRAP REPEAT (2 draws/frame, pas 320 rects), chemin natif
+  seul. Pas de shader Pica (limite assumée).
+- [x] **Touches** : **ZL→B, ZR→A**, **C-Stick→D-pad** via les bits
+  `KEY_CSTICK_*` déjà dans `hidKeysHeld()` (`hidCstickRead` absent de la
+  libctru), **tactile→A** — `buildKeyInput()` (`platform_3ds.c`).
+- [x] **Gyro** (`hidAccelRead` accéléro ±3 px sur `wobX/tiltY`,
+  hystérésis, service HID activé seulement si ON, défaut OFF) ·
+  **Rumble** (hook `patches.json` → `Port_RumblePattern` sur `PlayRumble`,
+  variante `eu` obligatoire, secousse visuelle à la table frames de
+  `pc/input.c`, défaut OFF) · **showfps** (5e rangée du panneau + clé cfg +
+  overlay citro2d police système : `fps` + `drops`).
+- [x] **Builds verts** : EU standard **137/26/0 · 78/78** ; EU `DEBUG=1`
+  138/26/0 ; **US+MOD 177/0/0 · 77/77**. La régression **US était cassée
+  depuis la partie 1** (`gOptionsCursorPositionTable_Default` n'existe
+  qu'en EU, tableau US en ROM constante) → écritures/restore guardées
+  `#ifdef PORT_BASE_EU` : **relancer `BASE=us MOD=... build.sh` après tout
+  patch touchant un symbole du décomp**.
+- [x] **Doc** : `SESSION-R2-PLAN.md` (§3 bugs, §4 fait, §4A reprise),
+  `arch/11` ligne R2, `arch/04` §4 (filtres/gyro/overlays), `arch/08`
+  MAJ 13/11.
+- [~] **Validation visuelle NON FAITE** — l'émulateur était occupé par
+  l'utilisateur en fin de session (consigne : ne pas le lancer) :
+  captures A/B « options off = vanilla exact » (le board + les autres
+  scènes ; l'écran Options est volontairement en canvas), box/texte/
+  fragment, curseur sur 5 rangées, filtres, gyro sur **console**.
+  Knob de test : `DEBUG=1 build.sh` + `options=1` dans
+  `sdmc:/3ds/pinball_debug.cfg`.
+- [ ] **Clôture** : captures, `arch/11` R2 ✅, **commit + ff master**.
 
 ---
 

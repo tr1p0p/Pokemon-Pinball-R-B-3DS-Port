@@ -54,4 +54,10 @@ void GpuRender_DrawHudBoard(int worldY0, int height, float sx, float sy,
 const uint16_t* GpuRender_TexPal(void);
 uint32_t GpuRender_BgPalVersion(void);
 
+/* Probes GPU (GDB :34567 ; affichés par l'option SHOWFPS) : la scène
+ * dernière (cellules << 16 | visibles) et les quads rejetés du buffer
+ * citro2d (H2 budget). */
+extern volatile uint32_t gPortGpuStats;
+extern volatile uint32_t gPortGpuDrops;
+
 #endif /* GPU_RENDER_3DS_H */

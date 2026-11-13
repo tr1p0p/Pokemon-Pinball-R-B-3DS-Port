@@ -991,9 +991,20 @@
  ],
  "src/options.c": [
   {
-   "note": "R2 step 3 — panneau options port (options_panel_3ds.c, modèle JVPPBPort CC0). Hook en tête du case OPTIONS_STATE_MAIN : PortOptionsPanel_Frame() dessine les 4 rangées port sous la box BUTTON CONFIG (vue 2 seulement), recale les slots curseur 7..10 et consomme A/<-> sur ses rangées ; 0 = flux vanilla inchangé. Les slots 7..12 restent au sous-écran EDIT (restaurés à l'entrée EDIT).",
+   "note": "R2 step 3 — panneau options port (options_panel_3ds.c, modèle JVPPBPort CC0). Hook en tête du case OPTIONS_STATE_MAIN : PortOptionsPanel_Frame() dessine les 5 rangées port dans la box sous la fenêtre GBA (l'écran Options est FIXE en canvas 2 écrans, R2 §1.2 — plus de condition de vue), recale les slots curseur 7..11 et consomme A/<-> sur ses rangées ; 0 = flux vanilla inchangé. Les slots 7..12 restent au sous-écran EDIT (restaurés à l'entrée EDIT).",
    "old": "    case OPTIONS_STATE_MAIN:\n        if (JOY_NEW(DPAD_UP))",
-   "new": "    case OPTIONS_STATE_MAIN:\n        /* R2 step 3 : panneau options port — dessin + touches de ses\n         * rangées sous la box (vue 2 seulement ; 0 = vanilla). */\n        if (PortOptionsPanel_Frame() != 0)\n            break;\n        if (JOY_NEW(DPAD_UP))"
+   "new": "    case OPTIONS_STATE_MAIN:\n        /* R2 step 3 : panneau options port — dessin + touches de ses\n         * rangées (écran Options fixe en canvas 2 écrans ; 0 = vanilla). */\n        if (PortOptionsPanel_Frame() != 0)\n            break;\n        if (JOY_NEW(DPAD_UP))"
+  }
+ ],
+ "src/gbplayer.c": [
+  {
+   "note": "R2 step 5 — hook PlayRumble : le 3DS n'a pas de moteur, on traduit le pattern GBP en SECOUSSE VISUELLE brève (Port_RumblePattern, presenter_3ds.c ; table du modèle pc/input.c). Placé AVANT la garde gMain_saveData.rumbleEnabled (drapeau GBP) : c'est l'option SECOUSSE du panneau qui décide, OFF par défaut = no-op. Variante EU : l'arbre EU porte le bloc #ifdef PLATFORM_PC (port pc/), l'US non.",
+   "old": "void PlayRumble(int arg0)\n{\n    if (gMain_saveData.rumbleEnabled)",
+   "new": "void PlayRumble(int arg0)\n{\n    /* R2 step 5 : secousse visuelle (option SECOUSSE du panneau). */\n    Port_RumblePattern(arg0);\n    if (gMain_saveData.rumbleEnabled)",
+   "eu": {
+    "old": "void PlayRumble(int arg0)\n{\n#ifdef PLATFORM_PC\n    PcHook_Rumble(arg0);\n#endif\n    if (gMain_saveData.rumbleEnabled)",
+    "new": "void PlayRumble(int arg0)\n{\n    /* R2 step 5 : secousse visuelle (option SECOUSSE du panneau). */\n    Port_RumblePattern(arg0);\n#ifdef PLATFORM_PC\n    PcHook_Rumble(arg0);\n#endif\n    if (gMain_saveData.rumbleEnabled)"
+   }
   }
  ]
 }

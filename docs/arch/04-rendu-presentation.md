@@ -106,6 +106,24 @@ fallback. PERF : `gPortPerfFrameUs/RenderUs/BlitUs` (moyennes 120 frames).
 alignée, aspect = `Refs/img/`. Non-split : FIT aspect 1.5× en haut, miroir
 remplissage en bas. Fallback PPU : même projection centrée (fenêtre 240).
 
+**Modes ECRAN + filtres + overlays (lane R2, 2026-11-13)** :
+- **3 modes non-split** (`gPortView`, modèle TMC `top_view_3ds.c`) :
+  `0 UPSCALE` = 360×240 uniforme 1,5× (**défaut = l'ancien FIT, inchangé**),
+  `1 PIXEL-PERFECT` = 240×160 1:1 centré + bas noir, `2 STRETCHED` =
+  400×240 déformé. Les **menus sont fixés en canvas 2 écrans**
+  (`mainState == STATE_OPTIONS`) quel que soit le mode (§1.2 du plan R2).
+- **Filtres** : `gPortConfig.filter` appliqué **par texture** dans
+  `BgCook_Render` (`C3D_TexSetFilter`) → seulement les couches BG cuites
+  lissées, l'atlas (texte/sprites) reste NEAREST ; `0 NET` = défaut
+  inchangé, `1 LINEAIRE`, `2` = lineaire + **grille LCD** en overlay
+  (tuile 8×8 alpha 64, WRAP REPEAT, 1 draw/écran, chemin natif seul).
+  Pas de shader Pica (limite assumée) ; repli PPU = sans filtre.
+- **Overlays R2** : showfps (police système citro2d, probes
+  `gPortPerfFrameUs`/`gPortGpuDrops`), gyro = accéléro ±3 px ajoutés à
+  `wobX/tiltY` (défaut OFF), rumble = secousse visuelle N frames
+  (`Port_RumblePattern`, défaut OFF) — les deux derniers sont nuls au
+  défaut donc le chemin board est intact.
+
 ## 5. État
 
 Rendu natif validé (captures `azahar_shots/r9_fixed.png`, `r12_native3.png`) ;

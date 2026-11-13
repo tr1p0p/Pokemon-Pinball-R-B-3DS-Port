@@ -24,8 +24,22 @@
 # Autres clés :
 #   lang=en|fr|de|it|es   (base EU uniquement ; en par défaut si unset)
 #   seed=12345            RNG du board (optionnel)
-#   view=0|1|2            présentation menus (0=historique, 1=GBAView 1:1,
-#                         2=canvas à cheval 2 écrans) — R2, knob debug
+#   options=1             boot direct sur l'écran Options (validation du
+#                         panneau R2 — knob debug, sans field)
+#   view=0|1|2            mode ECRAN des scènes non-split (R2) :
+#                         0=upscale 360×240 uniforme (défaut), 1=pixel-
+#                         perfect 240×160 1:1, 2=stretched 400×240.
+#                         Les menus (écran Options) sont fixes en canvas
+#                         2 écrans, hors de cette clé.
+#
+# — sdmc:/3ds/pinball.cfg (TOUS les builds, lu par config_3ds.c au boot ;
+#   le jeu réécrit le fichier quand le panneau Options change une valeur) :
+#   filter=0|1|2   0=NET (défaut, vanilla) 1=LINEAIRE 2=LINEAIRE+grille LCD
+#   gyro=0|1       inclinaison console (accéléromètre) -> tilt de
+#                  présentation ±3 px ; défaut 0 (Azahar n'en a pas)
+#   rumble=0|1     secousse visuelle des patterns GBP ; défaut 0
+#   showfps=0|1    affiche FPS + drops GPU en haut de l'écran ; défaut 0
+#   (view= est aussi écrit ici par le jeu — voir ci-dessus)
 
 field=sapphire
 mode=none

@@ -45,13 +45,23 @@
 void Port_FrameHook(void);
 
 /* PortOptionsPanel_Frame — lane R2 step 3 : panneau d'options port
- * intégré à l'écran Options du jeu (vue 2 seulement). Appelé en tête
- * du case OPTIONS_STATE_MAIN de Options_HandleInput() (patch
- * platform/common/port/patches.json). Retourne 1 si la touche a été
- * consommée par le panneau (flux vanilla court-circuité), 0 sinon.
+ * intégré à l'écran Options du jeu (écran FIXE en canvas 2 écrans,
+ * R2 §1.2). Appelé en tête du case OPTIONS_STATE_MAIN de
+ * Options_HandleInput() (patch platform/common/port/patches.json).
+ * Retourne 1 si la touche a été consommée par le panneau (flux vanilla
+ * court-circuité), 0 sinon.
  *
  * Implémentation : platform/3ds/source/options_panel_3ds.c
  */
 int PortOptionsPanel_Frame(void);
+
+/* Port_RumblePattern — lane R2 step 5 : hook sur PlayRumble() (patch
+ * patches.json → src/gbplayer.c). Traduit le pattern GBP en secousse
+ * VISUELLE brève (le 3DS n'a pas de moteur ; table du modèle pc/input.c).
+ * No-op quand l'option SECOUSSE est OFF (défaut).
+ *
+ * Implémentation : platform/3ds/source/presenter_3ds.c
+ */
+void Port_RumblePattern(int pattern);
 
 #endif /* PINBALL_PORT_GBA_GBA_H */

@@ -1,9 +1,12 @@
 # SESSION R2 — PLAN + ÉTAT (lane R2 : options/filtres/touches 3DS/gyro)
 
 > **Doc de relais R2.** Lecture obligatoire avec `docs/SESSION-R2-KICKOFF.md`
-> (spec d'origine). **État au 2026-11-12 — partie 1 livrée, partie 2 à
-> faire** ; le scope a été **corrigé par l'utilisateur** (voir §1).
-> Session de référence : 2026-11-10/12 (commits R2 sur `eu-integration`).
+> (spec d'origine). **État au 2026-11-13 — partie 1 ET partie 2 CODE
+> LIVRÉ ; validation visuelle en attente** (l'émulateur était occupé par
+> l'utilisateur en fin de session — voir §4A) ; le scope a été **corrigé
+> par l'utilisateur** (voir §1).
+> Sessions de référence : 2026-11-10/12 (partie 1) + 2026-11-13 (partie 2),
+> commits R2 sur `eu-integration`.
 
 ---
 
@@ -77,50 +80,100 @@
   harnais `azahar_debug.sh run/shot` + stub GDB `:34567` (prints via
   `x/wd &gPortView`).
 
-## 3. BUGS CONNUS (ordre de traitement conseillé)
+## 3. BUGS CONNUS (état 2026-11-13 : 1, 2, 3 CORRIGÉS dans la partie 2)
 
-1. **Texte panneau qui « garde l'ancien choix » et se chevauche** :
-   `PanelText()` écrit les cellules de la chaîne **sans vider la fin de la
-   région** → passer de LINEAIRE (9 car.) à NET (3 car.) laisse les 6
-   dernières glyphes. Fix futur : vider la zone valeur (ex. cols 12..31 de
-   la rangée) avant écriture, ou `PanelText` génère sur largeur fixe.
-2. **Fond rose** derrière le panneau (la continuation montre le « hors
-   écran » GBA, idx du BG1) — pas encore de **box** style JVPPBPort
-   (`DrawOptionsPanel` : bandeau + rayures + bas arrondi depuis l'art de
-   l'écran Options). Attendu par « affichage propre ».
-3. **Fragment « OPTIONS » sur l'écran bas** en vue 2 (capture du 12/11) :
-   les lignes BG 30..31 (y240..255) semblent contenir un doublon/du wrap —
-   à investiguer (dump VRAM tilemap lignes 30-31 via GDB) ; le plafond
-   `GBA_CONT_H 256` existe pour éviter le wrap 32×32 des clones.
+1. ~~**Texte panneau qui « garde l'ancien choix » et se chevauche**~~
+   **CORRIGÉ** : la racine n'était pas un vidage oublié mais la
+   TRANSPARENCE — `PanelBox()` repeint toute la ligne avant les textes
+   (les glyphes obsolètes disparaissent avec le fond), et les tuiles de
+   texte sont maintenant **opaques** (fond = idx2, plus de 0 = backdrop
+   rose entre les glyphes). Vider en tuile 31 (l'ancien fix) laissait
+   transparaître le rose : ne plus faire.
+2. ~~**Fond rose** derrière le panneau~~ **CORRIGÉ** : preuve ROM —
+   `gOptionsText_Tilemap` lignes 19..31 = tuile vierge 31 (transparente,
+   → BG1 → backdrop idx0 = rose `0x7D9F`) et la ligne 19 (y152..159)
+   est **ENCORE dans la fenêtre** (art du cadre vanilla, BG1 0x25/0x01).
+   Donc : panneau descendu aux lignes 20..23 (sous la fenêtre, la
+   fenêtre reste vanilla-exacte) + **BOX** opaque pleine continuation
+   lignes 20..31 (tuile port #288 en idx2 = brun `(132,74,0)` =
+   `gOptionsBackground_Pals[2]`).
+3. ~~**Fragment « OPTIONS » sur l'écran bas**~~ **CORRIGÉ** : racine =
+   `BgCook_Render` dessine `H = height + 8` texels → sur l'écran bas
+   (oy = −240) les 8 px de trop débordent PAST la ligne 31 de la carte
+   32×32 et **wrappent sur la ligne 0** = le titre. Fix au niveau de
+   l'appel : `GBA_CONT_DRAW_H = GBA_CONT_H - 8` (le cook repart à 256 =
+   exactement la continuation 240..255 ; le repli non-cooké affiche une
+   bande de 8 px au lieu de 16 — sans wrap).
 4. (Mineur) `pinball_debug.cfg` sans `view=` n'écrase plus rien — OK, mais
    l'ordre boot est `Config3DS_Load` → `Port_DebugBoot` (debug prioritaire
    si présent) : à garder en tête pour les tests.
+5. **(NOUVEAU, corrigé en cours de session)** la partie 1 référençait
+   `gOptionsCursorPositionTable_Default` qui **n'existe qu'en base EU**
+   (US : tableau en ROM constante) → **échec du lien de la régression
+   US**. Fix : écritures/restore du tableau guardées `#ifdef PORT_BASE_EU`
+   (sur US, les slots 7..11 gardent les positions US du hand, inoffensif).
+   Leçon : lancer `BASE=us MOD=plus_v1_1_6 build.sh` après chaque patch
+   qui touche un symbole du décomp.
 
-## 4. RESTANT (partie 2 — ordre proposé)
+## 4. PARTIE 2 — FAIT (code livré 2026-11-13, builds verts)
 
-1. **Modes rendu ECRAN** (§1.1, TMC) : rework de la ligne ECRAN +
-   `gPortView` (stretched = échelles non uniformes actuelles déjà présentes
-   en branche0 ; pixel-perfect = 1:1 + margins ; upscale = k entier 2×/3×).
-   Portée : `presenter_3ds.c` uniquement (aucun chemin board).
-2. **Menus tous en canvas 2 écrans** (§1.2) : l'écran Options **fixe** sur
-   les 2 écrans (aujourd'hui le panneau n'apparaît qu'en vue 2 et la vue est
-   basculable — la rendre permanente pour les menus) ; puis les autres
-   menus (title, main, dex = R3) sous le même modèle.
-3. **Bug texte + box panneau** (§3.1, §3.2).
-4. **Filtres GPU** : `C3D_TexSetFilter` existe aux 2 points d'appel
-   (`gpu_render_3ds.c:595` BG cook, `bg_cook_3ds.c:329`) ; gate par texture
-   (atlas menus/fonts restent NEAREST) ; grille LCD = overlay quad alpha.
-   Pas de shaders (Pica ≠ D3D, limite assumée).
-5. **Touches** : ZL→B, ZR→A, C-Stick→D-pad (`hidCstickRead` **absent** de
-   la libctru installée → bitmask direct), tactile→A — `buildKeyInput()`
-   (`platform_3ds.c`). **Gyro** = `hidAccelRead` (accéléro, pas `hidGyroRead`
-   = °/s) → ±3px `wobX/tiltY`, hystérésis ±80mg, défaut OFF (Azahar sans
-   accéléro → console). **Rumble** = secousse visuelle brève (pattern
-   `pc/input.c`). `showfps` = `gPortGpuStats`/`gPortGpuDrops`.
-6. **Validation + clôture** : captures A/B options off = vanilla exact,
-   `arch/11` R2 ✅, `arch/04` §filtres, `08`, TODO/HANDOFF, commit + ff
-   master. **Périmètre négatif** : pas de pokédex (R3), pas de 60fps (R6),
-   pas de gameplay.
+1. ✅ **Modes rendu ECRAN** (§1.1, TMC `top_view_3ds.c`) : `gPortView`
+   0 **UPSCALE** (360×240 uniforme 1,5× = l'ancien FIT ⇒ défaut byte-
+   unchanged) / 1 **PIXEL-PERFECT** (240×160 1:1 centré, bas noir) /
+   2 **STRETCHED** (400×240, déformé). Panneau + `pinball.cfg` + docs à
+   jour. Portée : `presenter_3ds.c` uniquement (aucun chemin board).
+2. ✅ **Menus en canvas 2 écrans** (§1.2) : `mainState == STATE_OPTIONS`
+   → canvas continu **forcé** (ancienne branche vue 2), gate
+   `gPortView != 2` supprimé du panneau. Le panneau est donc toujours
+   dessiné ; ECRAN ne s'applique plus qu'aux autres scènes non-split.
+3. ✅ **Bug texte + box panneau** (§3.1, §3.2) : box pleine continuation
+   (lignes 20..31, tuile #288 opaque idx2), panneau descendu en 20..23
+   (ligne 19 = dans la fenêtre → la fenêtre reste vanilla-exacte),
+   glyphes opaques.
+4. ✅ **Filtres GPU** : `C3D_TexSetFilter` appliqué **par texture** dans
+   `BgCook_Render` (atlas polices/sprites jamais touchés → texte net) ;
+   NET = défaut = rendu inchangé. **Grille LCD** (filtre 2) = overlay
+   `C2D_DrawImageAt` : tuile 8×8 (lignes/4 px, alpha 64) en WRAP
+   REPEAT sur chaque écran = **2 draws/frame** (pas 320 rects).
+   Pas de shaders (Pica ≠ D3D, limite assumée) ; repli PPU sans filtre.
+5. ✅ **Touches + gyro + rumble + showfps** :
+   - touches (`buildKeyInput`) : **ZL→B, ZR→A**, **C-Stick→D-pad** via
+     les bits `KEY_CSTICK_*` déjà dans `hidKeysHeld()` (`hidCstickRead`
+     absent de la libctru), **tactile→A** ;
+   - **gyro** = `hidAccelRead` (accéléro, pas `hidGyroRead`) → ±3 px sur
+     `wobX/tiltY`, hystérésis ±80 mg (≈40 raw @512/g — **seuil et sens à
+     caler sur console**), service HID activé seulement si l'option est
+     ON, défaut OFF ;
+   - **rumble** = hook `patches.json` → `Port_RumblePattern()` sur
+     `PlayRumble` (variante `eu` : bloc `#ifdef PLATFORM_PC` absent de
+     l'US) → secousse visuelle N frames (table frames de `pc/input.c`),
+     défaut OFF ;
+   - **showfps** = 5e rangée du panneau + clé cfg → overlay citro2d
+     (police système, `lang_select.c`) « fps  d drops » en haut écran haut.
+6. ✅ **Doc** : ce fichier, `arch/11` (ligne R2), `arch/04` §filtres,
+   `arch/08` MAJ, `TODO` bloc de session. **Périmètre négatif respecté** :
+   pas de pokédex (R3), pas de 60 fps (R6), pas de gameplay.
+
+**Bancs** : EU standard **137 patchs / 26 sautés / 0 échec, 78/78** ;
+EU `DEBUG=1` 138/26/0 ; **US + MOD `177/0/0, 77/77`** (régression — le
+nouveau patch gbplayer porte sa variante US).
+
+## 4A. VALIDATION EN ATTENTE (à faire à la reprise)
+
+- [ ] **Captures A/B « options off = vanilla exact »** (défauts : view 0 =
+      UPSCALE = ancien FIT, filter NET, gyro/rumble/showfps OFF) — le
+      panneau/le canvas forcés sur l'écran Options sont voulus (§1.2) :
+      la comparaison vanilla porte sur le BOARD et sur les autres scènes.
+- [ ] Vérifier à l'écran : box sans rose, texte blanc opaque, **plus de
+      fragment « OPTIONS » en bas**, curseur main sur les 5 rangées,
+      entrée/sortie EDIT (slots 7..11 restaurés en EU).
+- [ ] Filtres 1/2 visibles (LINEAIRE sur les couches cuites, grille 4 px),
+      showfps lisible, gyro/seuils sur **console** (Azahar sans accéléro),
+      rumble sur board.
+- [ ] Knob de test : `DEBUG=1 build.sh` + `options=1` dans
+      `sdmc:/3ds/pinball_debug.cfg` → boot direct sur l'écran Options
+      (la navigation au clavier n'est pas outillée).
+- [ ] Alors : `arch/11` R2 ✅, captures, commit + ff master.
 
 ## 5. RÉFS CLÉS
 

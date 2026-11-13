@@ -96,6 +96,37 @@ static uint16_t buildKeyInput(void) {
         keys |= KEY_DDOWN;
     }
 
+    /* C-stick (New3DS) : même conversion D-pad que la circle pad. Les bits
+     * KEY_CSTICK_* sont déjà dans hidKeysHeld() — hidCstickRead() n'existe
+     * pas dans cette libctru (R2 4.5 : « bitmask direct »). */
+    if (keys & KEY_CSTICK_RIGHT) {
+        keys |= KEY_DRIGHT;
+    }
+    if (keys & KEY_CSTICK_LEFT) {
+        keys |= KEY_DLEFT;
+    }
+    if (keys & KEY_CSTICK_UP) {
+        keys |= KEY_DUP;
+    }
+    if (keys & KEY_CSTICK_DOWN) {
+        keys |= KEY_DDOWN;
+    }
+
+    /* ZL -> B (flipper droit), ZR -> A (flipper gauche) : les flippers
+     * accessibles aux index, R2 4.5. Le GBA n'a pas de gâchettes. */
+    if (keys & KEY_ZL) {
+        keys |= KEY_B;
+    }
+    if (keys & KEY_ZR) {
+        keys |= KEY_A;
+    }
+
+    /* Tactile : la version DS se joue au stylet sur l'écran bas — une
+     * pression = A (R2 4.5). */
+    if (keys & KEY_TOUCH) {
+        keys |= KEY_A;
+    }
+
     uint16_t reg = 0x03FF; /* active-low : tout relache */
 
     if (keys & KEY_A) {

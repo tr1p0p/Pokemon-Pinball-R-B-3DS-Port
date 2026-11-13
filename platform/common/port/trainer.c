@@ -311,6 +311,23 @@ int Port_DebugBoot(void)
         if (gPortView > 2) gPortView = 2;
     }
 
+    /* Knob R2 : `options=1` = boot direct sur l'écran Options — sert la
+     * validation visuelle du panneau (Azahar) puisque la navigation au
+     * clavier n'est pas outillée. Inerte sans la clé. */
+    if (CfgLookup(buf, "options", val, sizeof(val))
+        && strtol(val, NULL, 0) != 0)
+    {
+#ifdef PORT_BASE_EU
+        /* Options_LoadGraphics commute sur gMain_saveData.language :
+         * UNSET ne chargerait aucun graphisme. */
+        if (gMain_saveData.language == LANGUAGE_UNSET)
+            gMain_saveData.language = LANGUAGE_ENGLISH;
+#endif
+        Trace("[debug] warp options -> STATE_OPTIONS\n");
+        SetMainGameState(STATE_OPTIONS);
+        return 1;
+    }
+
     if (CfgLookup(buf, "field", val, sizeof(val)))
         field = ParseField(val);
     if (field < 0)

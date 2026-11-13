@@ -54,6 +54,8 @@
 #include "port/board_split.h" /* A4 : bandes 232/216, fill + restage */
 #include "port/gba_mem.h"     /* gIoMem : registres sauvés/restaurés */
 #include "global.h"           /* gCurrentPinballGame — wobble tilt */
+#include "main.h"             /* gMain.mainState — canvas forcé menus */
+#include "config_3ds.h"       /* gPortConfig : filtres/gyro/rumble/showfps */
 #include "gpu_render_3ds.h"   /* Axe R : moteur de rendu natif Pica200 */
 #include "virtuappu.h"     /* virtuappu_registers (gémo + mode) */
 #include "cpu/mode1.h"     /* virtuappu_mode1_* */
@@ -103,19 +105,25 @@
 #define PPU_TOP_OX ((400.0f - PPU_BAND_W) * 0.5f)
 #define PPU_BOT_OX ((320.0f - PPU_BAND_W) * 0.5f)
 
-/* R2 step 1 — vues des scènes non-split (menus/title/pokédex), modèle
- * jvppbport PortRenderBegin : fenêtre GBA centrée, présentation à part.
- * Vue 2 (canvas à cheval) : canvas CONTINU à travers la charnière —
- * l'écran haut porte les lignes 0..239 (fenêtre 0..159 + continuation
- * 160..239 pour les panneaux re-placés step 3/R3, modèle
- * DrawOptionsPanel : le panneau démarre à la ligne 64 et continue SOUS
- * l'écran GBA), l'écran bas porte les lignes 240..447. Le chemin board
- * (split) n'est jamais concerné par ces vues. */
+/* R2 §1.1/§1.2 — présentation des scènes non-split. Deux régimes :
+ * MENUS (mainState == STATE_OPTIONS) = canvas CONTINU à travers la
+ * charnière, fixe : l'écran haut porte les lignes 0..239 (fenêtre GBA
+ * 0..159 + continuation 160..239 où vit le panneau port, lignes
+ * 152..183), l'écran bas porte 240..447 — modèle jvppbport
+ * PortRenderBegin. AUTRES SCÈNES = modes ECRAN (PORT_VIEW_*).
+ * Le chemin board (split) n'est jamais concerné. */
 #define GBA_VIEW_OX ((400.0f - (float)FRAME_W) * 0.5f)  /* marge 80 haut */
 #define GBA_VIEW_OY ((240.0f - (float)FRAME_H) * 0.5f)  /* marge 40 (vue 1) */
 #define GBA_CONT_DY (-240.0f)   /* ligne canvas 240 → y écran bas 0 (vue 2) */
 #define GBA_CONT_TOP_H 240      /* haut de la vue 2 : lignes 0..239 */
 #define GBA_CONT_H 256          /* bas de la vue 2 : 240..255 (cartes 32×32) */
+/* BgCook_Render ajoute +8 texels à height (bg_cook_3ds.c H = height + 8) :
+ * sur l'écran bas ces 8 px débordent PAST la ligne 31 de la carte 32×32 et
+ * wrappent sur la ligne 0 → le titre « OPTIONS » réapparaissait en bandeau
+ * (bug 3.3). On demande 8 px de moins : le cook repart à 256 = exactement
+ * la continuation 240..255. Repli non-cooké : bande de 8 px au lieu de 16
+ * (sans wrap — chemin dégradé). */
+#define GBA_CONT_DRAW_H (GBA_CONT_H - 8)
 #define GBA_CONT_OX ((320.0f - (float)FRAME_W) * 0.5f)  /* marge 40 bas */
 
 static uint32_t* sFrame;             /* ≥232 lignes : scènes 160 + bande 0 */
@@ -150,13 +158,185 @@ static int sGpuReady;                 /* 0 → repli blit CPU */
 /* Exporté pour le probe GDB : bascule native/PPU en live (set var
  * gPortNativeGpu=0) — le diff interne PPU vs GPU sans oracle externe. */
 volatile int gPortNativeGpu;           /* Axe R : quads natifs (sinon PPU) */
-/* Exporté pour le probe GDB (modèle gPortNativeGpu/gPortCooked) :
- * présentation des scènes NON-split (menus/title/pokédex). 0 = FIT 1.5×
- * + miroir (historique), 1 = GBAView 1:1 centré haut + bas noir,
- * 2 = + canvas à cheval (écran bas = continuation, cf. GBA_CONT_*).
- * Le chemin board (split) ignore cette variable ; cfg step 2 la posera
- * au boot, menu Options step 3 ensuite. */
+/* Modes ECRAN (R2 §1.1, modèle TMC platform/3ds/source/top_view_3ds.c) —
+ * présentation des scènes NON-split. Le chemin board (split) ignore tout
+ * ça ; les MENUS sont fixés en canvas 2 écrans (R2 §1.2) quel que soit
+ * le mode, voir mainState == STATE_OPTIONS plus bas.
+ *
+ *   0 UPSCALE        360×240, échelle uniforme 1.5× (aspect exact) =
+ *                    le comportement historique, donc le DÉFAUT vanilla ;
+ *   1 PIXEL-PERFECT  240×160 à l'identique, centré, marges noires
+ *                    (idem TMC DISPLAY_PIXEL_PERFECT : la source n'est
+ *                    jamais redimensionnée) ;
+ *   2 STRETCHED      400×240 = remplit l'écran, aspect déformé
+ *                    (TMC ASPECT_STRETCH).
+ * Le 0/1 historiques gardent leur rendu byte-à-byte : les cfg `view=`
+ * existantes ne bougent pas. */
+#define PORT_VIEW_UPSCALE       0
+#define PORT_VIEW_PIXEL_PERFECT 1
+#define PORT_VIEW_STRETCHED     2
 volatile int gPortView;
+
+/* Probes perf (GDB :34567) — déplacés ici pour être lisibles des
+ * overlays ci-dessous. Moyennes sur 120 frames, µs. */
+volatile uint32_t gPortPerfFrameUs;
+volatile uint32_t gPortPerfRenderUs;
+volatile uint32_t gPortPerfBlitUs;
+
+/* --- R2 step 4 : grille LCD (filtre 2) --------------------------------
+ * Un seul overlay par écran : une tuile 8×8 (lignes tous les 4 px,
+ * alpha 64) répétée en WRAP REPEAT → 2 draws/frame, pas 320
+ * C2D_DrawRectSolid. NEAREST pour la grille (elle doit rester nette) ;
+ * l'atlas et les polices ne sont jamais touchés. Le repli PPU n'a pas
+ * de grille (chemin dégradé, comme pour les modes ECRAN). */
+static C3D_Tex sGridTex;
+static int sGridReady;
+
+/* Morton 8×8 (bits x0,y0,x1,y1,x2,y2) — même ordre que l'atlas. */
+static uint32_t gridMorton(unsigned x, unsigned y) {
+    return (x & 1u) | ((y & 1u) << 1) | ((x & 2u) << 1) | ((y & 2u) << 2)
+         | ((x & 4u) << 2) | ((y & 4u) << 3);
+}
+
+static int gridInit(void) {
+    uint32_t px[64];
+    unsigned x, y;
+    if (sGridReady)
+        return 1;
+    if (!C3D_TexInit(&sGridTex, 8, 8, GPU_RGBA8))
+        return 0;
+    C3D_TexSetFilter(&sGridTex, GPU_NEAREST, GPU_NEAREST);
+    C3D_TexSetWrap(&sGridTex, GPU_REPEAT, GPU_REPEAT);
+    for (y = 0; y < 8; y++) {
+        for (x = 0; x < 8; x++) {
+            int line = (x & 3) == 0 || (y & 3) == 0;
+            /* RGBA8 little-endian = 0xAABBGGRR : ici RVB noirs. */
+            px[gridMorton(x, y)] = line ? 0x40000000u : 0u;
+        }
+    }
+    memcpy(sGridTex.data, px, sizeof(px));
+    svcStoreProcessDataCache(CUR_PROCESS_HANDLE, (u32)sGridTex.data,
+                             sizeof(px));
+    sGridReady = 1;
+    return 1;
+}
+
+static void gridDraw(C3D_RenderTarget *target, int w, int h) {
+    C2D_Image img = {
+        .tex = &sGridTex,
+        .subtex = &(Tex3DS_SubTexture){
+            .width = (u16)w,
+            .height = (u16)h,
+            .left = 0.0f,
+            .top = (float)h / 8.0f,     /* UV → répétées toutes les 8 px */
+            .right = (float)w / 8.0f,
+            .bottom = 0.0f,
+        },
+    };
+    C2D_SceneBegin(target);
+    C2D_DrawImageAt(img, 0.0f, 0.0f, 0.5f, NULL, 1.0f, 1.0f);
+}
+
+/* --- R2 step 5 : gyro = inclinaison console (accéléromètre) ----------
+ * hidAccelRead (accéléro, PAS hidGyroRead = °/s) → tilt de présentation
+ * ±3 px ajouté à wobX/tiltY. Hystérésis ±80 mg (≈40 raw à 512 raw/g)
+ * pour ne pas trembler à l'arrêt — seuil et sens à recalibrer sur
+ * console (shortcut : Azahar n'a pas d'accéléromètre, il lira 0).
+ * Défaut OFF : le service HID n'est même pas activé. */
+#define GYRO_RAW_PER_G 512
+#define GYRO_HYST_RAW  40
+#define GYRO_MAX_PX    3
+static int sAccelOn;
+static int sAccRawX, sAccRawY;
+static int sGyroX, sGyroY;
+
+static int clampTilt(int v) {
+    return v > GYRO_MAX_PX ? GYRO_MAX_PX
+                           : (v < -GYRO_MAX_PX ? -GYRO_MAX_PX : v);
+}
+
+static void gyroUpdate(void) {
+    accelVector v;
+
+    if (!gPortConfig.gyro) {
+        if (sAccelOn) {
+            HIDUSER_DisableAccelerometer();
+            sAccelOn = 0;
+        }
+        sGyroX = sGyroY = 0;
+        return;
+    }
+    if (!sAccelOn) {
+        HIDUSER_EnableAccelerometer();
+        sAccelOn = 1;
+    }
+    hidAccelRead(&v);
+    if (v.x - sAccRawX > GYRO_HYST_RAW)
+        sAccRawX = v.x - GYRO_HYST_RAW;
+    else if (sAccRawX - v.x > GYRO_HYST_RAW)
+        sAccRawX = v.x + GYRO_HYST_RAW;
+    if (v.y - sAccRawY > GYRO_HYST_RAW)
+        sAccRawY = v.y - GYRO_HYST_RAW;
+    else if (sAccRawY - v.y > GYRO_HYST_RAW)
+        sAccRawY = v.y + GYRO_HYST_RAW;
+    sGyroX = clampTilt(sAccRawX * GYRO_MAX_PX / GYRO_RAW_PER_G);
+    sGyroY = clampTilt(-sAccRawY * GYRO_MAX_PX / GYRO_RAW_PER_G);
+}
+
+/* --- R2 step 5 : rumble → secousse visuelle brève ---------------------
+ * Pas de moteur sur 3DS : le pattern GBP devient une oscillation de
+ * présentation pendant N frames (table du modèle pc/input.c
+ * Input_RumblePattern : 1 = léger flipper 3 f, 12 = gros 30 f…).
+ * Option SECOUSSE = OFF par défaut → no-op strict.
+ * Appelé par Port_RumblePattern() (hook patches.json sur PlayRumble). */
+static int sRumbleFrames;
+static int sRumbleX, sRumbleY;
+
+void Port_RumblePattern(int pattern) {
+    static const u8 kFrames[16] = {
+        0, 3, 0, 0, 0, 0, 18, 5, 10, 26, 0, 14, 30, 12, 0, 0
+    };
+    if (!gPortConfig.rumble || pattern < 0 || pattern > 15)
+        return;
+    if (kFrames[pattern] > (u8)sRumbleFrames)
+        sRumbleFrames = kFrames[pattern];
+}
+
+static void rumbleTick(void) {
+    if (!gPortConfig.rumble)
+        sRumbleFrames = 0;
+    if (sRumbleFrames > 0) {
+        sRumbleFrames--;
+        sRumbleX = (sRumbleFrames & 1) ? 2 : -2;
+        sRumbleY = (sRumbleFrames & 1) ? -1 : 1;
+    } else {
+        sRumbleX = sRumbleY = 0;
+    }
+}
+
+/* --- R2 step 5 : showfps (probes gPortPerfFrameUs / gPortGpuDrops) ----
+ * Police système citro2d (même usage que lang_select.c), réinterprétée
+ * chaque frame : ~12 glyphes, négligeable. */
+static C2D_TextBuf sFpsBuf;
+static C2D_Text sFpsText;
+
+static void fpsDraw(C3D_RenderTarget *target) {
+    uint32_t fps = gPortPerfFrameUs ? 1000000u / gPortPerfFrameUs : 0;
+    char s[40];
+
+    if (!sFpsBuf)
+        sFpsBuf = C2D_TextBufNew(64);
+    if (!sFpsBuf)
+        return;
+    snprintf(s, sizeof(s), "%u fps  d%u", (unsigned)fps,
+             (unsigned)gPortGpuDrops);
+    C2D_TextBufClear(sFpsBuf);
+    if (!C2D_TextParse(&sFpsText, sFpsBuf, s))
+        return;
+    C2D_SceneBegin(target);
+    C2D_DrawText(&sFpsText, C2D_WithColor, 4.0f, 4.0f, 0.5f, 0.4f, 0.4f,
+                 C2D_Color32(255, 240, 0, 255));
+}
 static int sFallbackCleared;          /* repli : clear bas effectué */
 static C3D_Tex sFrameTex;             /* conteneur 512×256 (GX impose 512×256) */
 static C3D_Tex sBandTex1;             /* conteneur bande 1 (2 textures = zéro
@@ -215,6 +395,18 @@ void Platform3DS_Presenter_Exit(void) {
     if (sTargetBot) { C3D_RenderTargetDelete(sTargetBot); sTargetBot = NULL; }
     C3D_TexDelete(&sFrameTex);
     C3D_TexDelete(&sBandTex1);
+    if (sGridReady) { /* R2 : texture grille LCD (filtre 2) */
+        C3D_TexDelete(&sGridTex);
+        sGridReady = 0;
+    }
+    if (sFpsBuf) {
+        C2D_TextBufDelete(sFpsBuf);
+        sFpsBuf = NULL;
+    }
+    if (sAccelOn) { /* R2 : ne pas laisser l'accéléro allumée */
+        HIDUSER_DisableAccelerometer();
+        sAccelOn = 0;
+    }
     C2D_Fini();
     GpuRender_Exit();
     C3D_Fini();
@@ -295,13 +487,6 @@ static int gpuInit(void) {
     return 1;
 }
 
-/* Exportés pour le probe GDB : le stdout invité n'atteint pas le log
- * hôte (printf Azahar non routé) — on publie des moyennes sur 120
- * frames, lues par arm-none-eabi-gdb comme gPortFrameCounter. */
-volatile uint32_t gPortPerfFrameUs;
-volatile uint32_t gPortPerfRenderUs;
-volatile uint32_t gPortPerfBlitUs;
-
 /* --- Presentation ------------------------------------------------------ */
 
 /* Instrumentation perf (Phase PERF, avant d'optimiser — regle TMC).
@@ -364,16 +549,25 @@ void Platform_PresentFrame(void) {
      * que le BG bouge au même rythme (authentique GBA : bgOffsets[1..3]
      * suivent le tilt, bgOffsets[0] = HUD jamais — il ne wobble pas).
      * Le X (tilt + shake) traverse déjà les HOFS du jeu, intouchés. */
-    const int tiltY = (split && gCurrentPinballGame)
-                          ? gCurrentPinballGame->tiltYOffset : 0;
+    int tiltY = (split && gCurrentPinballGame)
+                    ? gCurrentPinballGame->tiltYOffset : 0;
     /* Wobble X (tilt + shake Whiscash) : le BG des bandes est peint à
      * scroll 0 (canvas = 32 colonnes) → on ne garde du HOFS jeu
      * (cameraBaseX + tiltX + shakeX, process2:160) que le wobble ;
      * cameraBaseX (pan fenêtre 0..16) est reporté sur les sprites par
      * GpuRender_DrawScene (sObjXOff). */
-    const int wobX = (split && gCurrentPinballGame)
-                         ? (gCurrentPinballGame->tiltXOffset
-                            + gCurrentPinballGame->screenShakeX) : 0;
+    int wobX = (split && gCurrentPinballGame)
+                   ? (gCurrentPinballGame->tiltXOffset
+                      + gCurrentPinballGame->screenShakeX) : 0;
+
+    /* R2 step 5 : gyro (±3 px, accéléro) + secousse rumble — ces deux
+     * options sont OFF par défaut ⇒ termes nuls et le chemin board est
+     * strictement inchangé (règle « défaut = vanilla exact »). Ces
+     * offsets ne sont consommés que par le chemin split. */
+    gyroUpdate();
+    rumbleTick();
+    tiltY += sGyroY + sRumbleY;
+    wobX += sGyroX + sRumbleX;
 
     /* --- Rendu(x) logiciel(s) -------------------------------------------
      * A4 (split actif) : 2 passes — bande haute (232 lignes, VOFS =
@@ -529,45 +723,58 @@ void Platform_PresentFrame(void) {
                 io[0x14 >> 1] = savedHofs[0];
                 io[0x18 >> 1] = savedHofs[1];
                 io[0x1c >> 1] = savedHofs[2];
-            } else if (gPortView) {
-                /* R2 step 1 — scènes classiques, vues gPortView 1/2
-                 * (0 = FIT + miroir historique, branche else ci-dessous).
-                 * Modèle jvppbport : fenêtre GBA 1:1 ; vue 2 = canvas
-                 * continu à travers la charnière (haut porte 0..239, bas
-                 * porte 240..447) — les panneaux re-placés (step 3/R3)
-                 * traversent la charnière sans couture. height = 240 à
-                 * l'écran bas (carte BG 32×32/64 : jamais de clone). */
+            } else if (gMain.mainState == STATE_OPTIONS) {
+                /* R2 §1.2 — MENUS FIXES SUR LES 2 ÉCRANS : l'écran Options
+                 * est toujours en canvas continu à travers la charnière
+                 * (haut = lignes 0..239, bas = 240..447), sans bascule de
+                 * vue. Le panneau port (options_panel_3ds.c) vit dans la
+                 * continuation 152..183 et doit être visible en permanence.
+                 * Modèle jvppbport PortRenderBegin ; le board (split) n'est
+                 * jamais concerné. */
                 C2D_TargetClear(sTargetTop, C2D_Color32(0, 0, 0, 255));
                 C2D_SceneBegin(sTargetTop);
-                if (gPortView == 1) {
-                    /* Vue 1 : fenêtre GBA centrée, bas noir. */
-                    GpuRender_DrawScene(-1, FRAME_H, FRAME_W, 1.0f, 1.0f,
-                                        GBA_VIEW_OX, GBA_VIEW_OY, 0);
-                } else {
-                    /* Vue 2 : canvas continu — haut porte les lignes
-                     * 0..239 (fenêtre + continuation), bas 240..255 des
-                     * cartes BG (panneaux port par-dessus, step 3). */
-                    GpuRender_DrawScene(-1, GBA_CONT_TOP_H, FRAME_W, 1.0f,
-                                        1.0f, GBA_VIEW_OX, 0.0f, 0);
-                    C2D_TargetClear(sTargetBot, C2D_Color32(0, 0, 0, 255));
-                    C2D_SceneBegin(sTargetBot);
-                    GpuRender_DrawScene(-1, GBA_CONT_H, FRAME_W, 1.0f, 1.0f,
-                                        GBA_CONT_OX, GBA_CONT_DY, 0);
-                }
-            } else {
-                /* Scènes classiques : FIT aspect en haut (240×160 →
-                 * 360×240, marge 20 px), miroir remplissage en bas. */
-                C2D_TargetClear(sTargetTop, C2D_Color32(0, 0, 0, 255));
-                C2D_SceneBegin(sTargetTop);
-                GpuRender_DrawScene(-1, FRAME_H, FRAME_W, FIT_K, FIT_K,
-                                    FIT_TOP_OX, 0.0f, 0);
+                GpuRender_DrawScene(-1, GBA_CONT_TOP_H, FRAME_W, 1.0f, 1.0f,
+                                    GBA_VIEW_OX, 0.0f, 0);
                 C2D_TargetClear(sTargetBot, C2D_Color32(0, 0, 0, 255));
                 C2D_SceneBegin(sTargetBot);
-                GpuRender_DrawScene(-1, FRAME_H, FRAME_W, 320.0f / FRAME_W,
-                                    240.0f / (float)FRAME_H, 0.0f, 0.0f, 0);
+                GpuRender_DrawScene(-1, GBA_CONT_DRAW_H, FRAME_W, 1.0f, 1.0f,
+                                    GBA_CONT_OX, GBA_CONT_DY, 0);
+            } else {
+                /* Scènes classiques : les 3 modes ECRAN (R2 §1.1). */
+                const int pixelPerfect = (gPortView == PORT_VIEW_PIXEL_PERFECT);
+
+                C2D_TargetClear(sTargetTop, C2D_Color32(0, 0, 0, 255));
+                C2D_SceneBegin(sTargetTop);
+                if (gPortView == PORT_VIEW_STRETCHED) {
+                    GpuRender_DrawScene(-1, FRAME_H, FRAME_W,
+                                        400.0f / (float)FRAME_W,
+                                        240.0f / (float)FRAME_H,
+                                        0.0f, 0.0f, 0);
+                } else if (pixelPerfect) {
+                    GpuRender_DrawScene(-1, FRAME_H, FRAME_W, 1.0f, 1.0f,
+                                        GBA_VIEW_OX, GBA_VIEW_OY, 0);
+                } else { /* UPSCALE : uniforme 1.5×, aspect exact */
+                    GpuRender_DrawScene(-1, FRAME_H, FRAME_W, FIT_K, FIT_K,
+                                        FIT_TOP_OX, 0.0f, 0);
+                }
+                C2D_TargetClear(sTargetBot, C2D_Color32(0, 0, 0, 255));
+                C2D_SceneBegin(sTargetBot);
+                if (!pixelPerfect) {
+                    /* Miroir de remplissage (inchangé depuis la phase C).
+                     * En PIXEL-PERFECT le bas reste noir : l'image n'est
+                     * ni redimensionnée ni dupliquée. */
+                    GpuRender_DrawScene(-1, FRAME_H, FRAME_W,
+                                        320.0f / (float)FRAME_W,
+                                        240.0f / (float)FRAME_H,
+                                        0.0f, 0.0f, 0);
+                }
             }
         } else {
 
+        /* Repli PPU (GPU non démarré) : géométrie unique « tout l'écran
+         * » — ni modes ECRAN ni canvas des menus (shortcut: le panneau
+         * Options n'apparaît pas en repli ; dégradation assumée, ce
+         * chemin ne se déclenche qu'en échec d'init GPU). */
         /* Nettoyage cache D : le PPU a écrit le buffer en mémoire
          * cache, le DMA GPU lit la mémoire physique. Store (clean)
          * suffit — pas d'invalidation pour un lecteur seul (pattern
@@ -642,6 +849,20 @@ void Platform_PresentFrame(void) {
         configureAbgrTexEnv();
 
         } /* fin !gPortNativeGpu */
+
+        /* R2 steps 4/5 — overlays : grille LCD (filtre 2) + showfps.
+         * Chemin natif seulement : le repli PPU laisse l'environnement
+         * TEV en mode ABGR, un draw C2D y serait mal coloré (et ce
+         * chemin ne porte ni modes ECRAN ni canvas, cf. plus bas). */
+        if (gPortNativeGpu) {
+            if (gPortConfig.filter == 2 && gridInit()) {
+                gridDraw(sTargetTop, 400, 240);
+                gridDraw(sTargetBot, 320, 240);
+            }
+            if (gPortConfig.showfps)
+                fpsDraw(sTargetTop);
+        }
+
         /* C3D_FrameEnd(0) : FLUSH retire le flush du tas linéaire (source
          * citro3d : « if (!(flags & GX_CMDLIST_FLUSH)) GSPGPU_FlushDataCache
          * heap ») — l'atlas et la géo citro2d vivent là, sans flush le GPU
