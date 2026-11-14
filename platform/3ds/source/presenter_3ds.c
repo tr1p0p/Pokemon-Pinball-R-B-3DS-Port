@@ -343,6 +343,66 @@ static void fpsDraw(C3D_RenderTarget *target) {
     C2D_DrawText(&sFpsText, C2D_WithColor, 4.0f, 4.0f, 0.5f, 0.4f, 0.4f,
                  C2D_Color32(255, 240, 0, 255));
 }
+
+/* --- R2 partie 3 : mode GBA+ — écran bonus (bas, modèle TMC) -----------
+ * Le haut porte la fenêtre GBA native (voir la branche dans le split) ;
+ * le bas devient un panneau d'information : SCORE (gMain scoreHi/scoreLo),
+ * HIGH SCORE (meilleur des 2×8 entrées de la sauvegarde) et CAUGHT
+ * (gBoardConfig.caughtSpeciesCount — pokémon attrapés de la board).
+ * Police système citro2d, même usage que lang_select.c. */
+static C2D_TextBuf sBonusBuf;
+static C2D_Text sBonusText[3];
+
+static void bonusPanelDraw(C3D_RenderTarget *target) {
+    static const char *const kLabel[3] = { "SCORE", "HIGH SCORE", "CAUGHT" };
+    uint32_t val[3];
+    char s[48];
+    int i;
+
+    val[0] = gCurrentPinballGame
+                 ? (uint32_t)gCurrentPinballGame->scoreHi * 100000000u
+                       + (uint32_t)gCurrentPinballGame->scoreLo
+                 : 0;
+    val[1] = 0;
+    for (i = 0; i < 2; i++) {
+        int j;
+        for (j = 0; j < NUM_HIGH_SCORES; j++) {
+            uint32_t v =
+                (uint32_t)gMain_saveData.highScores[i][j].data.parts.scoreHi
+                    * 100000000u
+                + (uint32_t)gMain_saveData.highScores[i][j].data.parts.scoreLo;
+            if (v > val[1])
+                val[1] = v;
+        }
+    }
+    val[2] = (uint32_t)(uint16_t)gBoardConfig.caughtSpeciesCount;
+
+    if (!sBonusBuf)
+        sBonusBuf = C2D_TextBufNew(160);
+    if (!sBonusBuf)
+        return;
+
+    C2D_SceneBegin(target);
+    C2D_TargetClear(target, C2D_Color32(0x10, 0x1B, 0x2E, 255));
+    C2D_DrawRectSolid(0.0f, 0.0f, 0.5f, 320.0f, 48.0f,
+                      C2D_Color32(0x1A, 0x27, 0x40, 255));
+    C2D_TextBufClear(sBonusBuf);
+    for (i = 0; i < 3; i++) {
+        snprintf(s, sizeof(s), "%s  %lu", kLabel[i], (unsigned long)val[i]);
+        if (!C2D_TextParse(&sBonusText[i], sBonusBuf, s))
+            continue;
+        C2D_DrawText(&sBonusText[i], C2D_WithColor | C2D_AlignCenter,
+                     160.0f, 64.0f + (float)i * 52.0f, 0.5f, 0.55f, 0.55f,
+                     C2D_Color32(0xFF, 0xFF, 0xFF, 255));
+    }
+}
+
+/* Drapeau lu par le patch A4 (patches.json → all_board_process2.c) :
+ * 1 = laisser la camera GBA native suivre la bille (mode GBA+), 0 =
+ * neutralisation A4 (monde absolu + wobble) qui rend le board possible
+ * en split. Posé en tête de présentation → effet sur la frame suivante
+ * (le jeu tourne avant la présentation). */
+volatile int gPortCameraNative;
 static int sFallbackCleared;          /* repli : clear bas effectué */
 static C3D_Tex sFrameTex;             /* conteneur 512×256 (GX impose 512×256) */
 static C3D_Tex sBandTex1;             /* conteneur bande 1 (2 textures = zéro
@@ -569,6 +629,12 @@ void Platform_PresentFrame(void) {
     static uint32_t sSumFrame, sSumRender, sSumBlit;
     u64 t0, t1, t2, frameUs;
 
+    /* R2 partie 3 : la caméra native n'existe que pour le mode GBA+
+     * (le patch A4 all_board_process2.c lit ce drapeau). Posé ici, il
+     * prend effet sur la frame suivante — le jeu tourne avant la
+     * présentation. */
+    gPortCameraNative = (gPortView == PORT_VIEW_GBA_PLUS);
+
     if (!sBound) {
         /* Allocation AVANT set_output_buffer : le PPU écrit dedans
          * dès la première frame (y compris en repli blit). */
@@ -709,7 +775,25 @@ void Platform_PresentFrame(void) {
              * z=0/0.5 mélangés → le depth test GEQUAL de C2D_Prepare ne
              * ferait qu'arbitrer au hasard. */
             C3D_DepthTest(false, GPU_ALWAYS, GPU_WRITE_COLOR);
-            if (split) {
+            if (split && gPortView == PORT_VIEW_GBA_PLUS) {
+                /* --- R2 partie 3 : mode GBA+ --------------------------
+                 * Haut = la fenêtre GBA native du jeu (caméra restaurée
+                 * via gPortCameraNative, AUCUN registre touché ici) ;
+                 * bas = écran bonus (bonusPanelDraw). On compose juste le
+                 * canvas dans gVram (Fill des 2 bandes) pour que la
+                 * fenêtre lise la table — SANS RestageOam : la caméra
+                 * étant restaurée, l'OAM du jeu est déjà en coordonnées
+                 * écran, exactement ce que veut le rendu legacy. */
+                port_BoardSplit_Fill(BOARD_BAND_TOP);
+                port_BoardSplit_Fill(BOARD_BAND_BOTTOM);
+                C2D_TargetClear(sTargetTop, C2D_Color32(0, 0, 0, 255));
+                C2D_SceneBegin(sTargetTop);
+                GpuRender_DrawScene(-1, FRAME_H, FRAME_W,
+                                    400.0f / (float)FRAME_W,
+                                    240.0f / (float)FRAME_H,
+                                    0.0f, 0.0f, 0);
+                bonusPanelDraw(sTargetBot);
+            } else if (split) {
                 /* Registres par bande POSÉS puis draw IMMÉDIAT : DrawScene
                  * lit gIoMem/gVram/gOamMem — le fill et le restage doivent
                  * précéder LE draw de leur bande (les deux fills avant la

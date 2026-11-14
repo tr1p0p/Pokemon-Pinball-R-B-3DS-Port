@@ -283,9 +283,9 @@
  ],
  "src/all_board_process2.c": [
   {
-   "note": "A4 : cameraYOffset = tiltYOffset sur la branche champ — le suivi caméra (cameraBaseY + scroll + adjust) reste neutralisé, donc baseY = monde pur (les ~135 sites monde→écran s'annulent seuls), MAIS tiltYOffset est conservé : les sprites ancrés monde (world − cameraYOffset) oscillent avec le tilt = wobble de table (modèle jvppbport PortTableWobble : caméra factice + wobble global). La bille (formule propre, sans cameraYOffset) ne bouge pas au tilt — identique GBA. La variante bonus (screenShakeY) reste intacte.",
+   "note": "A4 : cameraYOffset = tiltYOffset sur la branche champ — le suivi caméra (cameraBaseY + scroll + adjust) reste neutralisé, donc baseY = monde pur (les ~135 sites monde→écran s'annulent seuls), MAIS tiltYOffset est conservé : les sprites ancrés monde (world − cameraYOffset) oscillent avec le tilt = wobble de table (modèle jvppbport PortTableWobble : caméra factice + wobble global). La bille (formule propre, sans cameraYOffset) ne bouge pas au tilt — identique GBA. La variante bonus (screenShakeY) reste intacte. R2 partie 3 : le calcul vanilla est devenu CONDITIONNEL à gPortCameraNative (mode GBA+ = caméra native), tout le reste du patch est inchangé.",
    "old": "    gCurrentPinballGame->cameraYOffset = gCurrentPinballGame->cameraBaseY + gCurrentPinballGame->tiltYOffset + gCurrentPinballGame->cameraScrollOffset + gCurrentPinballGame->cameraYAdjust;",
-   "new": "    gCurrentPinballGame->cameraYOffset = gCurrentPinballGame->tiltYOffset; /* A4 : monde absolu + tilt wobble (voir note) */"
+   "new": "    /* R2 GBA+ : gPortCameraNative (presenter_3ds.c) rend le calcul\n     * vanilla conditionnel — caméra GBA native qui suit la bille. Sinon\n     * A4 = monde absolu + tilt wobble (voir note). */\n    extern volatile int gPortCameraNative;\n    gCurrentPinballGame->cameraYOffset = gPortCameraNative ? (gCurrentPinballGame->cameraBaseY + gCurrentPinballGame->tiltYOffset + gCurrentPinballGame->cameraScrollOffset + gCurrentPinballGame->cameraYAdjust) : gCurrentPinballGame->tiltYOffset;"
   }
  ],
  "src/all_board_banners.c": [
