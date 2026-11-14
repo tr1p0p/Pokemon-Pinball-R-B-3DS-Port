@@ -175,6 +175,64 @@ nouveau patch gbplayer porte sa variante US).
       (la navigation au clavier n'est pas outillée).
 - [ ] Alors : `arch/11` R2 ✅, captures, commit + ff master.
 
+## 4B. PARTIE 3 — MODES ECRAN SUR LE BOARD (2026-11-14, commis)
+
+Verdict utilisateur après test Azahar : **« les couloirs sont alignés, le
+mode stretched semble très bien »** ✓ — STRETCHED validé à l'écran.
+
+**Livré** (`f43fd1b` + `d9ed577` + `86f5368`) :
+
+- **Ligne ECRAN = 4 valeurs** (`view=0..3`, cfg/panneau/trainer) :
+  `0 ACTUEL` (board : k jvppbport 240/232 inchangé ; menus : l'ancien
+  upscale = défaut), `1 PIXEL-PERFECT` (board : table 1:1, centrée par
+  écran 72/32), `2 STRETCHED`, `3 GBA+`.
+- **STRETCHED** (`boardGeom`) :
+  - **sx = 320/208 ≈ 1,538 en jeu** → le bas ne garde que les colonnes
+    **24..232** = 24 colonnes de bordure décor à gauche + 232..256 (la
+    gouttière de lancement) à droite — **exactement les 2 zones
+    rognables** repérées sur `Refs/img` (haut de table + gouttière déjà
+    hors champ) ; le haut remplit 394/400.
+  - **Dynamique** : `ballInLaunchChute || launcherCharging` →
+    `320/256` (rien de rogné) pendant le lancement, puis ça se recolle
+    en jeu — l'idée de l'utilisateur.
+  - **sy = VIEW_K** commun (même distorsion des 2 côtés, bande basse
+    16,5 px comme ACTUEL) ; clear **noir** (ma couleur
+    `boardBackdrop()` lisait `gBgPltt[0]` = le gris du backdrop GBA →
+    bande grise, corrigée).
+- **LEÇON D'ARCHI (payée)** : l'alignement à la charnière se calcule en
+  **coordonnées DEVICE**. Les 2 LCD sont centrés sur le boîtier → leurs
+  centres coïncident en x → **centrer la table sur CHAQUE écran** (la
+  formule qu'utilise déjà ACTUEL : `VIEW_TOP_OX`/`VIEW_BOT_OX`) = table
+  continue. Caler à gauche (`ox=0` commun — l'erreur de la 1re version)
+  décale la table de 40 px sur l'écran bas = couloirs cassés + bande vide
+  asymétrique. Pixel-perfect en découle : 72 en haut / 32 en bas.
+- **GBA+ (3) : implémenté mais CASSÉ à l'écran** (capture 14/11 :
+  sprites en double, fragments de bannière, HUD à cheval). Chaîne mise en
+  place : patch A4 conditionnel à `gPortCameraNative` (caméra native
+  restaurée), branche `split && GBA+` = `Fill` des 2 bandes **sans
+  `RestageOam`** + fenêtre GBA 240×160 étirée 400×240 en haut, écran
+  bonus C2D en bas (SCORE = `gCurrentPinballGame->scoreHi/scoreLo`,
+  HIGH = max des `gMain_saveData.highScores[2][8].data.parts`, CAUGHT =
+  `gBoardConfig.caughtSpeciesCount`).
+  **Diagnostic** : le render natif/Citro2D suppose des coordonnées
+  écran (OAM brut, culling, sObjXOff) que la caméra restaurée ne garantit
+  pas encore — les ~135 sites monde→écran du port reposent sur la
+  neutralisation A4.
+  **Fix proposé (verdict utilisateur) : rendre GBA+ avec la logique
+  PPU émulateur** (`virtuappu_mode1_render_frame` sur la fenêtre GBA,
+  le vrai rendu GBA) plutôt que le chemin natif — le PPU lit gIoMem/gVram/
+  gOamMem tels quels = exactement la sortie GBA avec la caméra
+  restaurée ; puis presenter le `sFrame` étiré 400×240 en haut (le
+  repli PPU existe déjà, il suffit de forcer `gPortNativeGpu = 0` pour
+  ce mode) + l'écran bonus en bas (C2D, déjà bon).
+
+**Bancs** : EU 137/26/0 · 78/78 ; US+MOD 177/0/0 · 77/77 (après chaque
+patch touchant un symbole du décomp).
+
+**Reste** : (a) GBA+ via le chemin PPU (ci-dessus) ; (b) validation
+produit des items de §4A (filtres, gyro sur console, rumble, showfps) ;
+(c) `arch/11` R2 ✅ + ff master une fois (b) et (a) faits.
+
 ## 5. RÉFS CLÉS
 
 - JVPPBPort : `screenmenu.c` (boxes), `ppu.c:849-1078` DrawOptionsPanel,

@@ -1,9 +1,53 @@
 # TODO — suivi de session
 
 **Session courante** : **roadmap D ✅ → R1 → R4 → R2 →R3→R5→R6→R7** — kickoffs prêts : `docs/SESSION-D-KICKOFF.md` + `docs/SESSION-R{1,4,2,3,5,6,7}-KICKOFF.md` (une session neuve par lane ; D = outil transversal, ordre dans `arch/11`)
-**Dernière mise à jour** : 2026-11-13 (bloc **R2 partie 2** ci-dessus ; antérieur : 2026-11-09 — bloc lane D + S3 + beta)
+**Dernière mise à jour** : 2026-11-14 (bloc **R2 partie 3** ci-dessus ; antérieur : 2026-11-13 partie 2, 2026-11-09 lane D + S3 + beta)
 
 Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / décision requise
+
+---
+
+## Session 2026-11-14 — lane R2 **partie 3 : modes ECRAN sur le board** ✅ (GBA+ en réparation)
+
+> Détail + protocole : **`docs/SESSION-R2-PLAN.md` §4B**.
+> Commits : `f43fd1b` (modes board) · `d9ed577` (GBA+) · `86f5368`
+> ( centrage device + coupe 24/24 ) — builds EU **137/26/0 · 78/78**,
+> US+MOD **177/0/0 · 77/77**.
+
+- [x] **Ligne ECRAN = 4 valeurs** (`view=0..3`, cfg + panneau + trainer) :
+  ACTUEL / PIXEL-PERFECT / STRETCHED / GBA+.
+- [x] **STRETCHED validé à l'écran par l'utilisateur** (« les couloirs
+  sont alignés, le mode stretched semble très bien ») :
+  `sx = 320/208 ≈ 1,538` en jeu → le bas ne garde que les colonnes
+  **24..232** = la bordure décor de gauche + la gouttière de lancement
+  (les 2 seules zones rognables de `Refs/img`) ; **dynamique pendant le
+  lancement** (`ballInLaunchChute`/`launcherCharging` → `320/256`, rien
+  de rogné, coulisseur visible) ; `sy = VIEW_K` commun, clear noir.
+- [x] **PIXEL-PERFECT** : table 1:1 centrée **par écran** (72 haut /
+  32 bas) — dérivé de la leçon ci-dessous.
+- [x] **LEÇON D'ARCHI (payée, à ne plus refaire)** : l'alignement à la
+  charnière se calcule en **coordonnées DEVICE** — les 2 LCD étant
+  centrés sur le boîtier, leurs centres coïncident → **centrer la table
+  sur chaque écran** (formule déjà utilisée par ACTUEL :
+  `VIEW_TOP_OX`/`VIEW_BOT_OX`) ; `ox=0` commun décale la table de 40 px
+  sur l'écran bas = couloirs cassés (bug de la 1re version, corrigé dans
+  `86f5368`).
+- [~] **GBA+ (valeur 3) : implémenté mais cassé à l'écran** — patch A4
+  conditionnel à `gPortCameraNative` (caméra native restaurée), branche
+  `Fill` des 2 bandes sans `RestageOam` + fenêtre GBA étirée 400×240 en
+  haut + écran bonus C2D en bas (SCORE/HIGH/CAUGHT) — mais le render
+  **natif/Citro2D** suppose des coordonnées écran que la caméra
+  restaurée ne garantit pas (sprites en double, fragments de bannière).
+  **Fix retenu (verdict utilisateur) : rendre GBA+ avec la logique PPU
+  émulateur** (`virtuappu_mode1_render_frame`, la vraie sortie GBA) puis
+  presenter le `sFrame` étiré en haut — le repli PPU existe déjà, il
+  suffit de forcer `gPortNativeGpu = 0` pour ce mode ; l'écran bonus C2D
+  reste tel quel.
+- [x] **Test utilisateur** : Options naviguables, STRETCHED validé ;
+  Azahar relancé sur chaque livraison (`azahar_debug.sh run`).
+- [ ] **Reste** : réparation GBA+ (chemin PPU ci-dessus) · validation
+  des items `SESSION-R2-PLAN §4A` (filtres 1/2, gyro sur console,
+  rumble, showfps) · `arch/11` R2 ✅ + **ff master**.
 
 ---
 
