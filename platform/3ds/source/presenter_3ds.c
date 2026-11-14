@@ -576,10 +576,12 @@ static int gpuInit(void) {
  *  3 GBA+ : hors split (voir le branchement plus bas) — pour l'instant
  *     il retombe sur ACTUEL. */
 static void boardGeom(int band, float *sx, float *sy, float *ox, float *oy) {
+    float screenW = band ? 320.0f : 400.0f;
+
     if (gPortView == PORT_VIEW_PIXEL_PERFECT) {
         *sx = 1.0f;
         *sy = 1.0f;
-        *ox = (400.0f - (float)TABLE_W) * 0.5f;
+        *ox = (screenW - (float)TABLE_W) * 0.5f;
         *oy = (240.0f - (float)(band ? BAND1_H : BAND0_H)) * 0.5f;
         return;
     }
@@ -587,10 +589,21 @@ static void boardGeom(int band, float *sx, float *sy, float *ox, float *oy) {
         int chute = gCurrentPinballGame != NULL
                     && (gCurrentPinballGame->ballInLaunchChute
                         || gCurrentPinballGame->launcherCharging);
-        *sx = chute ? 320.0f / (float)TABLE_W   /* 1,25 : tout visible */
-                    : 320.0f / 232.0f;          /* 1,379 : gouttière rognée */
+        /* 320/208 ≈ 1,538 : le bas ne garde que les colonnes 24..232 =
+         * 24 colonnes de bordure décor à gauche + 232..256 (gouttière de
+         * lancement) à droite — les 2 seules zones rognables (Refs/img :
+         * le haut de la table et la gouttière sont déjà hors champ).
+         * Pendant le lancement on revient à 320/256 = rien de rogné, la
+         * gouttière et le coulisseur restent visibles. */
+        *sx = chute ? 320.0f / (float)TABLE_W : 320.0f / 208.0f;
         *sy = VIEW_K;
-        *ox = 0.0f;
+        /* CENTRAGE PAR ÉCRAN : les 2 LCD sont centrés sur le boîtier, donc
+         * leurs centres coïncident en coordonnées device — centrer la
+         * table sur CHAQUE écran = table continue à la charnière. Caler à
+         * gauche (ox = 0, l'erreur de la 1re version) décale la table de
+         * 40 px sur l'écran bas = couloirs cassés + bande vide à droite
+         * du haut. */
+        *ox = (screenW - (float)TABLE_W * *sx) * 0.5f;
         *oy = 0.0f;
         return;
     }
@@ -599,17 +612,6 @@ static void boardGeom(int band, float *sx, float *sy, float *ox, float *oy) {
     *sy = VIEW_K;
     *ox = band ? VIEW_BOT_OX : VIEW_TOP_OX;
     *oy = 0.0f;
-}
-
-/* Fond du tableau (couleur 0 de la palette BG) en C2D : clear de la
- * bande à droite du haut en STRETCHED, pour prolonger le fond rose de
- * la table plutôt que du noir. */
-static uint32_t boardBackdrop(void) {
-    uint16_t c = gBgPltt[0];
-    uint8_t r = (uint8_t)(((c & 31) << 3) | ((c & 31) >> 2));
-    uint8_t g = (uint8_t)((((c >> 5) & 31) << 3) | (((c >> 5) & 31) >> 2));
-    uint8_t b = (uint8_t)((((c >> 10) & 31) << 3) | (((c >> 10) & 31) >> 2));
-    return C2D_Color32(r, g, b, 255);
 }
 
 /* --- Presentation ------------------------------------------------------ */
@@ -838,13 +840,10 @@ void Platform_PresentFrame(void) {
                  * clear passe par le fond du tableau en STRETCHED (bande
                  * rose à droite du haut plutôt que du noir). */
                 float sx0, sy0, ox0, oy0, sx1, sy1, ox1, oy1;
-                uint32_t clearC = (gPortView == PORT_VIEW_STRETCHED)
-                                      ? boardBackdrop()
-                                      : C2D_Color32(0, 0, 0, 255);
                 boardGeom(0, &sx0, &sy0, &ox0, &oy0);
                 boardGeom(1, &sx1, &sy1, &ox1, &oy1);
 
-                C2D_TargetClear(sTargetTop, clearC);
+                C2D_TargetClear(sTargetTop, C2D_Color32(0, 0, 0, 255));
                 C2D_SceneBegin(sTargetTop);
                 GpuRender_DrawScene(0, BAND0_H, TABLE_W, sx0, sy0,
                                     ox0, oy0, 0);
@@ -862,7 +861,7 @@ void Platform_PresentFrame(void) {
                 io[0x1e >> 1] = (u16)((BOARD_SPLIT_Y + tiltY) & 0x1FF);
                 io[0] = (u16)(savedDispcnt & ~(u16)MODE1_DISP_BG0_ON);
                 port_BoardSplit_Fill(BOARD_BAND_BOTTOM);
-                C2D_TargetClear(sTargetBot, clearC);
+                C2D_TargetClear(sTargetBot, C2D_Color32(0, 0, 0, 255));
                 C2D_SceneBegin(sTargetBot);
                 /* Même cartographie X que le haut (couture alignée) ;
                  * top-aligné → marge basse ~16.5 px (la bille glisse via
