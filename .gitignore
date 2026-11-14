@@ -21,7 +21,7 @@ platform/tools/bin/
 
 # References externes (repos git imbriques) — visibles pour les prompts,
 # pas versionnées ici : le projet n'est pas encore poussé (choix utilisateur).
-Refs/
+#Refs/
 
 # ROMs du projet (racine)
 *.gba

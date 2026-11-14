@@ -59,5 +59,8 @@ uint32_t GpuRender_BgPalVersion(void);
  * citro2d (H2 budget). */
 extern volatile uint32_t gPortGpuStats;
 extern volatile uint32_t gPortGpuDrops;
+/* R3c : 0 = DrawScene ne peint pas le fond backdrop (le présentateur a
+ * déjà composé sa couche et ne veut que les OBJ). Défaut 1 = vanilla. */
+extern volatile int gPortSceneBackdrop;
 
 #endif /* GPU_RENDER_3DS_H */

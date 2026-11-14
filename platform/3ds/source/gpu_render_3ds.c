@@ -92,6 +92,11 @@ static int sOverflowWarned;
 volatile uint32_t gPortGpuStats;    /* cellules << 16 | visibles (scène dernière) */
 volatile uint32_t gPortGpuDispcnt;  /* DISPCNT lu par la dernière scène */
 volatile uint32_t gPortGpuDrops;    /* draws rejetés buffer quads citro2d */
+/* R3c : le fond GBA (rect backdrop) est le PREMIER draw de la scène —
+ * un présentateur qui compose une couche avant (relayout scores) doit
+ * pouvoir appeler DrawScene ensuite pour la couche OBJ seule sans que le
+ * fond n'écrase sa composition. Défaut 1 = comportement vanilla. */
+volatile int gPortSceneBackdrop = 1;
 static uint32_t sStatCells, sStatVis;
 
 static uint16_t rd16(const void* base, uint32_t off) {
@@ -634,13 +639,17 @@ void GpuRender_DrawScene(int worldY0, int height, int width, float sx,
                    ? gCurrentPinballGame->cameraBaseX : 0;
     updatePalette();
 
-    /* Fond = couleur 0 de la palette BG (backdrop GBA). */
-    c0 = gBgPltt[0];
-    C2D_DrawRectSolid(ox, oy, 0.0f, width * sx, height * sy,
-        C2D_Color32((uint8_t)(((c0 & 31) << 3) | ((c0 & 31) >> 2)),
-                    (uint8_t)(((((c0 >> 5) & 31) << 3) | (((c0 >> 5) & 31) >> 2))),
-                    (uint8_t)(((((c0 >> 10) & 31) << 3) | (((c0 >> 10) & 31) >> 2))),
-                    255));
+    /* Fond = couleur 0 de la palette BG (backdrop GBA) — skippable :
+     * gPortSceneBackdrop = 0 → la scène n'ajoute que OBJ/BG par-dessus
+     * ce que le présentateur a déjà composé (R3c, relayout scores). */
+    if (gPortSceneBackdrop) {
+        c0 = gBgPltt[0];
+        C2D_DrawRectSolid(ox, oy, 0.0f, width * sx, height * sy,
+            C2D_Color32((uint8_t)(((c0 & 31) << 3) | ((c0 & 31) >> 2)),
+                        (uint8_t)(((((c0 >> 5) & 31) << 3) | (((c0 >> 5) & 31) >> 2))),
+                        (uint8_t)(((((c0 >> 10) & 31) << 3) | (((c0 >> 10) & 31) >> 2))),
+                        255));
+    }
 
     dispcnt = rd16(gIoMem, 0x00);
     if (worldY0 >= 0 && (dispcnt & 0x1000u))

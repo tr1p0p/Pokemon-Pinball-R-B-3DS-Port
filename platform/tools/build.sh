@@ -261,7 +261,15 @@ compile_port() {
         #   voisins dans l'arbre du decomp, l'ORIGINAL est toujours
         #   trouve, quel que soit l'ordre des -I.
         #   -> il faut donc remplacer les fichiers sur place.
-        if "$CC" $ARCH $CFLAGS_COMMON -c -o "$obj" "$src" \
+        #
+        # -DPORT_R3_TITLE_EXIT=1 (lanes R3a + R3d) : gate des inserts R3a
+        # (titlescreen.c) et R3d (pokedex.c → Port_DexCapturePages,
+        # implémentée par platform/3ds/source/pokedex_layout_3ds.c).
+        local r3a=""
+        if [ "$name" = "titlescreen" ] || [ "$name" = "pokedex" ]; then
+            r3a="-DPORT_R3_TITLE_EXIT=1"
+        fi
+        if "$CC" $ARCH $CFLAGS_COMMON $r3a -c -o "$obj" "$src" \
                -I "$COMMON_INC" \
                -iquote "$OVERLAY/include" -I "$OVERLAY/include"; then
             ok=$((ok+1))
@@ -482,6 +490,7 @@ link_elf() {
                -I "$REPO_ROOT/platform/common/audio" \
                -DMODE1_GBA_HEIGHT=232 \
                -DTMC_3DS \
+               -DPORT_R3_TITLE_EXIT=1 \
                -I "$DEVKITPRO/libctru/include" \
                -I "$DEVKITPRO/libctru/include/3ds" \
             || die "Echec compilation 3DS $src"

@@ -57,6 +57,12 @@
 #include "main.h"             /* gMain.mainState — canvas forcé menus */
 #include "config_3ds.h"       /* gPortConfig : filtres/gyro/rumble/showfps */
 #include "gpu_render_3ds.h"   /* Axe R : moteur de rendu natif Pica200 */
+#include "high_scores_layout_3ds.h" /* R3c : 2 listes empilées */
+#include "pokedex_layout_3ds.h" /* R3d : pokédex pleine hauteur */
+#include "title_layout_3ds.h" /* R3a : état {visible, y} de la rangée EXIT */
+#include "bonus_layout_3ds.h" /* R3a : présentation des boards bonus */
+#include "table_photo_3ds.h"  /* R3a : photo de la table (option A) */
+#include "field_select_layout_3ds.h" /* R3b : 2 miniatures du field select */
 #include "virtuappu.h"     /* virtuappu_registers (gémo + mode) */
 #include "cpu/mode1.h"     /* virtuappu_mode1_* */
 
@@ -77,6 +83,15 @@
  */
 #define FRAME_W 240
 #define FRAME_H 160                  /* fenêtre GBA (scènes hors split) */
+/* R3c : canvas continu des écrans scores = 447 lignes (haut 0..239 + bas
+ * 240..447, modèle R2 §1.2). Compute(447) place la charnière pile dans
+ * l'inter-liste (Ruby se termine 236, Sapphire démarre 242). */
+#define SCORES_CANVAS_H 447
+/* 0 = pas encore essayé, 1 = textures prêtes, -1 = OOM (repli classique).
+ * shortcut: allouées (~0,9 Mo de heap linéaire) pour toute la durée du
+ * processus — à libérer par HighScoresLayout_Exit si la mémoire venait
+ * à manquer plus tard. */
+static int sHsInit;
 #define BAND0_H 232                  /* bande haute (BOARD_BAND_TOP_HEIGHT) */
 #define BAND1_H 216                  /* bande basse (BOARD_BAND_BOTTOM_HEIGHT) */
 #define TABLE_W 256                  /* canvas table : board BG 32 colonnes
@@ -110,7 +125,9 @@
  * charnière, fixe : l'écran haut porte les lignes 0..239 (fenêtre GBA
  * 0..159 + continuation 160..239 où vit le panneau port, lignes
  * 152..183), l'écran bas porte 240..447 — modèle jvppbport
- * PortRenderBegin. AUTRES SCÈNES = modes ECRAN (PORT_VIEW_*).
+ * PortRenderBegin. R3a : STATE_TITLE partage ce canvas (rangée EXIT à
+ * la ligne 176, hors fenêtre GBA). R3b : STATE_FIELD_SELECT aussi (2
+ * miniatures portrait, 48..232). AUTRES SCÈNES = modes ECRAN (PORT_VIEW_*).
  * Le chemin board (split) n'est jamais concerné. */
 #define GBA_VIEW_OX ((400.0f - (float)FRAME_W) * 0.5f)  /* marge 80 haut */
 #define GBA_VIEW_OY ((240.0f - (float)FRAME_H) * 0.5f)  /* marge 40 (vue 1) */
@@ -344,6 +361,42 @@ static void fpsDraw(C3D_RenderTarget *target) {
                  C2D_Color32(255, 240, 0, 255));
 }
 
+/* --- R3a : rangée EXIT du menu titre (mot « EXIT » sous la boîte) ------
+ * L'état {visible, y} est posé par Port_TitleExitDraw() (appelé par le
+ * jeu PENDANT la logique, hors frame C3D — aucun C2D de ce côté, voir
+ * title_layout_3ds.c). Lecture + acquittance ici, à chaque frame : le
+ * jeu repose l'état tant que la boîte est ouverte, un état périmé ne
+ * survit donc pas à la fermeture du menu.
+ * Géométrie canvas des menus (R2 §1.2) : (x, y) → (x + GBA_VIEW_OX, y),
+ * écran haut — la rangée vit à la ligne 176, dans la continuation
+ * 160..239 sous la fenêtre GBA. Motif identique à fpsDraw() (police
+ * system citro2d, réinterprété 4 glyphes/frame = négligeable). */
+#if PORT_R3_TITLE_EXIT
+static C2D_TextBuf sExitBuf;
+static C2D_Text sExitText;
+
+static void titleExitDraw(C3D_RenderTarget *target) {
+    int y;
+    float w;
+
+    if (!Port_TitleExitTake(&y))
+        return;
+    if (!sExitBuf)
+        sExitBuf = C2D_TextBufNew(32);
+    if (!sExitBuf)
+        return;
+    C2D_TextBufClear(sExitBuf);
+    if (!C2D_TextParse(&sExitText, sExitBuf, "EXIT"))
+        return;
+    C2D_TextGetDimensions(&sExitText, 0.4f, 0.4f, &w, NULL);
+    C2D_SceneBegin(target);
+    /* canvas (120 - largeur/2, y) → écran (+ GBA_VIEW_OX en x). */
+    C2D_DrawText(&sExitText, C2D_WithColor,
+                 GBA_VIEW_OX + 120.0f - w * 0.5f, (float)y, 0.5f,
+                 0.4f, 0.4f, C2D_Color32(0xFF, 0xFF, 0xFF, 255));
+}
+#endif /* PORT_R3_TITLE_EXIT */
+
 /* --- R2 partie 3 : mode GBA+ — écran bonus (bas, modèle TMC) -----------
  * Le haut porte la fenêtre GBA native (voir la branche dans le split) ;
  * le bas devient un panneau d'information : SCORE (gMain scoreHi/scoreLo),
@@ -404,6 +457,9 @@ static void bonusPanelDraw(C3D_RenderTarget *target) {
  * (le jeu tourne avant la présentation). */
 volatile int gPortCameraNative;
 static int sFallbackCleared;          /* repli : clear bas effectué */
+static u32 sPhotoTick;                /* R3a/R3b : cadence photo — 2 passes
+                                       * par tick (bandes 0 puis 1), hors
+                                       * bonus) */
 static C3D_Tex sFrameTex;             /* conteneur 512×256 (GX impose 512×256) */
 static C3D_Tex sBandTex1;             /* conteneur bande 1 (2 textures = zéro
                                        * course entre transferts/draws) */
@@ -768,6 +824,13 @@ void Platform_PresentFrame(void) {
          * précédente (citro3d renderqueue). */
         C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
 
+        /* R3c : textures du relayout scores — init paresseuse HORS frame
+         * (allocation VRAM citro3d), seulement sur les écrans scores ;
+         * OOM → sHsInit -1 et on retombe sur la scène classique. */
+        if (sHsInit == 0 && (gMain.mainState == STATE_SCORES_MAIN
+                             || gMain.mainState == STATE_SCORES_IDLE))
+            sHsInit = HighScoresLayout_Init() ? 1 : -1;
+
         if (native) {
             /* Axe R : quads natifs depuis l'atlas — aucun transfert GX ni
              * rasterisation CPU (les appels render_frame sont gardés). */
@@ -795,6 +858,42 @@ void Platform_PresentFrame(void) {
                                     240.0f / (float)FRAME_H,
                                     0.0f, 0.0f, 0);
                 bonusPanelDraw(sTargetBot);
+            } else if (PokedexLayout_Active()) {
+                /* R3d — pokédex pleine hauteur : le module compose le fond
+                 * des 2 écrans (captures pages/fond/tiroir + portraits) ;
+                 * ci-dessous, la couche OBJ du jeu repasse AU-DESSUS en
+                 * coordonnées GBA (portrait d'en-tête, popups, flèches de
+                 * page, icônes). */
+                u16* ioDex = (u16*)gIoMem;
+                u16 savedDexDispcnt = ioDex[0];
+
+                /* Fond AVANT tout masquage : les captures lentes du module
+                 * lisent DISPCNT dans gIoMem. */
+                PokedexLayout_Draw(sTargetTop, sTargetBot);
+
+                /* Fond sous les OBJ uniquement : le rect backdrop de
+                 * DrawScene ne doit pas recouvrir le relayout, et seuls les
+                 * sprites doivent passer (modèle R3c scores). */
+                gPortSceneBackdrop = 0;
+                ioDex[0] = savedDexDispcnt & ~(u16)0x0F00;
+                C2D_SceneBegin(sTargetTop);
+                GpuRender_DrawScene(-1, GBA_CONT_TOP_H, FRAME_W, 1.0f, 1.0f,
+                                    GBA_VIEW_OX, 0.0f, 0);
+                ioDex[0] = savedDexDispcnt;
+                gPortSceneBackdrop = 1;
+            } else if (BonusLayout_Active()) {
+                /* R3a livrable 3 — BOARDS BONUS : haut = table atténuée
+                 * (aplat le temps de la photo, étape 2), bas = la scène
+                 * GBA du bonus + cadre 0xFFE6E6E6 — modèle jvppbport
+                 * layouts.c L1031-1090. Gate = même dispatch que la
+                 * référence (L1125 : GAME + selectedField >=
+                 * FIELD_BONUS_START). Posée AVANT la branche split : un
+                 * board bonus charge via SetupDisplayRegistersForField →
+                 * port_BoardSplit_Set(0) (hors RUBY/SAPPHIRE, patches.json
+                 * L337) — il prendrait sinon la branche « scènes
+                 * classiques » ; seul le frame de transition (split encore
+                 * actif) est aussi couvert. */
+                BonusLayout_Draw(sTargetTop, sTargetBot);
             } else if (split) {
                 /* Registres par bande POSÉS puis draw IMMÉDIAT : DrawScene
                  * lit gIoMem/gVram/gOamMem — le fill et le restage doivent
@@ -852,6 +951,45 @@ void Platform_PresentFrame(void) {
                 io[0] = savedDispcnt;
                 GpuRender_DrawHudBoard(0, BAND0_H, sx0, sy0, ox0, oy0, 0);
 
+                /* --- PHOTO DE LA TABLE (option A) — 2 passes / tick (R3b) ---
+                 * ICI gVram/registres/OAM sont encore ceux de la bande 0
+                 * (le restage bande 1 commence en dessous) : une 2e passe
+                 * des MÊMES draws = image de la bande 0. Cadence :
+                 * !BonusLayout_Active() — la MÊME garde que le dim côté
+                 * bonus, jamais de rafraîchissement pendant le bonus (les
+                 * tuiles R1 ré-écrites par le board bonus écraseraient la
+                 * photo) — échantillonnée UNE seule fois par frame : la
+                 * bande 1 consomme le même `photoTick` plus bas (table
+                 * entière dans la même frame). La photo vit PAR CHAMP
+                 * (TablePhoto_Capture gère le 0/1).
+                 * shortcut: tout éteindre = préfixer la condition de `0 &&`.
+                 * ORDRE QUI COMPTE : Capture bascule la cible courante sur
+                 * la photo, les draws suivants vont dedans, puis
+                 * C2D_SceneBegin(sTargetTop) RESTAURE aussitôt — la bande 1
+                 * et tout le reste du frame doivent repartir du bon. */
+                const int photoTick =
+                    !BonusLayout_Active() && (sPhotoTick++ % 30 == 0);
+                if (photoTick) {
+                    /* DISPCNT identique à la passe 1 : DrawScene SANS BG0
+                     * (couche HUD bande, extraite par DrawHudBoard), puis
+                     * HudBoard AVEC BG0 (gate timer lit la map BG0). */
+                    io[0] = (u16)(savedDispcnt & ~(u16)MODE1_DISP_BG0_ON);
+                    if (TablePhoto_Capture(gMain.selectedField)) {
+                        /* GEOMÉTRIE PHOTO, pas géométrie écran : sx/sy =
+                         * VIEW_K et ox = TABLE_PHOTO_OX (67.59) pour les
+                         * DEUX bandes — VIEW_BOT_OX recentre sur l'écran
+                         * bas, la photo doit elle former UNE table. */
+                        GpuRender_DrawScene(0, BAND0_H, TABLE_W, VIEW_K,
+                                            VIEW_K, TABLE_PHOTO_OX, 0.0f, 0);
+                        io[0] = savedDispcnt;
+                        GpuRender_DrawHudBoard(0, BAND0_H, VIEW_K, VIEW_K,
+                                               TABLE_PHOTO_OX, 0.0f, 0);
+                    } else {
+                        io[0] = savedDispcnt;
+                    }
+                    C2D_SceneBegin(sTargetTop);
+                }
+
                 /* Bande 1 : monde 232..447 (board : 232 + wobble tilt).
                  * BG0 coupé aussi : score + pièces droite extraits de la
                  * map (rows 62-63) à hudY+144, plus d'échantillonnage
@@ -872,6 +1010,30 @@ void Platform_PresentFrame(void) {
                 GpuRender_DrawHudBoard(BOARD_SPLIT_Y, BAND1_H, sx1, sy1,
                                        ox1, oy1, 1);
 
+                /* --- R3b : BANDE 1 de la photo, même frame de tick ---
+                 * gVram/OAM/VOFS sont encore ceux de la bande 1 (le
+                 * restage suivant est la restauration) ; la passe 0 a
+                 * fait le clear au tick courant → CaptureBand1 NE clear
+                 * PAS, il n'écrit que la moitié basse. Même oxPhoto que
+                 * la bande 0 (et surtout PAS ox1 = VIEW_BOT_OX), décalé
+                 * en y de TABLE_PHOTO_OY1 (232·VIEW_K = 240) : les 2
+                 * bandes s'alignent → UNE table continue. */
+                if (photoTick) {
+                    io[0] = (u16)(savedDispcnt & ~(u16)MODE1_DISP_BG0_ON);
+                    if (TablePhoto_CaptureBand1(gMain.selectedField)) {
+                        GpuRender_DrawScene(BOARD_SPLIT_Y, BAND1_H, TABLE_W,
+                                            VIEW_K, VIEW_K, TABLE_PHOTO_OX,
+                                            TABLE_PHOTO_OY1, 1);
+                        io[0] = savedDispcnt;
+                        GpuRender_DrawHudBoard(BOARD_SPLIT_Y, BAND1_H, VIEW_K,
+                                               VIEW_K, TABLE_PHOTO_OX,
+                                               TABLE_PHOTO_OY1, 1);
+                    } else {
+                        io[0] = savedDispcnt;
+                    }
+                    C2D_SceneBegin(sTargetBot); /* cible courante = photo */
+                }
+
                 /* Restauration intégrale pour le jeu. */
                 io[0] = savedDispcnt;
                 io[0x12 >> 1] = savedVofs[0];
@@ -881,12 +1043,23 @@ void Platform_PresentFrame(void) {
                 io[0x14 >> 1] = savedHofs[0];
                 io[0x18 >> 1] = savedHofs[1];
                 io[0x1c >> 1] = savedHofs[2];
-            } else if (gMain.mainState == STATE_OPTIONS) {
+            } else if (gMain.mainState == STATE_OPTIONS
+                       || gMain.mainState == STATE_TITLE
+                       || gMain.mainState == STATE_FIELD_SELECT) {
                 /* R2 §1.2 — MENUS FIXES SUR LES 2 ÉCRANS : l'écran Options
                  * est toujours en canvas continu à travers la charnière
                  * (haut = lignes 0..239, bas = 240..447), sans bascule de
                  * vue. Le panneau port (options_panel_3ds.c) vit dans la
                  * continuation 152..183 et doit être visible en permanence.
+                 * R3a livrable 2 : l'écran TITRE rejoint ce canvas — la
+                 * rangée EXIT (TITLE_EXIT_Y 176) est HORS de la fenêtre
+                 * GBA (0..159), donc invisible en « scènes classiques »
+                 * (FRAME_H 160 lignes) : elle vit dans la continuation
+                 * 160..239. R3b : STATE_FIELD_SELECT rejoint à son tour ce
+                 * canvas — 2 miniatures portrait (H 184) débordent de la
+                 * fenêtre GBA 0..159. Seuls ces 3 mainState changent de
+                 * branche ; les 3 modes ECRAN restent ceux des autres
+                 * scènes non-split.
                  * Modèle jvppbport PortRenderBegin ; le board (split) n'est
                  * jamais concerné. */
                 C2D_TargetClear(sTargetTop, C2D_Color32(0, 0, 0, 255));
@@ -897,6 +1070,66 @@ void Platform_PresentFrame(void) {
                 C2D_SceneBegin(sTargetBot);
                 GpuRender_DrawScene(-1, GBA_CONT_DRAW_H, FRAME_W, 1.0f, 1.0f,
                                     GBA_CONT_OX, GBA_CONT_DY, 0);
+                if (gMain.mainState == STATE_FIELD_SELECT) {
+                    /* R3b — 2 MINIATURES + OBJ DU JEU PAR-DESSUS.
+                     * Le canvas vanilla (header, onglets de nom, cartes,
+                     * box Ball Speed) est déjà peint ci-dessus ; on
+                     * recouvre la zone des cartes, puis on repasse la
+                     * couche OBJ (curseur/highlight, box en OBJ) au-dessus
+                     * : scène sans BG0..3, OBJ gardés, sans le rect
+                     * backdrop (sinon il effacerait le relayout) — la
+                     * même recette que la branche scores. */
+                    u16 *io = (u16 *)gIoMem;
+                    u16 savedDispcnt = io[0];
+
+                    FieldSelectLayout_Draw(sTargetTop);
+
+                    gPortSceneBackdrop = 0;
+                    io[0] = (u16)(savedDispcnt & ~(u16)0x0F00); /* BG0..3 coupés, OBJ gardés */
+                    C2D_SceneBegin(sTargetTop);
+                    GpuRender_DrawScene(-1, GBA_CONT_TOP_H, FRAME_W, 1.0f,
+                                        1.0f, GBA_VIEW_OX, 0.0f, 0);
+                    io[0] = savedDispcnt;
+                    gPortSceneBackdrop = 1;
+                }
+            } else if (sHsInit == 1
+                       && (gMain.mainState == STATE_SCORES_MAIN
+                           || gMain.mainState == STATE_SCORES_IDLE)) {
+                /* R3c — DEUX LISTES EMPILÉES sur les 2 écrans : le module
+                 * peint en coordonnées canvas, un canvas par écran (largeur
+                 * = largeur du target : il centre les listes et étale son
+                 * fond sur canvasW). Haut = lignes 0..239, bas = 240..447 ;
+                 * Compute(447) tombe pile dans la charnière (Ruby se
+                 * termine 236, Sapphire démarre 242). */
+                static HighScoresLayout3ds hs;
+                HighScoresLayout3ds hsBot;
+                u16* io = (u16*)gIoMem;
+                u16 savedDispcnt = io[0];
+
+                HighScoresLayout_Compute(&hs, 400, SCORES_CANVAS_H, -1);
+                HighScoresLayout_Compute(&hsBot, 320, SCORES_CANVAS_H, -1);
+                hsBot.listTop[0] -= 240;
+                hsBot.listTop[1] -= 240;
+
+                C2D_TargetClear(sTargetTop, C2D_Color32(0, 0, 0, 255));
+                C2D_SceneBegin(sTargetTop);
+                HighScoresLayout_Draw(&hs);
+                C2D_TargetClear(sTargetBot, C2D_Color32(0, 0, 0, 255));
+                C2D_SceneBegin(sTargetBot);
+                HighScoresLayout_Draw(&hsBot);
+
+                /* OBJ du jeu par-dessus (popup START, flèches de page,
+                 * curseur de saisie) : scène vanilla sans BG0..3 ni fond
+                 * — le rect backdrop serait peint APRÈS le relayout et
+                 * l'effacerait. Sprites en coord GBA (0..159) = écran haut
+                 * seul, à la même transform que le canvas (ox 80). */
+                gPortSceneBackdrop = 0;
+                io[0] = savedDispcnt & ~(u16)0x0F00;
+                C2D_SceneBegin(sTargetTop);
+                GpuRender_DrawScene(-1, GBA_CONT_TOP_H, FRAME_W, 1.0f, 1.0f,
+                                    GBA_VIEW_OX, 0.0f, 0);
+                io[0] = savedDispcnt;
+                gPortSceneBackdrop = 1;
             } else {
                 /* Scènes classiques : les 3 modes ECRAN (R2 §1.1). */
                 const int pixelPerfect = (gPortView == PORT_VIEW_PIXEL_PERFECT);
@@ -1019,6 +1252,9 @@ void Platform_PresentFrame(void) {
             }
             if (gPortConfig.showfps)
                 fpsDraw(sTargetTop);
+#if PORT_R3_TITLE_EXIT
+            titleExitDraw(sTargetTop);
+#endif
         }
 
         /* C3D_FrameEnd(0) : FLUSH retire le flush du tas linéaire (source
