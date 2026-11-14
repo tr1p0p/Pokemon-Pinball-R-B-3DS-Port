@@ -150,3 +150,36 @@ eu-integration @ 504adf2 (dual-tree R3 MERGED) — working tree DIRTY, NOT COMMI
   `l->canvasW` follow, and shift `listTop[] -= 240` for the bottom copy.
   **No change to the module is needed** (the rect drawn at (0,0,canvasW,447)
   covers a 240-tall screen entirely).
+
+### Lessons added 2026-11-15 (layout engine debugging, field select pilot)
+
+- **`lvBlit` : la source Y d'un blit doit être PROPORTIONNELLE à la
+  destination** — `ty + (y0-cy)*th/ch`, pas `ty + (y0-cy)`. Payé longtemps
+  en « le cadre n'est pas rempli » ET « la photo est cadrée en tranche »
+  (le « moche » de la photo JVPPBPort venait de là). Les pièces ne le
+  montraient jamais parce que `th == ch` pour elles — d'où le faux
+  diagnostic « blend BG1 ». Correctif unique dans `layout_engine_3ds.c`.
+- **`LvLayout.screenLayers`** : la table décide des calques de son image-
+  source. Utile pour écarter une couche que le jeu mélange par `BLDCNT`
+  (`RenderFieldSelectSprites` mélange BG1 sur BG2 à 8/8) et que notre
+  compositeur natif peindrait opaque. **Notre moteur ne fait PAS le blend
+  BG/BG du GBA** — à garder en tête pour les autres écrans.
+- **Géométrie vanilla du field select** (décodée depuis
+  `gFieldSelectWindowTilemap` = tilemap BG2, charblock 2 =
+  `gFieldSelectMiniFields_Gfx`) : carte à x 32..104 / 136..208 ;
+  **étiquette RUBIS/SAPHIR en y 32..40** (à exclure quand on dessine sa
+  propre languette, sinon doublon de calques) ; **illustration y 40..144**
+  (72×104, elle remplit toute la carte). Recadrage retenu **60×105** →
+  ratio 4/7 = exactement `FS_PREVIEW 116×203` → une seule échelle
+  ×1,933, zéro déformation.
+- **`BGCNT_TXT256x256` = taille de map (256×256 px), PAS la profondeur
+  couleur** : sans `BGCNT_256_COLOR`, BG2 est en **4bpp** (32 o/tuile →
+  448 tuiles). Et la palette BG n'a pas d'alpha (bit 15 ignoré) : seul
+  l'indice 0 est transparent.
+- **GDB sur Azahar (stub :34567)** : les blocs `commands`/`silent`/`end`
+  ne marchent qu'en **fichier `-x`**, jamais en `-ex` ; pour bypandre une
+  fonction sans debug info : `return (int)0` dans le bloc. `nm` +
+  `dump memory` sur l'ELF (sans remote) donnent les octets — pratique
+  pour décoder tilemap/palette/gfx hors émulateur. **Ne pas dump la
+  texture de render target depuis le CPU** : le canal alpha n'est jamais
+  écrit par le compositeur → indécodable.

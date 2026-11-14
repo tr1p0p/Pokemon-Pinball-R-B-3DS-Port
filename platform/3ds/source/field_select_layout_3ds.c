@@ -1,168 +1,179 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
- * SPDX-License-Identifier: GPL-3.0-or-later
+ * field_select_layout_3ds.c — R3b : field select, 2 miniatures côte à
+ * côte, exprimé comme UNE TABLE de layout (modèle JVPPBPort).
  *
- * field_select_layout_3ds.c — lane R3b : field select, 2 miniatures.
+ * SOURCE DE VÉRITÉ : Refs/jvppbport/JVPPBPort/src/layouts.c L254-382
+ * (MakeFieldSelectLayout) — constantes, pièces, bordure, cadres, dim.
+ * Le moteur qui compose est platform/3ds/source/layout_engine_3ds.c.
  *
- * Modèle : JVPPBPort Refs/jvppbport/JVPPBPort/src/layouts.c L254-382
- * (MakeFieldSelectLayout) — 2 photos par champ côte à côte, cadre orange
- * 2 px juste hors du rect (SetFrame), carte non choisie atténuée
- * FS_DIM 110/256 par le même mélange vers le noir que bonus_layout_3ds.
+ * Le contenu vanilla du canvas n'est PAS rendu avant : comme dans
+ * PortRenderBegin (ppu.c L1145), un layout REMPLACE la scène entière.
  *
- * La photo = la table ENTIÈRE (les 2 bandes alignées, portrait, cf.
- * table_photo_3ds.h TABLE_PHOTO_*) — comme gPortTablePictures 256×448 de
- * la réf, donc le preview affiche la table, pas une tranche. Correction
- * R3b : le contenu est mis à l'échelle SANS crop (« contain ») dans le
- * cadre ; le fond du cadre (zones non couvertes) = FS_DARK.
- *
- * Deux écarts avec la réf, documentés en chiffres plus bas :
- *   1. la réf a des photos déjà au format miniature ; ici la photo vient
- *      de table_photo_3ds (cible 400×464, contenu 264.83×462.41) →
- *      contain + fond ;
- *   2. la réf repeint header / onglets / box Ball Speed elle-même ; ici
- *      tout le vanilla reste dessous (on ne recouvre que la zone des
- *      cartes), la couche OBJ du jeu est repassée par le présentateur.
- *
- * Repli « pas de photo » : TablePhoto_Get rend false tant qu'aucune table
- * n'a été jouée (0 photo = 0 cible) → aplat FS_DARK dans le même cadre,
- * le cadre orange reste dessiné dans les 2 cas.
+ * COORDONNÉES : canvas 256×448 verbatim (voir layout_engine_3ds.h) —
+ * leurs nombres ne sont pas recalculés, seulement recentrés sur nos 2
+ * écrans par le moteur (ox 72 / 32).
  */
 
 #include <3ds.h>
 #include <citro2d.h>
 
-#include "main.h"             /* gMain.selectedField, MAIN_FIELD_COUNT */
-#include "table_photo_3ds.h"  /* photo de la table (Get/ImageOf) + geom */
+#include "main.h"               /* gMain.selectedField */
+#include "constants/fields.h"   /* FIELD_RUBY, MAIN_FIELD_COUNT */
+#include "layout_engine_3ds.h"
 
-#include "field_select_layout_3ds.h"
-
-/* --- Géométrie — CHIFFRES À VALIDER LES YEUX (spec §3) ------------------
- *
- * Réf (layouts.c L261-273) : PORT_CANVAS 256×448, PORT_TABLE 256×448
- * (la table occupe TOUT le canvas) :
- *   FS_MARGIN 8, FS_PREVIEW_W = (256 − 3·8)/2 = 116,
- *   FS_PREVIEW_H = 448·116/256 = 203, FS_PREVIEW_Y = 48 (onglets 27..39).
- *
- * Ici : canvas continu du HAUT = 240 large × 240 lignes (branche
- * OPTIONS/TITLE/FIELD_SELECT du présentateur, GBA_CONT_TOP_H), table
- * port = 240×447 (les 2 écrans empilés). Contrainte durе :
- * FS_PREVIEW_Y + FS_PREVIEW_H <= 240.
- *   FS_PREVIEW_W = (240 − 3·8)/2 = 108   → X(0) = 8, X(1) = 124,
- *                                          bord droit 232 (marge 8 ✓)
- *   FS_PREVIEW_H réf = 447·108/240 = 201 → 48 + 201 = 249 > 240 ✗
- *     ⇒ plafonné : FS_PREVIEW_H = 240 − 48 − 8 = 184
- *     ⇒ 48 + 184 = 232 <= 240 ✓ (8 px sous la miniature, marge basse)
- *   Bas miniature + cadre 2 px = 234 <= 240 ✓ ; cadres x 6..118 / 122..234 ✓
- *   Onglets vanilla (y 27..39) NON couverts : haut miniature 48 ✓ ;
- *   header vanilla (y 0..14) non couvert ✓ ;
- *   box Ball Speed vanilla (OBJ, y ≈ 70..106) : recouverte par la
- *   miniature, mais repassée AU-DESSUS par la couche OBJ du présentateur ✓.
- *
- * Contenu photo (table_photo_3ds.h) : 264.83 × 462.41 (TABLE_W·VIEW_K et
- * (232+216)·VIEW_K), ratio 0.573 ; cadre 108×184, ratio 0.587 →
- * contain : échelle min(108/264.83 = 0.4078 ; 184/462.41 = 0.3979)
- * = 0.3979 → image 105.4×184 affichée, bandes FS_DARK de 1.3 px à gauche
- * et à droite (0 en haut/bas), aucun étirement.
- */
-#define FS_CANVAS_W 240
-#define FS_CANVAS_H 240
+/* --- Constantes verbatim layouts.c L262-276 ----------------------------- */
 #define FS_MARGIN 8
+#define FS_PREVIEW_W ((LV_CANVAS_W - 3 * FS_MARGIN) / 2)                    /* 116 */
+#define FS_PREVIEW_H (LV_CANVAS_H * FS_PREVIEW_W / LV_CANVAS_W)            /* 203 */
+#define FS_PREVIEW_X(field) (FS_MARGIN + (field) * (FS_PREVIEW_W + FS_MARGIN)) /* 8 / 132 */
 #define FS_PREVIEW_Y 48
-#define FS_PREVIEW_W ((FS_CANVAS_W - 3 * FS_MARGIN) / 2)   /* 108 */
-#define FS_PREVIEW_H (FS_CANVAS_H - FS_PREVIEW_Y - FS_MARGIN) /* 184 */
-#define FS_PREVIEW_X(field) \
-    (FS_MARGIN + (field) * (FS_PREVIEW_W + FS_MARGIN))     /* 8 / 124 */
+#define FS_TAB_X 44   /* la tuile de l'onglet sur la carte GBA (décalée de 104 pour Sapphire) */
+#define FS_TAB_Y 27
+#define FS_TAB_W 50
+#define FS_TAB_H 12
+#define FS_TAB_DX(field) (FS_PREVIEW_X(field) + (FS_PREVIEW_W - FS_TAB_W) / 2)
+#define FS_SPEED_Y (FS_PREVIEW_Y + FS_PREVIEW_H + 24)
+#define FS_SPEED_W 88
+#define FS_SPEED_H 36
+#define FS_ORANGE 0xFFE89028u
+#define FS_DARK   0xFF282830u
+#define FS_DIM    110   /* luminosité de la table non choisie, sur 256 */
+#define FS_DIM_EVY 9    /* à peu près la même, fondu façon GBA */
 
-/* Réf FS_ORANGE 0xFFE89028 / FS_DARK 0xFF282830 (ARGB) → C2D (R,G,B,A). */
-#define FS_ORANGE C2D_Color32(0xE8, 0x90, 0x28, 255)
-#define FS_DARK C2D_Color32(0x28, 0x28, 0x30, 255)
-/* Réf FS_DIM 110/256 de luminosité conservée ; C2D_PlainImageTint prend
- * la part MÉLANGÉE vers le noir (idem bonus_layout_3ds : 0.70 ⇒ 30 %
- * conservés ≈ 77/256) → 1 − 110/256 = 0.5703 conservés 43 %. */
-#define FS_DIM 110
-#define FS_DIM_BLEND ((256.0f - (float)FS_DIM) / 256.0f)
-#define FS_FRAME_PX 2.0f
+static const uint32_t sFieldBorder[3][2] = {
+    { 0xFF5A5A5Au, 4 }, { 0xFFADFFC6u, 1 }, { 0xFF42E773u, 5 },
+};
 
-/* Une miniature : fond du cadre, photo entière en « contain » (ou aplat
- * en repli), puis cadre orange. */
-static void DrawPreview(int field, int chosen)
+static LvPiece sPieces[4];
+/* 12 bordure + par champ (aplat + illustration vanilla + 4 barres de
+ * cadre) = 6, ×2 champs, + 2 panneau de la box Ball Speed. */
+static LvImage sImages[12 + 2 * 6 + 2];
+
+/* Illustration d'un board dans l'écran GBA vanilla — décodée depuis
+ * gFieldSelectWindowTilemap (BG2, charblock 2 = gFieldSelectMiniFields
+ * gfx) : la carte occupe x 32..104 / 136..208 ; son INTÉRIEUR illustré
+ * va de y 40 à 144 (le dessus 32..40 porte l'étiquette RUBIS/SAPHIR du
+ * jeu — exclue ici, elle est déjà dessinée par la pièce languette, sinon
+ * doublon de calques).
+ *
+ * ON RECADRE EN 60×105 : le cadre FS_PREVIEW fait 116×203 = ratio 4/7
+ * exact, et 60/105 = 4/7 aussi → remplissage total avec UNE SEULE
+ * échelle (×1,933) dans les deux axes, donc aucune déformation.
+ * Étirer 72×112 donnerait +12,5 % de distorsion verticale. */
+#define FS_BOARD_W 60
+#define FS_BOARD_H 105
+#define FS_BOARD_X(f) (38 + (f) * 104)
+#define FS_BOARD_Y 40
+
+/* --- Helpers transposés de layouts.c ------------------------------------ */
+static void SetRect(LvImage *im, int x, int y, int w, int h, uint32_t color)
 {
-    const float x = (float)FS_PREVIEW_X(field);
-    const float y = (float)FS_PREVIEW_Y;
-    const float w = (float)FS_PREVIEW_W;
-    const float h = (float)FS_PREVIEW_H;
-    C3D_RenderTarget *photo = NULL;
-    C2D_Image img;
-
-    /* Fond du cadre = ce qui ne serait pas couvert par la photo. */
-    C2D_DrawRectSolid(x, y, 0.4f, w, h, FS_DARK);
-
-    if (TablePhoto_Get(field, &photo) && TablePhoto_ImageOf(photo, &img)) {
-        /* La photo = les 2 bandes alignées : on reconstruit la
-         * sous-texture du CONTENU (table entière) sur img.tex —
-         * ImageOf ne renvoie que la bande haute 400×240 (contrat R3a du
-         * bonus). Coordonnées texture : u = x/512, v = 1 − y/512. */
-        const float k = 1.0f / (float)TABLE_PHOTO_TEX_W;
-        Tex3DS_SubTexture sub = {
-            .width = (u16)(TABLE_PHOTO_CW + 0.5f),   /* 265 */
-            .height = (u16)(TABLE_PHOTO_CH + 0.5f),  /* 462 */
-            .left = TABLE_PHOTO_OX * k,
-            .right = (TABLE_PHOTO_OX + TABLE_PHOTO_CW) * k,
-            .top = 1.0f,
-            .bottom = 1.0f - TABLE_PHOTO_CH / (float)TABLE_PHOTO_TEX_H,
-        };
-        /* Contain : échelle uniforme, la photo entière reste visible. */
-        const float kx = w / TABLE_PHOTO_CW;
-        const float ky = h / TABLE_PHOTO_CH;
-        const float s = (kx < ky) ? kx : ky;
-        const float dw = TABLE_PHOTO_CW * s;
-        const float dh = TABLE_PHOTO_CH * s;
-        const C2D_DrawParams p = {
-            .pos = { .x = x + (w - dw) * 0.5f,
-                     .y = y + (h - dh) * 0.5f,
-                     .w = dw,
-                     .h = dh },
-            .center = { 0.0f, 0.0f },
-            .depth = 0.5f,
-            .angle = 0.0f,
-        };
-
-        img.subtex = &sub;
-        if (field == chosen) {
-            C2D_DrawImage(img, &p, NULL);
-        } else {
-            C2D_ImageTint tint;
-            C2D_PlainImageTint(&tint, C2D_Color32(0, 0, 0, 255),
-                               FS_DIM_BLEND);
-            C2D_DrawImage(img, &p, &tint);
-        }
-    }
-    /* Repli « pas de photo » : le fond FS_DARK posé au-dessus SUFFIT (même
-     * aplat dans le même cadre) ; pas d'atténuation ici — le curseur OBJ
-     * vanilla fait le feedback de sélection, il est repassé au-dessus. */
-
-    /* Cadre orange 2 px juste HORS du rect (SetFrame de la réf). */
-    C2D_DrawRectSolid(x - FS_FRAME_PX, y - FS_FRAME_PX, 0.6f,
-                      w + 2.0f * FS_FRAME_PX, FS_FRAME_PX, FS_ORANGE);
-    C2D_DrawRectSolid(x - FS_FRAME_PX, y + h, 0.6f,
-                      w + 2.0f * FS_FRAME_PX, FS_FRAME_PX, FS_ORANGE);
-    C2D_DrawRectSolid(x - FS_FRAME_PX, y, 0.6f, FS_FRAME_PX, h, FS_ORANGE);
-    C2D_DrawRectSolid(x + w, y, 0.6f, FS_FRAME_PX, h, FS_ORANGE);
+    *im = (LvImage){ .pixels = NULL, .color = color, .w = (int16_t)w,
+                     .h = (int16_t)h, .dx = (int16_t)x, .dy = (int16_t)y,
+                     .brightness = 256 };
 }
 
-void FieldSelectLayout_Draw(C3D_RenderTarget *top)
+/* Cadre de 2 px autour de la miniature : 4 barres (L314-320). */
+static int SetFrame(LvImage *im, int x, int y, int w, int h, uint32_t color,
+                    int brightness)
 {
-    int field;
-    /* Choix courant : le jeu écrit gMain.selectedField ET gMain.tempField
-     * à chaque frame depuis gFieldSelectData.selectedField
-     * (field_select.c L334-335), mais seul selectedField est initialisé à
-     * l'ouverture de l'écran (L145) → c'est lui. Hors 0/1 : aucune
-     * atténuation (le vanilla reste seul juge dans ce cas). */
-    int chosen = (gMain.selectedField < MAIN_FIELD_COUNT)
-                     ? (int)gMain.selectedField
-                     : -1;
+    SetRect(&im[0], x - 2, y - 2, w + 4, 2, color);
+    SetRect(&im[1], x - 2, y + h, w + 4, 2, color);
+    SetRect(&im[2], x - 2, y, 2, h, color);
+    SetRect(&im[3], x + w, y, 2, h, color);
+    im[0].brightness = im[1].brightness = im[2].brightness = im[3].brightness =
+        (uint16_t)brightness;
+    return 4;
+}
 
-    C2D_SceneBegin(top);
-    for (field = 0; field < MAIN_FIELD_COUNT; field++)
-        DrawPreview(field, chosen);
+/* --- La table ----------------------------------------------------------- */
+bool FieldSelectLayout_Draw(C3D_RenderTarget *top, C3D_RenderTarget *bot)
+{
+    const int w = LV_CANVAS_W, h = LV_CANVAS_H;
+    const int chosen = (int)gMain.selectedField;
+    LvLayout l;
+    int n = 0, i, field, edge = 0;
+
+    /* Pièces — layouts.c L305-311 : header, 2 onglets de nom, box Ball
+     * Speed. `darken` et le `sx` de la box dépendent du choix (L341-365). */
+    sPieces[0] = (LvPiece){ 0, 0, 240, 14, 8, 16,
+                            (uint8_t)(LV_LAYER_BG(0) | LV_LAYER_BG(1) | LV_LAYER_BG(2)),
+                            0, 0, 0, 0, 0 };
+    sPieces[1] = (LvPiece){ FS_TAB_X, FS_TAB_Y, FS_TAB_W, FS_TAB_H,
+                            FS_TAB_DX(0), FS_PREVIEW_Y - 2, LV_LAYER_BG(0),
+                            1, 0, 0, 0, 0 };
+    sPieces[2] = (LvPiece){ FS_TAB_X + 104, FS_TAB_Y, FS_TAB_W, FS_TAB_H,
+                            FS_TAB_DX(1), FS_PREVIEW_Y - 2, LV_LAYER_BG(0),
+                            1, 0, 0, 0, 0 };
+    sPieces[3] = (LvPiece){ 0, 70, FS_SPEED_W, FS_SPEED_H,
+                            (LV_CANVAS_W - FS_SPEED_W) / 2, FS_SPEED_Y,
+                            LV_LAYER_OBJ, 1, 1, 0, 0, 0 };
+    sPieces[1].darken = (chosen == 0) ? 0 : FS_DIM_EVY;
+    sPieces[2].darken = (chosen == 1) ? 0 : FS_DIM_EVY;
+    sPieces[3].sx = (chosen == FIELD_RUBY) ? 24 : 128;
+
+    /* Bordure 3 × 4 barres, au bord du canvas (L331-340). */
+    for (i = 0; i < 3; i++) {
+        int t = (int)sFieldBorder[i][1];
+        uint32_t c = sFieldBorder[i][0];
+        SetRect(&sImages[n++], edge, edge, w - 2 * edge, t, c);
+        SetRect(&sImages[n++], edge, h - edge - t, w - 2 * edge, t, c);
+        SetRect(&sImages[n++], edge, edge, t, h - 2 * edge, c);
+        SetRect(&sImages[n++], w - edge - t, edge, t, h - 2 * edge, c);
+        edge += t;
+    }
+
+    /* Les 2 miniatures : aplat + l'illustration VANILLA du board (repli
+     * obligatoire : les photos table_photo_3ds ne se remplissent qu'après
+     * une partie, et le résultat étiré est moche) + cadre orange. */
+    for (field = 0; field < 2; field++) {
+        /* 72×112 → contain dans 116×203 : proportion gardée, centrée. */
+        const int ah = FS_PREVIEW_W * FS_BOARD_H / FS_BOARD_W;
+        const int ay = FS_PREVIEW_Y + (FS_PREVIEW_H - ah) / 2;
+        int brightness = (field == chosen) ? 256 : FS_DIM;
+
+        sImages[n] = (LvImage){
+            .color = FS_DARK,
+            .w = FS_PREVIEW_W, .h = FS_PREVIEW_H,
+            .dx = FS_PREVIEW_X(field), .dy = FS_PREVIEW_Y,
+            .dw = FS_PREVIEW_W, .dh = FS_PREVIEW_H,
+            .brightness = 256,
+        };
+        n++;
+        sImages[n] = (LvImage){
+            .fromScreen = 1,
+            .srcX = (int16_t)FS_BOARD_X(field), .srcY = FS_BOARD_Y,
+            .srcW = FS_BOARD_W, .srcH = FS_BOARD_H,
+            .w = FS_PREVIEW_W, .h = (int16_t)ah,
+            .dx = FS_PREVIEW_X(field), .dy = (int16_t)ay,
+            .dw = FS_PREVIEW_W, .dh = (int16_t)ah,
+            .brightness = (uint16_t)brightness,
+        };
+        n++;
+        n += SetFrame(&sImages[n], FS_PREVIEW_X(field), FS_PREVIEW_Y,
+                      FS_PREVIEW_W, FS_PREVIEW_H, FS_ORANGE, brightness);
+    }
+
+    /* Panneau de la box Ball Speed, dès qu'elle est montrée (L356-362). */
+    {
+        int x = (LV_CANVAS_W - FS_SPEED_W) / 2 - 4;
+        SetRect(&sImages[n++], x, FS_SPEED_Y - 4, FS_SPEED_W + 8,
+                FS_SPEED_H + 8, FS_ORANGE);
+        SetRect(&sImages[n++], x + 2, FS_SPEED_Y - 2, FS_SPEED_W + 4,
+                FS_SPEED_H + 4, FS_DARK);
+    }
+
+    l = (LvLayout){
+        .fillBg = 0, .fillX = 16, .fillY = 56, .fillW = 8, .fillH = 8,
+        .image = NULL,
+        /* BG1 = le FrameShadow, que le jeu mélange à 50 % sur BG2
+         * (RenderFieldSelectSprites : BLDCNT BLEND 8/8). Notre
+         * compositeur natif ne fait pas ce blend → peint opaque →
+         * il recouvre l'illustration. Écarté ici. */
+        .screenLayers = LV_LAYER_BG(0) | LV_LAYER_BG(2) | LV_LAYER_OBJ,
+        .pieceCount = 4, .pieces = sPieces,
+        .imageCount = n, .images = sImages,
+        .tileCount = 0, .tiles = NULL,
+    };
+    return LvDraw(&l, top, bot);
 }

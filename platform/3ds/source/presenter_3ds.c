@@ -1044,8 +1044,7 @@ void Platform_PresentFrame(void) {
                 io[0x18 >> 1] = savedHofs[1];
                 io[0x1c >> 1] = savedHofs[2];
             } else if (gMain.mainState == STATE_OPTIONS
-                       || gMain.mainState == STATE_TITLE
-                       || gMain.mainState == STATE_FIELD_SELECT) {
+                       || gMain.mainState == STATE_TITLE) {
                 /* R2 §1.2 — MENUS FIXES SUR LES 2 ÉCRANS : l'écran Options
                  * est toujours en canvas continu à travers la charnière
                  * (haut = lignes 0..239, bas = 240..447), sans bascule de
@@ -1070,28 +1069,13 @@ void Platform_PresentFrame(void) {
                 C2D_SceneBegin(sTargetBot);
                 GpuRender_DrawScene(-1, GBA_CONT_DRAW_H, FRAME_W, 1.0f, 1.0f,
                                     GBA_CONT_OX, GBA_CONT_DY, 0);
-                if (gMain.mainState == STATE_FIELD_SELECT) {
-                    /* R3b — 2 MINIATURES + OBJ DU JEU PAR-DESSUS.
-                     * Le canvas vanilla (header, onglets de nom, cartes,
-                     * box Ball Speed) est déjà peint ci-dessus ; on
-                     * recouvre la zone des cartes, puis on repasse la
-                     * couche OBJ (curseur/highlight, box en OBJ) au-dessus
-                     * : scène sans BG0..3, OBJ gardés, sans le rect
-                     * backdrop (sinon il effacerait le relayout) — la
-                     * même recette que la branche scores. */
-                    u16 *io = (u16 *)gIoMem;
-                    u16 savedDispcnt = io[0];
-
-                    FieldSelectLayout_Draw(sTargetTop);
-
-                    gPortSceneBackdrop = 0;
-                    io[0] = (u16)(savedDispcnt & ~(u16)0x0F00); /* BG0..3 coupés, OBJ gardés */
-                    C2D_SceneBegin(sTargetTop);
-                    GpuRender_DrawScene(-1, GBA_CONT_TOP_H, FRAME_W, 1.0f,
-                                        1.0f, GBA_VIEW_OX, 0.0f, 0);
-                    io[0] = savedDispcnt;
-                    gPortSceneBackdrop = 1;
-                }
+            } else if (gMain.mainState == STATE_FIELD_SELECT
+                       && FieldSelectLayout_Draw(sTargetTop, sTargetBot)) {
+                /* R3b — FIELD SELECT : la table de layout REMPLACE la scène
+                 * entière (PortRenderBegin ppu.c L1145 fait pareil), donc
+                 * aucune scène vanilla n'est rendue avant. Dessin fait dans
+                 * la condition ; false = OOM → on retombe sur les branches
+                 * suivantes (scène classique). */
             } else if (sHsInit == 1
                        && (gMain.mainState == STATE_SCORES_MAIN
                            || gMain.mainState == STATE_SCORES_IDLE)) {
