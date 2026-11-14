@@ -79,7 +79,7 @@ int Config3DS_Load(void) {
     if (cfgLookup(buf, "view", val, sizeof(val))) {
         extern volatile int gPortView; /* presenter_3ds.c */
         gPortConfig.view = (int)strtol(val, NULL, 0);
-        if (gPortConfig.view < 0 || gPortConfig.view > 2)
+        if (gPortConfig.view < 0 || gPortConfig.view > 3)
             gPortConfig.view = 0;
         gPortView = gPortConfig.view;
         keys++;

@@ -26,11 +26,14 @@
 #   seed=12345            RNG du board (optionnel)
 #   options=1             boot direct sur l'écran Options (validation du
 #                         panneau R2 — knob debug, sans field)
-#   view=0|1|2            mode ECRAN des scènes non-split (R2) :
-#                         0=upscale 360×240 uniforme (défaut), 1=pixel-
-#                         perfect 240×160 1:1, 2=stretched 400×240.
-#                         Les menus (écran Options) sont fixes en canvas
-#                         2 écrans, hors de cette clé.
+#   view=0|1|2|3         mode ECRAN (R2) : 0=ACTUEL (menus : upscale
+#                         360×240 ; board : k jvppbport d'origine),
+#                         1=PIXEL-PERFECT (1:1), 2=STRETCHED (menus :
+#                         400×240 ; board : remplit la largeur, gouttière
+#                         de lancement rognée SAUF pendant le lancement),
+#                         3=GBA+ (board : haut caméra GBA, bas écran
+#                         bonus). Les menus (écran Options) sont fixes en
+#                         canvas 2 écrans, hors de cette clé.
 #
 # — sdmc:/3ds/pinball.cfg (TOUS les builds, lu par config_3ds.c au boot ;
 #   le jeu réécrit le fichier quand le panneau Options change une valeur) :

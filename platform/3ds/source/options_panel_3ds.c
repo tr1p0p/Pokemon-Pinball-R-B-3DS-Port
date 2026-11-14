@@ -282,8 +282,10 @@ static void PanelText(int col, int line, const char *s) {
 
 /* Valeurs affichées. */
 static const char *const sFilterNames[] = { "NET", "LINEAIRE", "GRILLE" };
-/* Modes ECRAN (R2 §1.1, ordre des valeurs = PORT_VIEW_* du présentateur). */
-static const char *const sViewNames[] = { "UPSCALE", "PIXEL-PERFECT", "STRETCHED" };
+/* Modes ECRAN (R2 §1.1 + partie 3 board) : ordre = valeurs PORT_VIEW_*
+ * du présentateur. 3 = GBA+ (board : haut caméra GBA, bas écran bonus). */
+static const char *const sViewNames[] = { "ACTUEL", "PIXEL-PERFECT",
+                                          "STRETCHED", "GBA+" };
 static const char *const sOnOff[] = { "OFF", "ON" };
 
 /* Fond de la box : lignes 20..31 pleines, pleine largeur — couvre le
@@ -347,8 +349,8 @@ static void PanelCycle(int row, int dir) {
     case 1: {
         int v = gPortConfig.view + dir;
         if (v < 0)
-            v = 2;
-        if (v > 2)
+            v = 3;
+        if (v > 3)
             v = 0;
         gPortConfig.view = v;
         {

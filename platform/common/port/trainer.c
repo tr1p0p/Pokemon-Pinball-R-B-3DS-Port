@@ -308,7 +308,7 @@ int Port_DebugBoot(void)
         extern volatile int gPortView; /* presenter_3ds.c */
         gPortView = (int)strtol(val, NULL, 0);
         if (gPortView < 0) gPortView = 0;
-        if (gPortView > 2) gPortView = 2;
+        if (gPortView > 3) gPortView = 3;
     }
 
     /* Knob R2 : `options=1` = boot direct sur l'écran Options — sert la

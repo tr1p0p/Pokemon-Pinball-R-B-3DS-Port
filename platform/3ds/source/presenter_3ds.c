@@ -158,23 +158,29 @@ static int sGpuReady;                 /* 0 → repli blit CPU */
 /* Exporté pour le probe GDB : bascule native/PPU en live (set var
  * gPortNativeGpu=0) — le diff interne PPU vs GPU sans oracle externe. */
 volatile int gPortNativeGpu;           /* Axe R : quads natifs (sinon PPU) */
-/* Modes ECRAN (R2 §1.1, modèle TMC platform/3ds/source/top_view_3ds.c) —
- * présentation des scènes NON-split. Le chemin board (split) ignore tout
- * ça ; les MENUS sont fixés en canvas 2 écrans (R2 §1.2) quel que soit
- * le mode, voir mainState == STATE_OPTIONS plus bas.
- *
- *   0 UPSCALE        360×240, échelle uniforme 1.5× (aspect exact) =
- *                    le comportement historique, donc le DÉFAUT vanilla ;
- *   1 PIXEL-PERFECT  240×160 à l'identique, centré, marges noires
- *                    (idem TMC DISPLAY_PIXEL_PERFECT : la source n'est
- *                    jamais redimensionnée) ;
- *   2 STRETCHED      400×240 = remplit l'écran, aspect déformé
- *                    (TMC ASPECT_STRETCH).
- * Le 0/1 historiques gardent leur rendu byte-à-byte : les cfg `view=`
- * existantes ne bougent pas. */
-#define PORT_VIEW_UPSCALE       0
+/* Modes ECRAN (`gPortView`) — R2 §1.1 + partie 3 (board). Deux lectures
+ * selon la scène ; les MENUS sont de toute façon fixés en canvas 2
+ * écrans (STATE_OPTIONS) donc seul le board et les autres scènes
+ * non-split les consomment :
+ *   0 ACTUEL        menus : 360×240 uniforme 1,5× (l'ancien FIT = le
+ *                   DÉFAUT, byte-unchanged) ; board : k jvppbport
+ *                   240/232 (D15, inchangé) ;
+ *   1 PIXEL-PERFECT menus : 240×160 à l'identique centré + bas noir
+ *                   (TMC DISPLAY_PIXEL_PERFECT) ; board : table 1:1 sur
+ *                   les 2 écrans ;
+ *   2 STRETCHED     menus : 400×240 remplit l'écran, aspect déformé
+ *                   (TMC ASPECT_STRETCH) ; board : remplit la largeur du
+ *                   bas en rognant la gouttière de lancement (voir
+ *                   boardGeom) ;
+ *   3 GBA+          board seul : haut = caméra GBA native, bas = écran
+ *                   bonus (score/high/attrapés, modèle TMC) — à
+ *                   brancher, retombe sur ACTUEL pour l'instant.
+ * Le chemin board (split) ignore tout ça en mode ACTUEL ; le0/1
+ * historiques gardent leur rendu byte-à-byte (cfg `view=` existantes). */
+#define PORT_VIEW_UPSCALE       0 /* menus : 360×240 ; board : ACTUEL */
 #define PORT_VIEW_PIXEL_PERFECT 1
 #define PORT_VIEW_STRETCHED     2
+#define PORT_VIEW_GBA_PLUS      3 /* board seul (R2 partie 3) */
 volatile int gPortView;
 
 /* Probes perf (GDB :34567) — déplacés ici pour être lisibles des
@@ -487,6 +493,65 @@ static int gpuInit(void) {
     return 1;
 }
 
+/* --- R2 partie 3 : géométrie des modes ECRAN sur le BOARD (split) -----
+ * Contrainte dure : les écrans ont des largeurs différentes (400 / 320),
+ * donc seule une cartographie horizontale COMMUNE (même sx + même ox)
+ * évite de décaler les couloirs à la charnière — et elle impose que
+ * l'un des deux écrans rogne ou garde une bande vide.
+ *
+ *  0 ACTUEL : k uniforme 240/232 (D15) — défaut, inchangé.
+ *  1 PIXEL-PERFECT : 1:1, ox = (400-256)/2 = 72 (centré sur le haut ;
+ *     le bas rogne 8 px = la bordure extérieure de la gouttière),
+ *     bandes centrées verticalement.
+ *  2 STRETCHED : sx = 320/232 ≈ 1,379 → le bas remplit exactement sa
+ *     largeur en n'affichant que les colonnes 0..232 : il ne rogne QUE
+ *     la gouttière de lancement (cols 232..256 mesurées sur Refs/img =
+ *     coulisseur + mécanisme + bordure droite). Tant que la bille est
+ *     dans la gouttière (ballInLaunchChute / launcherCharging) on
+ *     revient à sx = 320/256 (aucun rognage) → le lancement reste
+ *     visible sur les 2 écrans, puis la gouttière se recolle en jeu.
+ *     ox = 0 (calé à gauche sur les DEUX bandes = aligné), sy = VIEW_K
+ *     (même distorsion des deux côtés + bande basse de 16,5 px comme en
+ *     ACTUEL, prolongée par le clear rose).
+ *  3 GBA+ : hors split (voir le branchement plus bas) — pour l'instant
+ *     il retombe sur ACTUEL. */
+static void boardGeom(int band, float *sx, float *sy, float *ox, float *oy) {
+    if (gPortView == PORT_VIEW_PIXEL_PERFECT) {
+        *sx = 1.0f;
+        *sy = 1.0f;
+        *ox = (400.0f - (float)TABLE_W) * 0.5f;
+        *oy = (240.0f - (float)(band ? BAND1_H : BAND0_H)) * 0.5f;
+        return;
+    }
+    if (gPortView == PORT_VIEW_STRETCHED) {
+        int chute = gCurrentPinballGame != NULL
+                    && (gCurrentPinballGame->ballInLaunchChute
+                        || gCurrentPinballGame->launcherCharging);
+        *sx = chute ? 320.0f / (float)TABLE_W   /* 1,25 : tout visible */
+                    : 320.0f / 232.0f;          /* 1,379 : gouttière rognée */
+        *sy = VIEW_K;
+        *ox = 0.0f;
+        *oy = 0.0f;
+        return;
+    }
+    /* ACTUEL (défaut, et GBA+ tant que ce dernier n'est pas branché) */
+    *sx = VIEW_K;
+    *sy = VIEW_K;
+    *ox = band ? VIEW_BOT_OX : VIEW_TOP_OX;
+    *oy = 0.0f;
+}
+
+/* Fond du tableau (couleur 0 de la palette BG) en C2D : clear de la
+ * bande à droite du haut en STRETCHED, pour prolonger le fond rose de
+ * la table plutôt que du noir. */
+static uint32_t boardBackdrop(void) {
+    uint16_t c = gBgPltt[0];
+    uint8_t r = (uint8_t)(((c & 31) << 3) | ((c & 31) >> 2));
+    uint8_t g = (uint8_t)((((c >> 5) & 31) << 3) | (((c >> 5) & 31) >> 2));
+    uint8_t b = (uint8_t)((((c >> 10) & 31) << 3) | (((c >> 10) & 31) >> 2));
+    return C2D_Color32(r, g, b, 255);
+}
+
 /* --- Presentation ------------------------------------------------------ */
 
 /* Instrumentation perf (Phase PERF, avant d'optimiser — regle TMC).
@@ -684,15 +749,25 @@ void Platform_PresentFrame(void) {
                 /* Axe S : pas de RestageOam en natif — DrawScene lit
                  * spriteGroups/gOamBuffer directement (fenêtre monde 0..231).
                  * Le staging OAM reste pour le fallback PPU ci-dessus. */
-                C2D_TargetClear(sTargetTop, C2D_Color32(0, 0, 0, 255));
+                /* Modes ECRAN sur le board (R2 partie 3) : géométrie par
+                 * bande — X commun = couloirs alignés à la charnière. Le
+                 * clear passe par le fond du tableau en STRETCHED (bande
+                 * rose à droite du haut plutôt que du noir). */
+                float sx0, sy0, ox0, oy0, sx1, sy1, ox1, oy1;
+                uint32_t clearC = (gPortView == PORT_VIEW_STRETCHED)
+                                      ? boardBackdrop()
+                                      : C2D_Color32(0, 0, 0, 255);
+                boardGeom(0, &sx0, &sy0, &ox0, &oy0);
+                boardGeom(1, &sx1, &sy1, &ox1, &oy1);
+
+                C2D_TargetClear(sTargetTop, clearC);
                 C2D_SceneBegin(sTargetTop);
-                GpuRender_DrawScene(0, BAND0_H, TABLE_W, VIEW_K, VIEW_K,
-                                    VIEW_TOP_OX, 0.0f, 0);
+                GpuRender_DrawScene(0, BAND0_H, TABLE_W, sx0, sy0,
+                                    ox0, oy0, 0);
                 /* Timer (rows 11-12 → (216,8)) : DISPCNT jeu restauré
                  * pour la gate, fenêtre = bande haute. */
                 io[0] = savedDispcnt;
-                GpuRender_DrawHudBoard(0, BAND0_H, VIEW_K, VIEW_K,
-                                       VIEW_TOP_OX, 0.0f, 0);
+                GpuRender_DrawHudBoard(0, BAND0_H, sx0, sy0, ox0, oy0, 0);
 
                 /* Bande 1 : monde 232..447 (board : 232 + wobble tilt).
                  * BG0 coupé aussi : score + pièces droite extraits de la
@@ -703,16 +778,16 @@ void Platform_PresentFrame(void) {
                 io[0x1e >> 1] = (u16)((BOARD_SPLIT_Y + tiltY) & 0x1FF);
                 io[0] = (u16)(savedDispcnt & ~(u16)MODE1_DISP_BG0_ON);
                 port_BoardSplit_Fill(BOARD_BAND_BOTTOM);
-                C2D_TargetClear(sTargetBot, C2D_Color32(0, 0, 0, 255));
+                C2D_TargetClear(sTargetBot, clearC);
                 C2D_SceneBegin(sTargetBot);
-                /* Même échelle uniforme que le haut (couture alignée) ;
-                 * top-aligné → marge basse ~16.5 px noire sous le drain
-                 * (la bille glisse via port_BoardSplit_DrainFall). */
-                GpuRender_DrawScene(BOARD_SPLIT_Y, BAND1_H, TABLE_W, VIEW_K,
-                                    VIEW_K, VIEW_BOT_OX, 0.0f, 1);
+                /* Même cartographie X que le haut (couture alignée) ;
+                 * top-aligné → marge basse ~16.5 px (la bille glisse via
+                 * port_BoardSplit_DrainFall), rose en STRETCHED. */
+                GpuRender_DrawScene(BOARD_SPLIT_Y, BAND1_H, TABLE_W, sx1,
+                                    sy1, ox1, oy1, 1);
                 io[0] = savedDispcnt;
-                GpuRender_DrawHudBoard(BOARD_SPLIT_Y, BAND1_H, VIEW_K, VIEW_K,
-                                       VIEW_BOT_OX, 0.0f, 1);
+                GpuRender_DrawHudBoard(BOARD_SPLIT_Y, BAND1_H, sx1, sy1,
+                                       ox1, oy1, 1);
 
                 /* Restauration intégrale pour le jeu. */
                 io[0] = savedDispcnt;

@@ -13,9 +13,12 @@
 /* Options 3DS persistantes. Défauts (tout à 0) = comportement vanilla
  * exact. Étendues au fil des steps R2 qui consomment les clés. */
 struct PortConfig {
-    int view; /* mode ECRAN des scènes non-split (R2 §1.1) : 0 UPSCALE
-               * (360×240 uniforme 1.5×, défaut = historique), 1
-               * PIXEL-PERFECT (240×160 1:1), 2 STRETCHED (400×240).
+    int view; /* mode ECRAN (R2 §1.1 + partie 3 board) : 0 ACTUEL
+               * (menus : 360×240 uniforme = historique, défaut ;
+               * board : k jvppbport 240/232), 1 PIXEL-PERFECT (1:1),
+               * 2 STRETCHED (menus : 400×240 ; board : remplit la
+               * largeur, gouttière rognée sauf en lancement),
+               * 3 GBA+ (board : haut caméra GBA + bas écran bonus).
                * Les MENUS sont fixés en canvas 2 écrans (§1.2), hors de
                * cette clé (presenter_3ds.c, STATE_OPTIONS). */
     int filter; /* 0 NEAREST (vanilla), 1 LINEAIRE, 2 LINEAIRE+grille LCD
