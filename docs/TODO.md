@@ -1,9 +1,49 @@
 # TODO — suivi de session
 
 **Session courante** : **roadmap D ✅ → R1 → R4 → R2 →R3→R5→R6→R7** — kickoffs prêts : `docs/SESSION-D-KICKOFF.md` + `docs/SESSION-R{1,4,2,3,5,6,7}-KICKOFF.md` (une session neuve par lane ; D = outil transversal, ordre dans `arch/11`)
-**Dernière mise à jour** : 2026-11-14 (bloc **R2 partie 3** ci-dessus ; antérieur : 2026-11-13 partie 2, 2026-11-09 lane D + S3 + beta)
+**Dernière mise à jour** : 2026-11-15 (bloc **R3 2e passe** ci-dessous ; antérieur : 2026-11-14 R2 partie 3 + R3 1re passe, 2026-11-13 R2 partie 2, 2026-11-09 lane D + S3 + beta)
 
 Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / décision requise
+
+---
+
+## Session 2026-11-14/15 — lane **R3, 2ᵉ passe : le moteur de layout JVPPBPort** ✅ (2/5 écrans validés)
+
+> Détail, méthodo GDB et pièges payés : **`docs/SESSION-R3-PLAN.md`**.
+> Commits : `f690b81` (code des 4 pièces, non validé) → `4e58023` (moteur +
+> field select) → `fb2767e` (R3d capture GPU). **`master` = branche unique.**
+
+- [x] **Consolidation git** (demandée) : `eu-integration` ff-mergeé puis
+  supprimé, 6 worktrees + 7 branches `hexiel/*` supprimés, rapport R3c
+  (779 l.) archivé hors git dans `.hexiel/`.
+- [x] **Moteur de layout porté** (`layout_engine_3ds.{c,h}`) : canvas
+  **256×448 verbatim** centré (ox 72/32), `pieces` = écran GBA rendu en
+  offscreen avec calques masqués puis blit sous-rect, `fill` = tuilage
+  `GPU_REPEAT`, `images` = blit/rect, ordre `base → fill → tiles → images →
+  pieces` = `LayoutBegin`. **Un écran = une table transcrite de `layouts.c`.**
+- [x] **5 corrections de moteur, valables pour tous les écrans** : convention
+  UV `v = 1 − y/texH` (blanc généralisé) · `z` hors `[0,1]` dans
+  `C2D_DrawRectSolid` (quad invisible, preuve par GDB) · `0xAARRGGBB` vs
+  `0xAABBGGRR` → `lvArgb` · **`lvBlit` source Y proportionnelle (`× th/ch`)** —
+  causait à la fois « cadre pas rempli » ET « photo en tranche » · API
+  citro2d (cibles offscreen pow2 via `TexInitVRAM`+`CreateFromTex`, pas de
+  `C3D_TargetClear`).
+- [x] **R3b field select ✅ validé à l'écran** : table pure de
+  `layouts.c:254-382`, miniatures sur **l'art vanilla** du jeu
+  (`gFieldSelectMiniFields_Gfx`, recadré 60×105 = ratio 4/7 exact du cadre,
+  étiquette `y 32..40` exclue pour éviter le doublon), `LvImage.fromScreen`.
+- [x] **R3d pokédex : capture repassée au moteur GPU** — `dexPixel` (un
+  **deuxième** décodeur GBA, cause du fond noir) supprimé → `dexRender()`
+  **dans** la frame, 6 cibles VRAM 256×128, replay conservée dans le hook.
+  **9 rangées au lieu de 5 = objectif « pleine hauteur » atteint.**
+- [~] **R3d reste** : descriptions du tiroir absentes · portraits de rangée
+  non branchés (`dexDecodePortrait` existe ; référence : `DEX_PORTRAIT_X 178`)
+  · déplacer `START:TRANSMISSION` + médaille en bas à gauche (la référence
+  les **masque** simplement).
+- [ ] **À porter sur le moteur puis valider** : **titre** (EXIT blanc sur
+  blanc), **bonus** (photo déjà réparée par `lvBlit`), **high scores** (R3c).
+- [ ] Captures Azahar des 5 écrans + régressions (intro, jeu, pause),
+  `arch/11` R3 ✅. Périmètre négatif : pas de 60 fps (R6), pas de mods (R5).
 
 ---
 
