@@ -53,7 +53,10 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done · `[!]` blocked / decisi
   `pc/video.c:1033-1063`. **Needs a layout decision first** — during play the bottom
   screen is fully taken by band 1 of the table (`VIEW_K`-scaled, ~27.6 px side
   margins), so the panel either shrinks the table view or overlays it, and the
-  vanilla-bit-exact default argues against overlaying. Ask the user before coding.
+  vanilla-bit-exact default argues against overlaying. **Deferred by the user
+  2026-11-15**: finish the eyes validation and the closure of the 5 screens
+  first; alternatives considered and rejected for now = overlay in the margins
+  / shrink `VIEW_K` / gate on `PORT_VIEW_GBA_PLUS` like `bonusPanelDraw`.
 - [x] Repo refactored **English-only** (parallel session): code comments + docs;
   the English reference tree is **`docs/doc_eng/`** — read it instead of the
   French originals.

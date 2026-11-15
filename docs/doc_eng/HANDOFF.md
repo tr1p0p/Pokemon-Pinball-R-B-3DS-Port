@@ -17,6 +17,20 @@
 > full state = **`docs/SESSION-R2-PLAN.md`** (read before the R2 kickoff);
 > next: TMC-style render modes + all menus on 2-screen canvas + panel text
 > bug.
+>
+> **R3 (UI screens) = at its endgame, 2026-11-15**: all **5 screens present
+> through the one layout engine** (`layout_engine_3ds`, JVPPBPort model), tree
+> **builds green** (`eu DEBUG=1` 147/26/0 · 78/78 C · ELF 12M · 3dsx 9.8M),
+> commits `f690b81 → 4e58023 → fb2767e → ab847d5`. What remains: the **eyes
+> validation** of the 4 changed screens (the user drives Azahar with the debug
+> `.cfg`, never the agent), the captures/roadmap ✅, and the **one R3 deliverable
+> never started — the bottom-screen side panel (score/minimap, 1 f/8), deferred
+> by the user** because it needs a layout decision (the bottom screen is fully
+> taken by band 1). Full state = **`docs/SESSION-R3-PLAN.md` §0** (read it before
+> the R3 kickoff).
+>
+> ⚠️ **Docs and code comments are English-only now**: the reference tree is
+> **`docs/doc_eng/`** (the French `docs/` tree is an older snapshot, kept as history).
 
 > Also read `docs/ARCHITECTURE.md` (map of the docs), `docs/arch/` (bricks:
 > state/debt `arch/08`, **Part B `arch/05-07`**, **recovery plan
