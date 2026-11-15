@@ -9,32 +9,40 @@
  *
  * Deux temps :
  *   1. Port_DexCapturePages(int) — appelée PAR LE JEU à l'init (hook
- *      patches.json, gate PORT_R3_TITLE_EXIT), HORS frame C3D : rejoue le
+ *      patches.json, gate PORT_R3_TITLE_EXIT), HORS frame C3D : REJOUE le
  *      code d'impression du jeu EU tel quel (PrintDexNumbersFromListPosition
- *      / PrintString / PrintDexDescription) pour fabriquer chaque page de
- *      la liste, le tiroir vide et son texte page par page, capture le
- *      fond BG3 + la barre et l'en-tête, puis RESTAURE la VRAM et les
- *      tampons du jeu (save/restore strict, mécanisme PortCaptureSecondPage
- *      jvppbport L2588-2626).
- *   2. PokedexLayout_Draw — DANS la frame C3D : recompose le fond des deux
- *      écrans depuis ces captures (en-tête vivant, rangées 36 px avec
+ *      / PrintString) puis RESTAURE la VRAM et les tampons du jeu
+ *      (save/restore strict, mécanisme PortCaptureSecondPage jvppbport
+ *      L2588-2626). AUCUN rendu ici : le hook n'a pas le droit de toucher
+ *      à C3D — les pages sont rendues par PokedexLayout_Draw, qui rejoue,
+ *      rend, puis restaure (la replay ne fait que RAM/VRAM).
+ *   2. PokedexLayout_Draw — DANS la frame C3D : REND les régions GBA
+ *      voulues dans des cibles hors écran (recette du port :
+ *      C3D_TexInitVRAM pow2 + C3D_RenderTargetCreateFromTex — cf.
+ *      table_photo_3ds.c / layout_engine_3ds.c), puis recompose le fond des
+ *      deux écrans (en-tête vivant, rangées 36 px avec
  *      portraits, Seen/Own en bas, barre longue + molette, curseur,
- *      tiroir). La couche OBJ du jeu (portrait d'en-tête, popups, flèches)
+ *      tiroir). Les « captures » sont donc des rendus GPU de la scène avec
+ *      les bons calques : plus de décodeur pixel maison (l'ancien dexPixel
+ *      lisait une palette périmée et rendait sList à zéro).
+ *      La couche OBJ du jeu (portrait d'en-tête, popups, flèches)
  *      est repeinte par le présentateur par-dessus (HOOKS_R3D.md) : ici
  *      seuls le curseur et la molette du jeu sont gés (garés hors champ
  *      via attr0 affine=2 — voir dexParkGroup), leur position GBA ne
  *      correspondant plus aux rangées 36 px.
  *
  * Conventions citro2d reprises du présentateur (high_scores_layout_3ds.c) :
- * textures heap linéaire en RGBA8 (u32 0xAARRGGBB, ordre PICA comme
- * PortCaptureBgMap R3c), svcStoreProcessDataCache avant chaque rendu,
- * sous-textures « top > bottom », quads C2D_DrawImageAt / RectSolid en
+ * cibles de capture en VRAM pow2 (RGBA8, sous-textures « top > bottom »
+ * comme table_photo_3ds : le contenu dessiné en (0,0,w,h) occupe la bande
+ * haute de la texture), portraits seuls en heap linéaire (u32 0xAARRGGBB,
+ * ordre PICA comme PortCaptureBgMap R3c), svcStoreProcessDataCache avant
+ * chaque upload de portraits, quads C2D_DrawImageAt / RectSolid en
  * coordonnées canvas. Aucune allocation par frame.
  *
  * Base EU : rien n'est recopié des feuilles de glyphes ni des textes —
- * tout passe par les fonctions du jeu EU. Capture de fond : transcription
- * du modèle CC0 PortCaptureBgMap (jvppbport ppu.c L434 / R3c
- * high_scores.c) avec y0 = ligne écran de départ.
+ * tout passe par les fonctions du jeu EU. Capture de fond : rendu GPU de
+ * la région GBA demandée (calques masqués dans DISPCNT), y0 = ligne écran
+ * de départ.
  */
 
 #include <3ds.h>
@@ -47,7 +55,8 @@
 #include "global.h"         /* SPECIES_DEX_*, STATE_POKEDEX */
 #include "types.h"           /* struct SpriteGroup, OamDataSimple */
 #include "main.h"            /* gMain, gOamBuffer, spriteGroups, gBG0TilemapBuffer */
-#include "gpu_render_3ds.h"  /* GpuRender_TexPal (miroir palette BG) */
+#include "gpu_render_3ds.h"  /* GpuRender_DrawScene + gPortSceneBackdrop */
+#include "bg_cook_3ds.h"     /* gPortCooked : cuisson coupée pendant nos rendus */
 #include "constants/characters.h"
 #include "constants/mem_layout/pokedex.h"
 
@@ -87,16 +96,11 @@ extern u16 gPokedexVramBuffer[0x400];     /* miroir map BG2 du jeu */
 #define DEX_VRAM_OFF(addr) ((unsigned)((addr) - 0x06000000u))
 #define DEX_MAP_SIZE MEM_SIZE_OF_TILEMAP_256_BY_256
 
-/* --- Tampons de capture (statiques, jamais alloués par frame) ----------- */
+/* --- État de capture -----------------------------------------------------
+ * Les tampons pixels ont disparu avec dexPixel : le contenu vit dans les
+ * cibles VRAM (sTex*), rendues dans PokedexLayout_Draw. Seul reste ici le
+ * compte de lignes du tiroir (géométrie). */
 
-static uint32_t sBack[240 * DEX_PAGE_H];   /* BG3 lignes 80..159 (fond) */
-static uint32_t sBar[DEX_BAR_W * DEX_BAR_H]; /* colonnes 12..15, lignes 85..155 */
-static uint32_t sList[240 * DEX_PAGE_H];   /* BG1 : page 0 (0..159) + Seen/Own (160..239) */
-static uint32_t sPages[DEX_PAGES > 1 ? DEX_PAGES - 1 : 1][DEX_PAGE_W * DEX_PAGE_H];
-static uint32_t sHead[240 * DEX_HEADER_H]; /* BG1|BG2|BG3 lignes 0..79 */
-static uint32_t sWhole[240 * DEX_PAGE_H];  /* BG1|BG2 lignes 80..159 (mode fenêtre) */
-static uint32_t sDrawer[240 * DEX_DRAWER_MAX_H];      /* tiroir, texte empilé */
-static uint32_t sDrawerEmpty[240 * DEX_DRAWER_MAX_H]; /* tiroir vide, par page */
 static int sDrawerH = DEX_DRAWER_TEXT_H + DEX_DRAWER_END;
 
 /* Sauvegardes VRAM/RAM pour les rejeux (save/restore strict). */
@@ -114,18 +118,21 @@ static s16 sHeadMon = -1;
 static s16 sHeadSeen = -1;
 static s16 sHeadOwned = -1;
 static s16 sDrawerMon = -1;
+static unsigned sNs;   /* espace de noms atlas de la frame (voir dexRender) */
 
-/* --- Textures (heap linéaire, une fois) --------------------------------- */
+/* --- Textures (VRAM pour les cibles de rendu, heap linéaire pour les
+ * portraits) ---------------------------------------------------------------- */
 
 typedef struct DexTex
 {
     C3D_Tex tex;
-    uint32_t *px;
+    C3D_RenderTarget *tgt;   /* cible hors écran ; NULL = tas linéaire */
+    uint32_t *px;            /* tas linéaire (portraits seulement) */
     int w, h;
-    int ready, dirty;
+    int ready;
 } DexTex;
 
-static DexTex sTexBack;    /* 256×128 : fond 240×80 + barre à x=240 */
+static DexTex sTexBack;    /* 256×128 : fond 240×80 */
 static DexTex sTexList;    /* 256×128 : liste 240×80 */
 static DexTex sTexPages;   /* 256×128 : pages 1+ (160×80 empilées) */
 static DexTex sTexHead;    /* 256×128 : en-tête 240×80 */
@@ -134,6 +141,10 @@ static DexTex sTexDrawer;  /* 256×128 : tiroir 240×112 */
 static DexTex sTexPort;    /* 64×512 : portraits 48×32 empilés */
 static int sInited, sFailed;
 static int sTexDrawerPic = -1;   /* 0 = vide, 1 = texte */
+
+/* La cible doit tenir tout le contenu empilé (sinon rognage silencieux). */
+_Static_assert(DEX_PAGE_H * (DEX_PAGES - 1) <= 128, "sTexPages trop petite");
+_Static_assert(DEX_DRAWER_MAX_H <= 128, "sTexDrawer trop petite");
 
 /* --- Portraits : cache par (rangée, marque) ----------------------------- */
 
@@ -151,88 +162,55 @@ static DexPort sPorts[DEX_ROWS];
 static int sWinX, sWinY0, sWinY1;
 
 /* ======================================================================== */
-/* Capture : décodeur BG (transcription CC0 PortCaptureBgMap, jvppbport     */
-/* ppu.c L434 / R3c high_scores.c — gIoMem + gVram + GpuRender_TexPal).     */
+/* Capture : rendu GPU hors écran (remplace dexPixel/dexCapture — le        */
+/* décodeur maison lisait une palette périmée ; la scène rendue fait foi).  */
 /* ======================================================================== */
 
-static uint32_t dexPixel(int bg, int sy, int sx)
+/* Espaces de noms d'atlas : la clé de slot est ((addr>>5)*2 + page)*PAL_IDS
+ * + palId. Deux namespaces écartés de DEX_NS_STRIDE (0x1000) ne peuvent se
+ * recouvrir que sur des tuiles distantes de 16*0x1000 = 64 Ko, soit plus
+ * que l'adressespace BG (0..0x10000) : chaque capture de la frame a donc
+ * SES slots. Sans ça, deux états de VRAM rendus dans la même frame se
+ * réécrivent — le GPU lit l'atlas en fin de frame, dernier état gagne sur
+ * TOUS les quads déjà soumis (les pages de la liste se remplaceraient). */
+#define DEX_NS_STRIDE 0x1000
+
+/*
+ * Rend la région GBA [y0, y0+h) des couches `mask` (bit n = BGn, bit 4 =
+ * OBJ) dans la cible hors écran, posée à la ligne `dstY` de la texture
+ * (`clear` = effacer la cible d'abord : pièces successives d'une même
+ * texture). Recette des branches du présentateur / lvRender
+ * (layout_engine_3ds.c L77-101) :
+ *   DISPCNT filtré aux calques voulus → fond masqué (le rect backdrop
+ *   recouvrirait sinon) → clear → draw → RESTAURATION IMMÉDIATE.
+ * La cuisson BG est coupée le temps du rendu : sa texture est partagée par
+ * (vue, fenêtre) sans notion de frame, elle serait ré-écrite entre deux
+ * états de VRAM — le repli par-tuile est pixel-identique (bg_cook_3ds.h).
+ */
+static void dexRender(DexTex *t, unsigned mask, int y0, int h, int w,
+                      int dstY, int clear)
 {
-    const uint8_t *io = (const uint8_t *)gIoMem;
-    u16 cnt = *(const u16 *)(io + 0x08 + (unsigned)bg * 2);
-    int vofs = *(const u16 *)(io + 0x12 + (unsigned)bg * 4) & 511;
-    unsigned size = cnt >> 14;
-    unsigned charBlock = (cnt >> 2) & 3u;
-    unsigned screenBase = (cnt >> 8) & 31u;
-    int bpp8 = (cnt >> 7) & 1;
-    unsigned mapWpx = (size & 1) ? 512u : 256u;
-    unsigned mapHpx = (size & 2) ? 512u : 256u;
-    const uint16_t *pal = GpuRender_TexPal();
-    int yy = (sy + vofs) & (int)(mapHpx - 1);
-    int xx = sx & (int)(mapWpx - 1);   /* scroll horizontal ignoré (mapX absolu) */
-    unsigned tx32 = (unsigned)xx >> 3, ty32 = (unsigned)yy >> 3;
-    unsigned block = ((ty32 >> 5) * (mapWpx >> 8) + (tx32 >> 5)) * 1024u
-            + (ty32 & 31u) * 32u + (tx32 & 31u);
-    u16 entry = *(const u16 *)(gVram
-            + (((screenBase * 0x800u) + block * 2u) & 0xFFFFu));
-    unsigned tile = entry & 0x3FFu;
-    unsigned tx = (unsigned)xx & 7u, ty = (unsigned)yy & 7u;
-    unsigned addr, pair, idx = 0, p;
+    u16 *io = (u16 *)gIoMem;
+    u16 saved = io[0];
+    int savedBackdrop = gPortSceneBackdrop;
+    int savedCooked = gPortCooked;
 
-    if (entry & 0x400u) tx = 7u - tx;
-    if (entry & 0x800u) ty = 7u - ty;
-    if (bpp8)
-    {
-        addr = charBlock * 0x4000u + tile * 64u + ty * 8u + tx;
-        idx = gVram[addr & 0xFFFFu];
-    }
-    else
-    {
-        addr = charBlock * 0x4000u + tile * 32u + ty * 4u + (tx >> 1);
-        pair = gVram[addr & 0xFFFFu];
-        idx = (tx & 1u) ? (pair >> 4) : (pair & 0xFu);
-        if (idx)
-            idx += (entry >> 12) * 16u;
-    }
-    if (!idx)
-        return 0;   /* pixel d'indice 0 = transparent, comme sur GBA */
-    p = pal[idx];
-    /* RGBA5551 PICA : R bits 11-15, G 6-10, B 1-5 -> 0xAARRGGBB (R3c). */
-    return 0xFF000000u
-            | ((uint32_t)((((p >> 11) & 31u) << 3) | (((p >> 11) & 31u) >> 2)) << 16)
-            | ((uint32_t)((((p >> 6) & 31u) << 3) | (((p >> 6) & 31u) >> 2)) << 8)
-            | ((uint32_t)((((p >> 1) & 31u) << 3) | (((p >> 1) & 31u) >> 2)));
-}
-
-/* Lignes y0..y0+h-1 des couches `mask` (bit n = BGn), colonnes mapX..mapX+w-1.
- * Priorités du jeu (BG1=1 < BG2=2 < BG3=3) : premier opaque en ordre croissant
- * de bg = gagnant. 0 = rien (alpha 0). */
-static void dexCapture(int mask, int y0, int mapX, int w, int h, uint32_t *out)
-{
-    u16 dispcnt = *(const u16 *)gIoMem;
-    int y, x, bg;
-
-    for (y = 0; y < h; y++)
-    {
-        uint32_t *line = out + (size_t)y * (size_t)w;
-
-        for (x = 0; x < w; x++)
-        {
-            line[x] = 0;
-            for (bg = 0; bg < 4; bg++)
-            {
-                uint32_t px;
-
-                if (!(mask & (1 << bg)) || !(dispcnt & (0x0100u << bg)))
-                    continue;
-                px = dexPixel(bg, y0 + y, x + mapX);
-                if (px)
-                {
-                    line[x] = px;
-                    break;
-                }
-            }
-        }
-    }
+    if (!t->ready || !t->tgt)
+        return;
+    sNs += DEX_NS_STRIDE;
+    gPortCooked = 0;
+    io[0] = (u16)((saved & ~0x1F00u) | ((mask & 0x1Fu) << 8));
+    gPortSceneBackdrop = 0;
+    if (clear)
+        C2D_TargetClear(t->tgt, 0);
+    C2D_SceneBegin(t->tgt);
+    /* Fenêtre monde [0, y0+h) décalée de dstY − y0 : la ligne y0 tombe en
+     * dstY, tout ce qui est au-dessus sort de la vue (rogné). */
+    GpuRender_DrawScene(-1, y0 + h, w, 1.0f, 1.0f, 0.0f,
+                        (float)(dstY - y0), (int)sNs);
+    io[0] = saved;
+    gPortSceneBackdrop = savedBackdrop;
+    gPortCooked = savedCooked;
 }
 
 static void dexPushMap1(void)
@@ -248,33 +226,30 @@ static void dexPushMap2(void)
 }
 
 /* ======================================================================== */
-/* Captures (tout restore ce qu'il touche)                                  */
+/* Captures : rendus hors écran (tout restore ce qu'ils touchent)           */
 /* ======================================================================== */
 
-/* Fond BG3 (rayures, filigrane, cadre, barre GBA) + extraction de la barre
- * (jvppbport PortCaptureSecondPage, L2597-2607). */
+/* Fond BG3 (rayures, filigrane, cadre, barre GBA) : lignes 80..159, rendu
+ * une fois — le fond du dex est statique. La barre en est lue en blit
+ * (colonnes 12..15, lignes 5..75) et sa colonne effacée par un blit de
+ * rayures (voir dexCompose étapes 1b/6). */
 static void dexCaptureBackdrop(void)
 {
-    int y, x;
-
-    dexCapture(1 << 3, 80, 0, 240, DEX_PAGE_H, sBack);
-    for (y = 0; y < DEX_BAR_H; y++)
-        for (x = 0; x < DEX_BAR_W; x++)
-            sBar[y * DEX_BAR_W + x] =
-                    sBack[(DEX_BAR_TOP + y) * 240 + DEX_BAR_X + x];
-    /* La barre reste au fond bas : sa colonne est repeinte avec les
-     * rayures à côté (la barre longue du port la recouvre). */
-    for (y = 0; y < DEX_PAGE_H; y++)
-        for (x = DEX_BAR_X - 1; x < DEX_BAR_X + DEX_BAR_W + 1; x++)
-            sBack[y * 240 + x] = sBack[y * 240 + DEX_BAR_X + DEX_BAR_W + 3];
+    dexRender(&sTexBack, 1u << 3, DEX_HEADER_H, DEX_PAGE_H, DEX_CANVAS_W, 0,
+              1);
     sBackValid = 1;
-    sTexBack.dirty = 1;
 }
 
 /* Rejeu des pages de la liste (PortCaptureSecondPage) : position +5k,
- * réimpression par le jeu EU, capture BG1, restauration. Page 0 = 240 de
- * large (la capture contient aussi Seen/Own, colonnes 160..239). */
-static void dexReplayPages(void)
+ * réimpression par le jeu EU, (rendu BG1), restauration. Page 0 = 240 de
+ * large (elle contient aussi Seen/Own, colonnes 160..239) ; les suivantes
+ * 160 de large, empilées dans sTexPages.
+ *
+ * render = 0 : HORS frame (hook du jeu) — pur échange RAM/VRAM, aucun appel
+ * C3D ; render = 1 : DANS la frame, chaque page est rendue dans sa cible
+ * avant la restauration (c'est la seule façon d'avoir la map imprimée sous
+ * les yeux du moteur). */
+static void dexReplayPages(int render)
 {
     int pos = gPokedexListPosition, page, i;
 
@@ -301,11 +276,15 @@ static void dexReplayPages(void)
                                 ? CHAR_BALL_CAUGHT : CHAR_BALL_NOT_CAUGHT,
                         1, 4, 10 + i * 2, 2, 2);
         dexPushMap1();
-        if (page == 0)
-            dexCapture(1 << 1, 80, 0, 240, DEX_PAGE_H, sList);
-        else
-            dexCapture(1 << 1, 80, 0, DEX_PAGE_W, DEX_PAGE_H,
-                       sPages[page - 1]);
+        if (render)
+        {
+            if (page == 0)
+                dexRender(&sTexList, 1u << 1, DEX_HEADER_H, DEX_PAGE_H,
+                          DEX_CANVAS_W, 0, 1);
+            else
+                dexRender(&sTexPages, 1u << 1, DEX_HEADER_H, DEX_PAGE_H,
+                          DEX_PAGE_W, (page - 1) * DEX_PAGE_H, page == 1);
+        }
     }
 
     gPokedexListPosition = pos;
@@ -314,21 +293,45 @@ static void dexReplayPages(void)
            sSaveMap1, DEX_MAP_SIZE);
     memcpy(gVram + DEX_VRAM_OFF(BG_VRAM_ADDR_POKEDEX_TEXT_TILES),
            sSaveTiles, SIZE_OF_VRAM_POKEDEX_TEXT_TILES);
-    sPagesPos = pos;
-    sTexList.dirty = 1;
-    sTexPages.dirty = 1;
+    if (render)
+        sPagesPos = pos;
 }
 
-/* Tiroir : lignes 10..17 posées dans les deux maps (modèle PortCaptureDrawer
- * jvppbport L2663-2705), capture vide répétée par page, puis texte page par
- * page via PrintDexDescription (PortCaptureDrawerText L2709-2721). */
-static void dexCaptureDrawer(int mon)
+/* Tiroir : lignes 10..17 posées dans les deux maps = cadre du tiroir vide
+ * (modèle PortCaptureDrawer jvppbport L2663-2705). */
+static void dexDrawerFrame(void)
 {
-    static uint32_t page64[240 * (DEX_DRAWER_TEXT_H + DEX_DRAWER_END)];
     uint16_t *bg1 = (uint16_t *)(gVram + DEX_VRAM_OFF(BG_VRAM_ADDR_POKEDEX_BG1_TILEMAP));
     uint16_t *bg2 = (uint16_t *)(gVram + DEX_VRAM_OFF(BG_VRAM_ADDR_POKEDEX_BG2_TILEMAP));
-    int pages = mon < BONUS_SPECIES_START ? DEX_TEXT_PAGES_MAX : 1;
     int y, i;
+
+    for (y = 10; y <= 17; y++)
+    {
+        for (i = 0; i < 0x20; i++)
+        {
+            bg1[0x20 * y + i] = gDexInfoWindowEmptyTextRowTiles[i];
+            bg2[0x20 * y + i] = y < 17 ? gDexInfoWindowMiddleRowTiles[i]
+                                       : gDexInfoWindowBottomRowTiles[i];
+        }
+    }
+}
+
+/* Contenu du tiroir à afficher : vide pendant la glisse d'ouverture,
+ * texte ensuite (ancien dexUploadDrawer). */
+static int dexDrawerPic(void)
+{
+    return gMain.subState == DEX_ST_3 ? 0 : 1;
+}
+
+/* Tiroir : cadre vide puis texte page par page via PrintDexDescription
+ * (PortCaptureDrawerText L2709-2721), rendu dans sTexDrawer. pic = contenu
+ * rendu (0 = vide pendant la glisse, 1 = texte) : la texture est refaite
+ * quand (mon, pic) change. */
+static void dexCaptureDrawer(int mon, int pic)
+{
+    int pages = mon < BONUS_SPECIES_START ? DEX_TEXT_PAGES_MAX : 1;
+    int endY = DEX_HEADER_H + DEX_DRAWER_TEXT_H;   /* ligne 16 de map = 128 */
+    int i;
 
     /* Le jeu n'a pas toujours poussé ses tampons (hook d'init) : on pousse
      * avant de sauvegarder, la restauration rend donc l'état du jeu. */
@@ -341,32 +344,36 @@ static void dexCaptureDrawer(int mon)
     memcpy(sSaveTiles, gVram + DEX_VRAM_OFF(BG_VRAM_ADDR_POKEDEX_TEXT_TILES),
            SIZE_OF_VRAM_POKEDEX_TEXT_TILES);
 
-    for (y = 10; y <= 17; y++)
-    {
-        for (i = 0; i < 0x20; i++)
-        {
-            bg1[0x20 * y + i] = gDexInfoWindowEmptyTextRowTiles[i];
-            bg2[0x20 * y + i] = y < 17 ? gDexInfoWindowMiddleRowTiles[i]
-                                       : gDexInfoWindowBottomRowTiles[i];
-        }
-    }
-    dexCapture((1 << 1) | (1 << 2), 80, 0, 240,
-               DEX_DRAWER_TEXT_H + DEX_DRAWER_END, page64);
-
+    dexDrawerFrame();
     sDrawerH = pages * DEX_DRAWER_TEXT_H + DEX_DRAWER_END;
-    for (i = 0; i < pages; i++)
-        memcpy(&sDrawerEmpty[240 * DEX_DRAWER_TEXT_H * i], page64,
-               240 * DEX_DRAWER_TEXT_H * sizeof(uint32_t));
-    memcpy(&sDrawerEmpty[240 * DEX_DRAWER_TEXT_H * pages],
-           &page64[240 * DEX_DRAWER_TEXT_H],
-           240 * DEX_DRAWER_END * sizeof(uint32_t));
-    memcpy(sDrawer, sDrawerEmpty, 240 * sDrawerH * sizeof(uint32_t));
 
-    for (i = 0; i < pages; i++)
+    if (pic)
     {
-        PrintDexDescription(mon, i);
-        dexCapture((1 << 1) | (1 << 2), 80, 0, 240, DEX_DRAWER_TEXT_H,
-                   &sDrawer[240 * DEX_DRAWER_TEXT_H * i]);
+        /* Texte : une page de 48 lignes empilée, puis la bande basse (16)
+         * reprise de l'état VIDE — comme la référence (sDrawer = copie de
+         * sDrawerEmpty, seules les pages sont écrasées). La bande est
+         * rendue en DERNIER : son rendu recouvre d'éventuels débords de tuile
+         * des pages précédentes. */
+        for (i = 0; i < pages; i++)
+        {
+            PrintDexDescription(mon, i);
+            dexRender(&sTexDrawer, (1u << 1) | (1u << 2), DEX_HEADER_H,
+                      DEX_DRAWER_TEXT_H, DEX_CANVAS_W, i * DEX_DRAWER_TEXT_H,
+                      i == 0);
+        }
+        dexDrawerFrame();
+        dexRender(&sTexDrawer, (1u << 1) | (1u << 2), endY, DEX_DRAWER_END,
+                  DEX_CANVAS_W, pages * DEX_DRAWER_TEXT_H, 0);
+    }
+    else
+    {
+        /* Vide : la même page 48 répétée `pages` fois, puis la bande. */
+        for (i = 0; i < pages; i++)
+            dexRender(&sTexDrawer, (1u << 1) | (1u << 2), DEX_HEADER_H,
+                      DEX_DRAWER_TEXT_H, DEX_CANVAS_W, i * DEX_DRAWER_TEXT_H,
+                      i == 0);
+        dexRender(&sTexDrawer, (1u << 1) | (1u << 2), endY, DEX_DRAWER_END,
+                  DEX_CANVAS_W, pages * DEX_DRAWER_TEXT_H, 0);
     }
 
     memcpy(gVram + DEX_VRAM_OFF(BG_VRAM_ADDR_POKEDEX_BG1_TILEMAP),
@@ -380,26 +387,27 @@ static void dexCaptureDrawer(int mon)
     PrintDexDescription(mon, gPokedexDescriptionPage);
 
     sDrawerMon = mon;
-    sTexDrawerPic = -1;   /* contenu de texture à refaire */
-    sTexDrawer.dirty = 1;
+    sTexDrawerPic = pic;
 }
 
+/* En-tête vivant : lignes 0..79, BG1|BG2|BG3. */
 static void dexCaptureHead(void)
 {
-    dexCapture((1 << 1) | (1 << 2) | (1 << 3), 0, 0, 240, DEX_HEADER_H, sHead);
+    dexRender(&sTexHead, (1u << 1) | (1u << 2) | (1u << 3), 0, DEX_HEADER_H,
+              DEX_CANVAS_W, 0, 1);
     sHeadMon = gPokedexSelectedMon;
     sHeadSeen = gPokedexNumSeen;
     sHeadOwned = gPokedexNumOwned;
     sHeadValid = 1;
-    sTexHead.dirty = 1;
 }
 
 /* Mode fenêtre (popups) : l'écran GBA entier, sans BG3 (barre/fond courts
- * remplacés par la barre longue du port). */
+ * remplacés par la barre longue du port) — rendu à chaque frame, le contenu
+ * est vivant. */
 static void dexCaptureWhole(void)
 {
-    dexCapture((1 << 1) | (1 << 2), 80, 0, 240, DEX_PAGE_H, sWhole);
-    sTexWhole.dirty = 1;
+    dexRender(&sTexWhole, (1u << 1) | (1u << 2), DEX_HEADER_H, DEX_PAGE_H,
+              DEX_CANVAS_W, 0, 1);
 }
 
 /* ======================================================================== */
@@ -589,6 +597,7 @@ static void dexParkGroup(int grp, int park)
 /* Textures                                                                  */
 /* ======================================================================== */
 
+/* Texture tas linéaire (CPU → GPU) : portraits décodés par le jeu. */
 static int dexTexMake(DexTex *t, int w, int h)
 {
     if (!C3D_TexInit(&t->tex, (u16)w, (u16)h, GPU_RGBA8))
@@ -602,10 +611,34 @@ static int dexTexMake(DexTex *t, int w, int h)
         return 0;
     }
     memset(t->px, 0, (size_t)w * (size_t)h * 4);   /* jamais de heap cru affiché */
+    t->tgt = NULL;
     t->w = w;
     t->h = h;
     t->ready = 1;
-    t->dirty = 1;
+    return 1;
+}
+
+/* Cible de rendu hors écran : VRAM pow2 (C3D_TexInitVRAM impose du pow2) +
+ * RenderTarget sans depth buffer (le présentateur natif tourne avec
+ * C3D_DepthTest(false, ...) → inutile). Même recette que table_photo_3ds.c
+ * L47-70 et layout_engine_3ds.c L29-42 ; le contenu dessiné par C2D en
+ * (0,0,w,h) occupe la bande haute de la texture (sous-texture top = 1). */
+static int dexTexTarget(DexTex *t, int w, int h)
+{
+    if (!C3D_TexInitVRAM(&t->tex, (u16)w, (u16)h, GPU_RGBA8))
+        return 0;
+    C3D_TexSetFilter(&t->tex, GPU_LINEAR, GPU_LINEAR);
+    C3D_TexSetWrap(&t->tex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+    t->tgt = C3D_RenderTargetCreateFromTex(&t->tex, GPU_TEXFACE_2D, 0, -1);
+    if (!t->tgt)
+    {
+        C3D_TexDelete(&t->tex);
+        return 0;
+    }
+    t->px = NULL;
+    t->w = w;
+    t->h = h;
+    t->ready = 1;
     return 1;
 }
 
@@ -613,79 +646,47 @@ static int dexTexInit(void)
 {
     if (sInited)
         return 1;
-    if (!dexTexMake(&sTexBack, 256, 128) || !dexTexMake(&sTexList, 256, 128)
-        || !dexTexMake(&sTexPages, 256, 128) || !dexTexMake(&sTexHead, 256, 128)
-        || !dexTexMake(&sTexWhole, 256, 128) || !dexTexMake(&sTexDrawer, 256, 128)
+    if (!dexTexTarget(&sTexBack, 256, 128) || !dexTexTarget(&sTexList, 256, 128)
+        || !dexTexTarget(&sTexPages, 256, 128) || !dexTexTarget(&sTexHead, 256, 128)
+        || !dexTexTarget(&sTexWhole, 256, 128) || !dexTexTarget(&sTexDrawer, 256, 128)
         || !dexTexMake(&sTexPort, 64, 512))
     {
-        sFailed = 1;   /* OOM → Active() = 0 → scènes classiques */
+        sFailed = 1;   /* OOM (VRAM ou tas) → Active() = 0 → scènes classiques */
         return 0;
     }
     sInited = 1;
     return 1;
 }
 
-/* Copie tampon → texture (lignes `rows`, stride source `srcW`) + flush cache. */
-static void dexBlit(DexTex *t, const uint32_t *src, int srcW, int rows)
-{
-    int r;
-
-    if (!t->ready || !t->dirty || rows <= 0)
-        return;
-    for (r = 0; r < rows; r++)
-        memcpy(t->px + (size_t)r * t->w, src + (size_t)r * srcW, (size_t)srcW * 4);
-    svcStoreProcessDataCache(CUR_PROCESS_HANDLE, (uintptr_t)t->px,
-                             (size_t)rows * t->w * 4);
-    t->dirty = 0;
-}
-
-/* Fond : deux sources côte à côte (fond 240 + barre 4 à x=240). */
-static void dexUploadBack(void)
-{
-    int r;
-
-    if (!sTexBack.ready || !sTexBack.dirty)
-        return;
-    for (r = 0; r < DEX_PAGE_H; r++)
-    {
-        memcpy(sTexBack.px + (size_t)r * sTexBack.w, &sBack[r * 240], 240 * 4);
-        if (r < DEX_BAR_H)
-            memcpy(sTexBack.px + (size_t)r * sTexBack.w + 240, &sBar[r * DEX_BAR_W],
-                   DEX_BAR_W * 4);
-        else
-            memset(sTexBack.px + (size_t)r * sTexBack.w + 240, 0, DEX_BAR_W * 4);
-    }
-    svcStoreProcessDataCache(CUR_PROCESS_HANDLE, (uintptr_t)sTexBack.px,
-                             (size_t)DEX_PAGE_H * sTexBack.w * 4);
-    sTexBack.dirty = 0;
-}
-
-static void dexUploadDrawer(int pic)
-{
-    const uint32_t *src = pic ? sDrawer : sDrawerEmpty;
-    int r;
-
-    if (!sTexDrawer.ready)
-        return;
-    if (sTexDrawerPic == pic && !sTexDrawer.dirty)
-        return;
-    for (r = 0; r < sDrawerH; r++)
-        memcpy(sTexDrawer.px + (size_t)r * sTexDrawer.w, &src[r * 240], 240 * 4);
-    svcStoreProcessDataCache(CUR_PROCESS_HANDLE, (uintptr_t)sTexDrawer.px,
-                             (size_t)sDrawerH * sTexDrawer.w * 4);
-    sTexDrawerPic = pic;
-    sTexDrawer.dirty = 0;
-}
-
 /* ======================================================================== */
 /* Composition                                                               */
 /* ======================================================================== */
 
-static u32 dexC2d(u32 argb)
+/* Panneau unie : un seul texel du fond étiré sur toute la fenêtre (c'est
+ * l'ancien sBack[0] en quad). UV dégénéré au centre du texel : avec le
+ * filtre LINEAR, une extension réelle mélangerait le voisin du texel sur
+ * la moitié droite du panneau. */
+static void dexTint(const DexTex *t, int sx, int sy, int dx, int dy, int dw,
+                    int dh, float z)
 {
-    /* 0xAARRGGBB (texture) → 0xAABBGGRR (vertex C2D). */
-    return (argb & 0xFF000000u) | ((argb & 0x00FF0000u) >> 16)
-            | (argb & 0x0000FF00u) | ((argb & 0x000000FFu) << 16);
+    Tex3DS_SubTexture sub;
+    C2D_Image img;
+    float u, v;
+    int vy0, vy1;
+
+    if (!t->ready)
+        return;
+    vy0 = dy < sWinY0 ? sWinY0 : dy;
+    vy1 = dy + dh > sWinY1 ? sWinY1 : dy + dh;
+    if (vy1 <= vy0)
+        return;
+    u = ((float)sx + 0.5f) / (float)t->w;
+    v = 1.0f - ((float)sy + 0.5f) / (float)t->h;
+    sub = (Tex3DS_SubTexture){1, 1, u, v, u, v};
+    img.tex = (C3D_Tex *)&t->tex;
+    img.subtex = &sub;
+    C2D_DrawImageAt(img, (float)(sWinX + dx), (float)(vy0 - sWinY0), z, NULL,
+                    (float)dw, (float)(vy1 - vy0));
 }
 
 /* Image avec coupe verticale sur la fenêtre de l'écran courant. */
@@ -742,19 +743,23 @@ static void dexCompose(int ox, int y0, int y1)
     int entryCount = gPokedexListEntryCount;
     int trackY = 80 + DEX_BAR_TOP + 1, trackH = dexTrackH();
     int sel = gPokedexCursorOffset;
-    u32 base;
 
     sWinX = ox;
     sWinY0 = y0;
     sWinY1 = y1;
 
     /* 0. panneau unie : couleur du coin du fond (modèle images[1]/[2]). */
-    base = sBackValid ? dexC2d(sBack[0]) : 0xFF000000;
-    dexRect(0, 0, DEX_CANVAS_W, DEX_CANVAS_H, base, 0.05f);
+    dexTint(&sTexBack, 0, 0, 0, 0, DEX_CANVAS_W, DEX_CANVAS_H, 0.05f);
 
     /* 1. fond du jeu : 80 dernières lignes du canvas. */
     dexImg(&sTexBack, 0, 0, 240, DEX_PAGE_H, 0, DEX_CANVAS_H - DEX_PAGE_H,
            240, DEX_PAGE_H, 0.10f);
+
+    /* 1b. colonne de la barre GBA effacée (l'ancienne copie pixel de
+     * dexCaptureBackdrop) : la bande de rayures adjacente (x 17..22) est
+     * reportée sur x 11..16 — source et dest font 6 → texel à texel. */
+    dexImg(&sTexBack, 17, 0, 6, DEX_PAGE_H, 11, DEX_CANVAS_H - DEX_PAGE_H,
+           6, DEX_PAGE_H, 0.11f);
 
     /* 2. arêtes du cadre (colonnes BG3) étirées du haut de la liste au bas. */
     dexImg(&sTexBack, 0, 0, 5, 1, 0, 80, 5, DEX_CANVAS_H - 80, 0.15f);
@@ -861,13 +866,16 @@ static void dexCompose(int ox, int y0, int y1)
     dexImg(&sTexList, 160, DEX_TOTALS_SRC_Y, 80, DEX_TOTALS_H,
            160, DEX_TOTALS_DST_Y, 80, DEX_TOTALS_H, 0.40f);
 
-    /* 6. barre longue : capuchons exacts + piste étirée (layouts.c L997-1002). */
-    dexImg(&sTexBack, 240, 0, DEX_BAR_W, 1, DEX_BAR_X, trackY - 1,
-           DEX_BAR_W, 1, 0.45f);
-    dexImg(&sTexBack, 240, 1, DEX_BAR_W, 1, DEX_BAR_X, trackY,
-           DEX_BAR_W, trackH, 0.45f);
-    dexImg(&sTexBack, 240, DEX_BAR_H - 1, DEX_BAR_W, 1, DEX_BAR_X,
-           trackY + trackH, DEX_BAR_W, 1, 0.45f);
+    /* 6. barre longue : capuchons exacts + piste étirée (layouts.c L997-1002),
+     * lus dans le fond rendu — la barre GBA y est aux colonnes 12..15,
+     * lignes 5..75 (DEX_BAR_TOP, DEX_BAR_H) : l'ancienne copie de la colonne
+     * vers x=240 a disparu avec les tampons CPU. */
+    dexImg(&sTexBack, DEX_BAR_X, DEX_BAR_TOP, DEX_BAR_W, 1, DEX_BAR_X,
+           trackY - 1, DEX_BAR_W, 1, 0.45f);
+    dexImg(&sTexBack, DEX_BAR_X, DEX_BAR_TOP + 1, DEX_BAR_W, 1, DEX_BAR_X,
+           trackY, DEX_BAR_W, trackH, 0.45f);
+    dexImg(&sTexBack, DEX_BAR_X, DEX_BAR_TOP + DEX_BAR_H - 1, DEX_BAR_W, 1,
+           DEX_BAR_X, trackY + trackH, DEX_BAR_W, 1, 0.45f);
 
     /* 7. molette sur la barre (si garee), coupée par le tiroir. */
     if (dexKnobParked())
@@ -884,7 +892,7 @@ static void dexCompose(int ox, int y0, int y1)
     if (dexDrawerOpen())
     {
         int shown = dexDrawerShown();
-        const DexTex *t = &sTexDrawer;   /* contenu choisi par dexUploadDrawer */
+        const DexTex *t = &sTexDrawer;   /* contenu choisi par dexCaptureDrawer */
 
         if (gMain.subState == DEX_ST_5)
             dexImg(t, 0, 0, 240, sDrawerH, 0, 80, 240, sDrawerH, 0.60f);
@@ -920,32 +928,29 @@ void PokedexLayout_Draw(C3D_RenderTarget *top, C3D_RenderTarget *bot)
     if (sFailed || !sInited)
         return;
 
-    /* Captures paresseuses : jamais pendant le chargement (VRAM à moitié
-     * prête, subState 0). Tout est save/restore, aucun thread ni frame. */
+    /* Captures = rendus GPU dans des cibles hors écran : jamais pendant le
+     * chargement (VRAM à moitié prête, subState 0). Tout est save/restore,
+     * aucun thread — le rendu a lieu ICI, dans la frame C3D (le hook du jeu
+     * ne fait que la replay). */
     if (gMain.subState != DEX_ST_LOAD)
     {
+        int pic = dexDrawerPic();
+
+        sNs = 0;   /* namespaces atlas de la frame (voir dexRender) */
         if (!sBackValid)
             dexCaptureBackdrop();
         if (sPagesPos != gPokedexListPosition)
-            dexReplayPages();
+            dexReplayPages(1);
         if (!sHeadValid || sHeadMon != gPokedexSelectedMon
             || sHeadSeen != gPokedexNumSeen || sHeadOwned != gPokedexNumOwned)
             dexCaptureHead();
-        if (sDrawerMon != gPokedexSelectedMon)
-            dexCaptureDrawer(gPokedexSelectedMon);
+        if (sDrawerMon != gPokedexSelectedMon
+            || (gPokedexSelectedMon >= 0 && sTexDrawerPic != pic))
+            dexCaptureDrawer(gPokedexSelectedMon, pic);
         if (dexWhole())
             dexCaptureWhole();
         if (!dexWhole())
             dexPortraits();
-
-        dexUploadBack();
-        dexBlit(&sTexList, sList, 240, DEX_PAGE_H);
-        dexBlit(&sTexPages, &sPages[0][0], DEX_PAGE_W,
-                DEX_PAGE_H * (DEX_PAGES - 1));
-        dexBlit(&sTexHead, sHead, 240, DEX_HEADER_H);
-        dexBlit(&sTexWhole, sWhole, 240, DEX_PAGE_H);
-        if (dexDrawerOpen())
-            dexUploadDrawer(gMain.subState == DEX_ST_3 ? 0 : 1);
     }
 
     /* Les sprites du jeu (curseur, molette) ne suivent pas les rangées
@@ -970,15 +975,15 @@ void PokedexLayout_Draw(C3D_RenderTarget *top, C3D_RenderTarget *bot)
 void Port_DexCapturePages(int backdrop)
 {
     /* appelé par le jeu à l'init (src/pokedex.c hook R3d) : hors frame C3D,
-     * uniquement lecture/écriture VRAM + état, aucun appel C2D. */
+     * AUCUN appel C3D/C2D autorisé ici. Il ne reste que les pushes et la
+     * replay (RAM/VRAM pures) : le rendu des pages se fait dans
+     * PokedexLayout_Draw, dans la frame — il rejoue, rend, restaure. */
     /* Le jeu pousse ses maps juste après le hook : on le fait nous-mêmes
-     * pour que les captures lisent la bonne map. */
+     * pour que la replay lise la bonne map. */
     dexPushMap1();
     dexPushMap2();
 
     if (backdrop)
-        dexCaptureBackdrop();
-    dexReplayPages();
-    dexCaptureDrawer(gPokedexSelectedMon);
-    dexCaptureHead();
+        sBackValid = 0;   /* (re)capture du fond = tâche de Draw */
+    dexReplayPages(0);
 }

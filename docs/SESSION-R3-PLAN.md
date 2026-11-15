@@ -14,7 +14,7 @@
 | **R3a — bonus + titre (EXIT)** | ✅ **complet, intégré, buildé** (yeux pending) | worktree `team-r3a-bonus-title` (même worktree que R3b) : livr.1 `title_layout_3ds.{c,h}` (hooks `Port_TitleExitInput/Draw/Take`, **zéro écrit SRAM** = R7) + `build.sh` gate `-DPORT_R3_TITLE_EXIT=1` **par fichier sur `titlescreen.c`** (globale = ouvre aussi l'insert R3d de pokedex.c → lien cassé) ; livr.2 dispatch `STATE_TITLE` → canvas continu (sans lui `TITLE_EXIT_Y 176` tomberait à 264 px = hors écran) ; livr.3 `bonus_layout_3ds.{c,h}` = cadre 2 px `0xFFE6E6E6` + écran GBA 240×160 ×1,3 centré (4,16) en bas + haut atténué ; livr.4 `table_photo_3ds.{c,h}` = target 512×256 **par champ**, capture 1/30 frames dans la branche `split` après la bande 0, dim 0.70 = `77/256` en TEV. Symbols vérifiés dans l'ELF. |
 | **R3b — field select 2 miniatures** | ✅ **complet, intégré, buildé** (yeux pending) | `field_select_layout_3ds.{c,h}` : 2 cartes 108×184 (X 8/124, Y 48 → 232 ≤ 240), cadre orange 2 px, non-choisie à `FS_DIM` 110/256, **contain** sans crop (échelle 0,3979), repli aplat `FS_DARK` = « pas de photo ». Dispatch `STATE_FIELD_SELECT` dans le canvas continu. OBJ du jeu repassé au-dessus via `gPortSceneBackdrop=0` + `io[0] &= ~0x0F00`. **Photo élargie aux 2 bandes** (target 512×512, `TABLE_PHOTO_OX 67,59` **commun** aux 2 bandes + `TABLE_PHOTO_OY1 240` — piège ox-par-écran de R2 évité). |
 | **R3c — high scores 2 listes empilées** | ✅ **codé + BRANCHÉ** (non commité, choix utilisateur) | `platform/3ds/source/high_scores_layout_3ds.{c,h}` (584+183 l.) **+** entrée `patches.json` `src/high_scores.c` (`PortCaptureBgMap`/`PortHighScoreNameEntryRow`, fragment verbatim du `.h`) **+** branche `presenter_3ds.c` sur `STATE_SCORES_*` **+** toggle `gPortSceneBackdrop` (`gpu_render_3ds.c/.h`) pour repasser la couche OBJ au-dessus. Build `146/26/0 · 78/78 · ELF 12M · 3DSX 9,8M`, symbols dans l'ELF. **Reste : verdict yeux.** |
-| **R3d — pokédex 2 pages** | ✅ **module livré + câblé, build en cours** | worktree `team-r3d-pokedex` : `pokedex_layout_3ds.{c,h}` (984+92 l.) = décodeur BG (transcription `PortCaptureBgMap` R3c), `Port_DexCapturePages` (pousse maps → sauvegarde → rejoue l'impression EU `position+5k` pour capturer page 0 + suivantes, fond BG3 + barre, tiroir répété par page, en-tête, restauration intégrale), portraits cache-par-marque, composition 2 écrans (rangs 36 px, barre, tiroir). Hooks : include + branche `PokedexLayout_Active()` **avant** `BonusLayout_Active()`, gate `pokedex` ajoutée à `build.sh`. Ordre respecté : présentateur → gate (sinon `--gc-sections` casse le lien). |
+| **R3d — pokédex 2 pages** | 🟡 **diagnostiqué, capture à refaire en GPU** | module `pokedex_layout_3ds.{c,h}` (988 l.) câblé (branche avant `BonusLayout_Active()`, gate `pokedex` dans `build.sh`) mais **fond noir**. Sonde GDB établi : le hook **tourne** (`Port_DexCapturePages backdrop=1` à l'entrée), les tampons existent, `dispcnt=0x1EC0` (BG1 allumé ✓), le push map est correct (buffer RAM == miroir VRAM octet à octet), et **la composition vanilla rend parfaitement** ce que la capture rend vide. Cause n°1 trouvée et corrigée : `dexPixel` lit `GpuRender_TexPal()` dont le miroir n'était rafraîchi que dans `GpuRender_DrawScene` → palette à 0 → captures noires → ajout de `GpuRender_SyncPalette()` appelé en tête du hook (`sBack` : noir → gris ✓). Cause n°2 non résolue : `sList` (les rangées) reste **100 % à zéro**. **Décision : abandonner `dexPixel`** (deuxième implémentation du décodeur GBA, distincte de celle qui rend) → capture par **rendu du moteur** dans une cible offscreen, faite **dans** la frame (`PokedexLayout_Draw`), la replay restant dans le hook. |
 | **dual-tree patches.json** | ⏳ staged, not integrated | branch `hexiel/team-dual-tree-survey` @ `504adf2` : `platform/common/port/patches.json` +68 lines — titre EXIT (4 pieces, with mandatory `eu` variants: US 4/5 items vs EU 5/6 items, option LANGUAGES arch/07 §0) + dex pages capture hook (`Port_DexCapturePages`, anchors identical US/EU → no `eu` variant needed); JSON validated parseable by the member |
 | captures Azahar / regressions / docs ✅ R3 | ❌ not started | zero screenshot, no build re-run on `eu-integration` |
 
@@ -176,10 +176,24 @@ eu-integration @ 504adf2 (dual-tree R3 MERGED) — working tree DIRTY, NOT COMMI
   couleur** : sans `BGCNT_256_COLOR`, BG2 est en **4bpp** (32 o/tuile →
   448 tuiles). Et la palette BG n'a pas d'alpha (bit 15 ignoré) : seul
   l'indice 0 est transparent.
+- **`GpuRender_TexPal()` n'est rafraîchi QUE dans `GpuRender_DrawScene`** :
+  toute capture hors frame qui lit ce miroir (R3d lit `dexPixel` à l'init du
+  dex) voit une palette périmée → toutes les couleurs à 0 = captures noires.
+  Ajout de `GpuRender_SyncPalette()` (gpu_render_3ds.{c,h}) à appeler avant
+  toute telle capture. Mesure : `sBack` noir → gris après correctif.
+- **`dexPixel` (pokedex_layout_3ds) est une SECONDE implémentation du
+  décodeur GBA**, distincte de `GpuRender_DrawScene` — et c'est elle qui
+  pêche (cause n°2 non résolue : `sList` à 100 % alors que le vanilla rend
+  exactement ces lignes). Règle : **ne jamais réimplémenter le décodeur**,
+  capturer avec le moteur (rendu dans une cible offscreen).
 - **GDB sur Azahar (stub :34567)** : les blocs `commands`/`silent`/`end`
   ne marchent qu'en **fichier `-x`**, jamais en `-ex` ; pour bypandre une
-  fonction sans debug info : `return (int)0` dans le bloc. `nm` +
-  `dump memory` sur l'ELF (sans remote) donnent les octets — pratique
-  pour décoder tilemap/palette/gfx hors émulateur. **Ne pas dump la
-  texture de render target depuis le CPU** : le canal alpha n'est jamais
-  écrit par le compositeur → indécodable.
+  fonction sans debug info : `return (int)0` dans le bloc. ⚠ `finish` dans
+  un bloc `commands` **interrompt la liste** et fait sortir GDB en mode
+  batch → ne pas s'en servir. Une fonction `static` inlinée n'a **pas** de
+  symbole dans l'ELF (`nm` peut la montrer, `break` échoue) : cibleur un
+  appelant. `nm` + `dump memory` sur l'ELF (sans remote) donnent les octets
+  — pratique pour décoder tilemap/palette/gfx hors émulateur. **Ne pas dump
+  la texture de render target depuis le CPU** : le canal alpha n'est jamais
+  écrit par le compositeur → indécodable. ⚠ `pkill -f <motif>` se tue
+  lui-même si le motif figure dans sa propre ligne → utiliser `[m]otif`.

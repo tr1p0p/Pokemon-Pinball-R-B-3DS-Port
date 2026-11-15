@@ -17,15 +17,19 @@
  * Deux portes d'entrée :
  *   - Port_DexCapturePages(int backdrop) : appelée PAR LE JEU à l'init du
  *     dex (hook patches.json, gate PORT_R3_TITLE_EXIT) — hors frame C3D :
- *     lecture/écriture VRAM + état, AUCUN appel C2D. rejoue l'impression
- *     du jeu pour fabriquer les pages suivantes (PortCaptureSecondPage),
- *     capture le fond + la barre, le tiroir vide et son texte page par
- *     page, l'en-tête — puis restaure la VRAM.
+ *     AUCUN appel C3D/C2D. Elle ne fait que pousser les maps du jeu et
+ *     REJOUER l'impression des pages (PortCaptureSecondPage), en
+ *     sauvegard/restaurant la VRAM et les tampons — le rendu des pages est
+ *     déporté dans PokedexLayout_Draw, seul lieu où le GPU tourne.
  *   - PokedexLayout_Active/Draw : appelées par le présentateur DANS la
  *     frame C3D (modèle bonus_layout_3ds / high_scores_layout_3ds).
- *     Draw compose le fond depuis les captures + portraits décodés ; la
- *     couche OBJ du jeu est repeinte par le présentateur par-dessus
- *     (snippet HOOKS_R3D.md : gPortSceneBackdrop + io[0] &= ~0x0F00).
+ *     Draw REND d'abord les régions GBA nécessaires dans des cibles hors
+ *     écran (C3D_TexInitVRAM pow2 + C3D_RenderTargetCreateFromTex, recette
+ *     table_photo_3ds / layout_engine_3ds), avec les calques voulus masqués
+ *     dans DISPCNT, puis compose le fond des deux écrans + portraits
+ *     décodés ; la couche OBJ du jeu est repeinte par le présentateur
+ *     par-dessus (snippet HOOKS_R3D.md : gPortSceneBackdrop + io[0] &=
+ *     ~0x0F00).
  *
  * Base EU : les captures passent par les fonctions d'impression du jeu EU
  * telles quelles (PrintDexNumbersFromListPosition, PrintString,
@@ -76,16 +80,19 @@ int PokedexLayout_Active(void);
 /*
  * Compose le fond des deux écrans (clear + scène C2D compris) : en-tête
  * vivant, pages de liste, portraits, Seen/Own, barre longue + molette,
- * curseur, tiroir. N'touchel à aucun registre jeu ni à l'OAM sauf pour
- * garer le curseur/molette du jeu (voir .c). À appeler dans la frame
+ * curseur, tiroir. Avant ça, REND les régions nécessaires dans des cibles
+ * hors écran — DISPCNT et gPortSceneBackdrop sont filtrés puis RESTAURÉS
+ * aussitôt, la replay sauvegarde/restaure la VRAM, l'OAM n'est touché que
+ * pour garer le curseur/molette du jeu (voir .c). À appeler dans la frame
  * C3D après GpuRender_BeginFrame()/C2D_Prepare().
  */
 void PokedexLayout_Draw(C3D_RenderTarget *top, C3D_RenderTarget *bot);
 
 /*
  * Hook appelé PAR LE JEU à l'init du dex (patches.json "src/pokedex.c",
- * gate PORT_R3_TITLE_EXIT) — HORS frame C3D : captures VRAM uniquement,
- * aucun appel C2D. backdrop != 0 : capture aussi le fond BG3 + la barre.
+ * gate PORT_R3_TITLE_EXIT) — HORS frame C3D : replay + pushes RAM/VRAM
+ * uniquement, aucun appel C3D/C2D. backdrop != 0 : invalide la capture du
+ * fond (elle est refaite au prochain Draw).
  */
 void Port_DexCapturePages(int backdrop);
 
