@@ -1,50 +1,50 @@
-# Pokémon Pinball Ruby & Sapphire — port 3DS / DS
+# Pokémon Pinball Ruby & Sapphire — 3DS / DS port
 
-Portage de *Pokémon Pinball: Ruby & Sapphire* (GBA, 1999) vers Nintendo 3DS et Nintendo DS.
+Port of *Pokémon Pinball: Ruby & Sapphire* (GBA, 1999) to Nintendo 3DS and Nintendo DS.
 
 ## Layout
 
 ```
-Refs/pokepinballrs/   Décompilation de référence (pret/pokepinballrs) — INCHANGÉE
-Refs/zelda-tmc-3ds/   Port 3DS de Minish Cap — référence d'architecture
-Refs/3dbrew/          Documentation 3DS (wiki Hugo) — référence matérielle
-platform/common/      Code partagé 3DS/DS (mémoire GBA, DMA, BIOS, PPU)
-platform/3ds/         Cible 3DS (libctru / citro2d / citro3d)
-platform/ds/          Cible DS (libnds / calico)
-platform/tools/       Outils de build et de vérification
-docs/                 Documentation du projet
+Refs/pokepinballrs/   Reference decompilation (pret/pokepinballrs) — UNCHANGED
+Refs/zelda-tmc-3ds/   Minish Cap 3DS port — architecture reference
+Refs/3dbrew/          3DS documentation (Hugo wiki) — hardware reference
+platform/common/      Shared 3DS/DS code (GBA memory, DMA, BIOS, PPU)
+platform/3ds/         3DS target (libctru / citro2d / citro3d)
+platform/ds/          DS target (libnds / calico)
+platform/tools/       Build and verification tools
+docs/                 Project documentation
 ```
 
-## Chaîne de référence (décomp agbcc)
+## Reference build chain (agbcc decomp)
 
-La décompilation se compile avec `agbcc` et produit une ROM **bit-identique** à l'original USA :
+The decompilation builds with `agbcc` and produces a **bit-identical** ROM to the original USA one:
 
 ```
 cd Refs/pokepinballrs
 make tools && make -j$(nproc)
 sha1sum pokepinballrs.gba
-# 9fec81ce2c5df589e0371a0bf2f92a5fe8db730b  (identique à pokepinballrs.sha1)
+# 9fec81ce2c5df589e0371a0bf2f92a5fe8db730b  (identical to pokepinballrs.sha1)
 ```
 
-C'est notre **oracle** : toute modification de la décomp doit préserver ce SHA1.
+This is our **oracle**: any change to the decomp must preserve this SHA1.
 
-## Chaîne de port (GCC moderne)
+## Port build chain (modern GCC)
 
-Le port 3DS/DS compile les **mêmes sources C** avec `arm-none-eabi-gcc` (modern GCC)
-au lieu d'`agbcc`, avec :
+The 3DS/DS port compiles the **same C sources** with `arm-none-eabi-gcc` (modern GCC)
+instead of `agbcc`, with:
 
-- les `REG_*` redirigés vers une mémoire I/O logicielle (`gIoMem`) ;
-- les sections `EWRAM_DATA` / `IWRAM_DATA` neutralisées (variables en `.bss` classique) ;
-- les macros DMA redirigées vers un adaptateur `memcpy` ;
-- les appels BIOS réimplémentés en C (`port_bios.c`).
+- `REG_*` redirected to a software I/O memory (`gIoMem`);
+- `EWRAM_DATA` / `IWRAM_DATA` sections neutralized (variables in classic `.bss`);
+- DMA macros redirected to a `memcpy` adapter;
+- BIOS calls reimplemented in C (`port_bios.c`).
 
-## Licence
+## License
 
-GPL-3.0-or-later (hérité de VirtuaPPU / TMC-3DS). Cf. `docs/LICENSE.md`.
+GPL-3.0-or-later (inherited from VirtuaPPU / TMC-3DS). See `docs/LICENSE.md`.
 
 ## ROMs
 
-Les ROMs ne sont pas versionnées. Emplacements attendus :
+ROMs are not versioned. Expected locations:
 
-- `Refs/pokepinballrs/baserom.gba` — ROM USA (référence de la décomp)
-- `Refs/pokepinballrs/baserom_eu.gba` — ROM Europe (cible multilingue)
+- `Refs/pokepinballrs/baserom.gba` — USA ROM (decomp reference)
+- `Refs/pokepinballrs/baserom_eu.gba` — Europe ROM (multilingual target)

@@ -1,4 +1,4 @@
-# Artefacts de build
+# Build artifacts
 build/
 *.3dsx
 *.3ds
@@ -7,7 +7,7 @@ build/
 *.elf
 *.map
 
-# ROMs (non versionnees)
+# ROMs (not versioned)
 *.gba
 *.ips
 *.bps
@@ -16,14 +16,14 @@ build/
 __pycache__/
 *.pyc
 
-# Outils binaires construits sur place
+# Tools built in place
 platform/tools/bin/
 
-# References externes (repos git imbriques) — visibles pour les prompts,
-# pas versionnées ici : le projet n'est pas encore poussé (choix utilisateur).
+# External references (nested git repos) — visible to prompts,
+# not versioned here: the project has not been pushed yet (user's choice).
 #Refs/
 
-# ROMs du projet (racine)
+# Project ROMs (root)
 *.gba
 *.ips
 *.sav
