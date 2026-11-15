@@ -26,10 +26,10 @@ changed since §1:
   agent never does): title + EXIT row, bonus photo, scores (2 stacked lists,
   name entry), dex (portraits, drawer, no header leak). Regressions: intro, game,
   pause.
-- [ ] **Debug `.cfg` warps are the way in** (`sdmc:/3ds/pinball_debug.cfg`, DEBUG
-  build only): bonus `field=kyogre`+ (`FIELD_BONUS_START 2`), dex `dex=1`, field
-  select at boot, title = plain boot. **Scores has no cfg warp** — reached from
-  the title menu item; a `scores=1` key was deliberately not added.
+- [ ] **Debug `.cfg` warps reach only boards/modes** (`field=kyogre`+ = bonus
+  boards 2..7, `mode=`, `lang=`, `seed=`, `options=1`, `view=`): bonus = `field=kyogre`,
+  title = plain boot. **Scores and the dex have no cfg key** — reach them by
+  in-game navigation (title menu item / dex); no warp key was added for them.
 - [ ] **Closure**: commit, then the roadmap `arch/11` R3 row and the captures.
 
 ## 1. State per deliverable (order of internal delivery R3a→d)

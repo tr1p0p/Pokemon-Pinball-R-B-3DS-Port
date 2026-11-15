@@ -37,12 +37,12 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done · `[!]` blocked / decisi
   files / 0 failed · ELF 12M · `.3dsx` 9.8M; engine + 5 layout symbols in the ELF.
 - [ ] **Eyes (the user drives Azahar, never the agent)**: title + EXIT row, bonus
   photo, high scores (2 stacked lists + name entry), dex (drawer text, portraits,
-  medal hidden), field select; regressions = intro, game, pause. Reach them with
-  the **debug `.cfg`** (`sdmc:/3ds/pinball_debug.cfg`), not by driving inputs:
-  title = normal boot (`options=1` commented), bonus = `field=kyogre`
-  (`FIELD_BONUS_START 2`), dex/field select = existing warps; **scores has no
-  cfg warp** — reach it from the title menu item (a `scores=1` debug key was
-  deliberately NOT added).
+  medal hidden), field select; regressions = intro, game, pause. The debug `.cfg`
+  only warps **boards/modes** (`field=kyogre` … = bonus boards 2..7, `mode=`,
+  `lang=`, `seed=`, `options=1` = Options screen, `view=`): so bonus = `field=kyogre`,
+  title = plain boot (comment `options=`), field select = normal boot path, and
+  **scores + dex have no cfg key — reach them by in-game navigation** (title menu
+  item / dex in-game). A warp key for those two was deliberately NOT added.
 - [ ] **R3 deliverable never started: the bottom-screen side panel** (score /
   minimap, redrawn **1 frame out of 8**). Nothing in `platform/3ds/source/` draws
   it, no `panels` flag in `config_3ds.h`, no minimap exists. The reference is **not**
