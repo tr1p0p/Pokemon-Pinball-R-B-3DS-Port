@@ -1,4 +1,4 @@
-# probe_sprites.gdb — OAM des groupes HatchEgg(48)/Cave(52)/Chikorita(53)
+# probe_sprites.gdb — OAM of groups HatchEgg(48)/Cave(52)/Chikorita(53)
 target remote 127.0.0.1:34567
 set $oam = 0x008d5664
 set $gm = 0x008326f8

@@ -1,31 +1,31 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Sortie audio NDSP — implémentation 3DS de l'interface audio_port.h
- * (l'origine JVPPBPort utilisait la file SDL ; ici c'est le DSP via NDSP).
+ * NDSP audio output — 3DS implementation of the audio_port.h interface
+ * (the original JVPPBPort used the SDL queue; here it is the DSP via NDSP).
  *
- * Modèle : anneau de RING tampons en HEAP LINÉAIRE (le DSP lit de la
- * mémoire physique — piège payé côté GX avec le .bss, cf. presenter_3ds.c :
- * on ne donne JAMAIS un pointeur codebin au DSP). Chaque poussée COPIE
- * l'audio dedans (le mixeur de audio.c réutilise son buffer chaque frame).
+ * Model: a RING of buffers on LINEAR HEAP (the DSP reads physical
+ * memory — a trap already paid on the GX side with the .bss, see presenter_3ds.c:
+ * we NEVER give the DSP a codebin pointer). Each push COPIES the
+ * audio into it (the audio.c mixer reuses its buffer every frame).
  *
- * Pourcentage de file : PortAudioOutput_QueuedFrames() = poussé − joué
- * (ndspChnGetSamplePos), ce qui recalcule en frames la logique de pacing
- * de audio.c (cible 4 frames, pad anti-underrun, drop en cas de retard).
+ * Queue percentage: PortAudioOutput_QueuedFrames() = pushed − played
+ * (ndspChnGetSamplePos), which recomputes in frames the pacing logic of
+ * audio.c (4-frame target, anti-underrun pad, drop on lag).
  */
 #include <3ds.h>
 #include <string.h>
 
 #include "audio_port.h"
 
-#define RING 6             /* > cible de file (4 frames) + marge */
-#define SLOT_FRAMES 1024    /* > n max par frame (~808 avec l'adjust 0,5 %) */
+#define RING 6             /* > queue target (4 frames) + margin */
+#define SLOT_FRAMES 1024    /* > n max per frame (~808 with the 0.5% adjust) */
 #define CHN 0
 
 static ndspWaveBuf sWb[RING];
-static s16 *sPcm;           /* linearAlloc : RING × SLOT stéréo s16 */
-static unsigned sPushed;     /* frames poussées depuis l'init */
+static s16 *sPcm;           /* linearAlloc: RING × SLOT stereo s16 */
+static unsigned sPushed;     /* frames pushed since init */
 static int sReady;
 
 static int SlotFree(const ndspWaveBuf *b)
@@ -72,8 +72,8 @@ void PortAudioOutput_Push(const s16 *pcm, int frames)
 
         if (!SlotFree(b))
         {
-            /* Ring plein : le device est très en retard — on laisse ce
-             * frame de côté (la logique de drop de audio.c fait le reste). */
+            /* Ring full: the device is very late — we drop this
+             * frame (audio.c's drop logic does the rest). */
             next = (next + 1) % RING;
             if (++guard >= RING)
                 return;
@@ -83,7 +83,7 @@ void PortAudioOutput_Push(const s16 *pcm, int frames)
                (size_t)chunk * 2 * sizeof(s16));
         memset(b, 0, sizeof(*b));
         b->data_pcm16 = &sPcm[next * SLOT_FRAMES * 2];
-        b->nsamples = (u32)chunk * 2; /* PCM16 : nsamples = demi-mots */
+        b->nsamples = (u32)chunk * 2; /* PCM16: nsamples = halfwords */
         DSP_FlushDataCache(b->data_pcm16, (u32)(chunk * 2 * sizeof(s16)));
         ndspChnWaveBufAdd(CHN, b);
         sPushed += (unsigned)chunk;
@@ -95,7 +95,7 @@ void PortAudioOutput_Push(const s16 *pcm, int frames)
 
 void PortAudioOutput_Pad(int frames)
 {
-    static const s16 zeros[SLOT_FRAMES * 2]; /* .rodata zéro, lue par le CPU */
+    static const s16 zeros[SLOT_FRAMES * 2]; /* .rodata zeros, read by the CPU */
 
     while (frames > 0)
     {

@@ -1,25 +1,25 @@
 #!/usr/bin/env python3
-"""audit_lang_banks.py — M4 : inventaire exhaustif des couches traduites EU.
+"""audit_lang_banks.py — M4: exhaustive inventory of the EU-translated layers.
 
-Doc 07 §3.2 (méthode M4) / arch/10 Étape 3. Leçon M1 : « both » = leurre —
-l'index premier-occurrence matchait la copie EN des banques par langue et
-concluait « non traduit ». Ici on cherche TOUTES les copies.
+Doc 07 §3.2 (method M4) / arch/10 Step 3. M1 lesson: «both» is a decoy —
+the first-occurrence index matched the EN copy of the per-language banks and
+concluded "not translated". Here we look for ALL the copies.
 
-Passe 1 — banques d'assets : pour chaque asset décomp (>= 256 o), TOUTES les
-copies EU pleine-taille bit-identiques (cap 32). >= 4 copies à stride constant
-= banque de langues. Ordre : la copie bit-identique à l'US = slot EN (ancre
-automatique) ; sinon ordre inconnu (validation écran, leçon lang_order).
+Pass 1 — asset banks: for each decomp asset (>= 256 B), ALL full-size
+bit-identical EU copies (cap 32). >= 4 copies at constant stride
+= language bank. Order: the bit-identical copy to the US = EN slot (automatic
+anchor); otherwise unknown order (screen validation, lang_order lesson).
 
-Passe 2 — us_only : assets absents de l'EU (non-LZ) = contenu traduit
-par langue, extraction M3 requise (les 28 connus + nouveaux).
+Pass 2 — us_only: assets absent from the EU (non-LZ) = content translated
+per language, M3 extraction required (the 28 known + new ones).
 
-Passe 3 — banques de chaînes : runs imprimables ASCII >= 40 o dans l'EU,
-chaînage des runs de MÊME longueur à stride constant (>= 4 maillons) =
-banques de textes par langue (récap fin de ball @0x94C100, phrases, ...).
-Le scan US sert de témoin (une chaîne US = 1 copie).
+Pass 3 — string banks: printable ASCII runs >= 40 B in the EU,
+chaining runs of the SAME length at constant stride (>= 4 links) =
+per-language text banks (end-of-ball recap @0x94C100, phrases, ...).
+The US scan serves as a control (one US string = 1 copy).
 
-Sortie : build/lang_banks_audit.json + résumé console. Status d'intégration
-croisé avec eu_regions.toml (assets déjà packés = « intégré »).
+Output: build/lang_banks_audit.json + console summary. Integration status
+cross-checked with eu_regions.toml (already packed assets = «integrated»).
 """
 
 from __future__ import annotations
@@ -36,10 +36,10 @@ from rom_identity import rom_file
 
 EXTS = {".4bpp", ".1bpp", ".8bpp", ".gbapal", ".lz", ".rl", ".bin"}
 MIN_SIZE = 256
-MIN_COPIES = 4          # seuil banque (5 langues, marge pour le bruit)
-COPY_CAP = 32           # cap de copies par asset (au-delà = bruit commun)
-RUN_MIN = 40            # longueur min d'un run ASCII (arch/10 §1 : 1472 runs)
-MIN_LINKS = 4           # maillons minimum d'une banque de chaînes
+MIN_COPIES = 4          # bank threshold (5 languages, margin for noise)
+COPY_CAP = 32           # copy cap per asset (beyond that = common noise)
+RUN_MIN = 40            # min ASCII run length (arch/10 §1: 1472 runs)
+MIN_LINKS = 4           # min links of a string bank
 
 
 def repo_root() -> Path:
@@ -82,16 +82,16 @@ def index_assets(decomp: Path) -> list[Path]:
 
 
 def scan_runs(rom: bytes, run_min: int = RUN_MIN) -> list[tuple[int, int]]:
-    """Runs imprimables ASCII (0x20-0x7E) de >= run_min octets : [(off, len)]."""
+    """Printable ASCII runs (0x20-0x7E) of >= run_min bytes: [(off, len)]."""
     rx = re.compile(rb"[\x20-\x7E]{%d,}" % run_min)
     return [(m.start(), len(m.group(0))) for m in rx.finditer(rom)]
 
 
 def chain_string_banks(runs: list[tuple[int, int]], rom: bytes) -> list[dict]:
-    """Chaîne les runs par SEGMENT de langue : stride découvert des deltas
-    de runs voisins, maillon = fenêtre imprimable à +stride (les langues
-    ont des textes de longueurs différentes dans le même segment)."""
-    # deltas candidats : paires de runs proches (< 0x40000), len similaire
+    """Chains runs per language SEGMENT: stride discovered from deltas
+    of neighboring runs, link = printable window at +stride (languages
+    have texts of different lengths in the same segment)."""
+    # candidate deltas: close run pairs (< 0x40000), similar length
     from collections import Counter
     deltas = Counter()
     runs_sorted = sorted(runs)
@@ -148,19 +148,19 @@ def main() -> int:
     usa_p, eu_p = Path(args.usa), Path(args.eu)
     for path, label in ((usa_p, "USA"), (eu_p, "EU")):
         if sha1_of(path) != prof["rom"][label]["sha1"]:
-            sys.exit(f"[x] ROM {label}: sha1 != profil (dump propre exigé)")
+            sys.exit(f"[x] ROM {label}: sha1 != profile (clean dump required)")
     usa = usa_p.read_bytes()
     eu = eu_p.read_bytes()
-    print(f"== ROM USA 0x{len(usa):X} / EU 0x{len(eu):X} conformes aux profils")
+    print(f"== ROM USA 0x{len(usa):X} / EU 0x{len(eu):X} match the profiles")
 
     with Path(args.regions).open("rb") as fh:
         regions = tomllib.load(fh)
     known_paths = {a["path"] for a in regions.get("common", {}).get("assets", [])}
 
     files = index_assets(Path(args.decomp))
-    print(f"== {len(files)} assets scannés (>= {MIN_SIZE} o) — recherche de TOUTES les copies EU")
+    print(f"== {len(files)} assets scanned (>= {MIN_SIZE} B) — searching for ALL EU copies")
 
-    # ---- passe 1 : banques d'assets ----------------------------------------
+    # ---- pass 1: asset banks ----------------------------------------------
     banks, us_only, single = [], [], 0
     for p in files:
         blob = p.read_bytes()
@@ -168,7 +168,7 @@ def main() -> int:
         copies = find_all(eu, blob)
         if len(copies) >= MIN_COPIES:
             stride = constant_stride(copies)
-            # ancre EN : une copie bit-identique à l'US (l'US EST la copie EN)
+            # EN anchor: a bit-identical copy to the US (the US IS the EN copy)
             us_hit = find_all(usa, blob, cap=1)
             entry = {
                 "path": rel, "size": len(blob),
@@ -181,7 +181,7 @@ def main() -> int:
         elif not copies:
             lz = p.with_suffix(p.suffix + ".lz")
             if p.suffix != ".lz" and lz.is_file() and find_all(eu, lz.read_bytes(), cap=1):
-                single += 1      # stocké LZ77 : présent, op Z (déjà géré M1)
+                single += 1      # stored as LZ77: present, op Z (already handled by M1)
             else:
                 us_only.append({"path": rel, "size": len(blob)})
         else:
@@ -191,7 +191,7 @@ def main() -> int:
     multi = [b for b in banks if b["stride"]]
     irregular = [b for b in banks if not b["stride"]]
 
-    # ---- passe 3 : banques de chaînes --------------------------------------
+    # ---- pass 3: string banks ---------------------------------------------
     eu_runs = scan_runs(eu)
     usa_runs = scan_runs(usa)
     str_banks = chain_string_banks(eu_runs, eu)
@@ -215,32 +215,32 @@ def main() -> int:
     Path(args.out).parent.mkdir(parents=True, exist_ok=True)
     Path(args.out).write_text(json.dumps(out, indent=1) + "\n")
 
-    # ---- résumé ------------------------------------------------------------
-    print(f"\n== BANQUES D'ASSETS (>= {MIN_COPIES} copies EU, stride constant) : {len(multi)}")
+    # ---- summary ------------------------------------------------------------
+    print(f"\n== ASSET BANKS (>= {MIN_COPIES} EU copies, constant stride): {len(multi)}")
     for b in multi[:40]:
         en = f" EN=slot{b['en_slot']}" if b["en_slot"] is not None else " EN=?"
-        tag = "intégré" if b["integrated"] else "A INTEGRER"
+        tag = "integrated" if b["integrated"] else "TO INTEGRATE"
         offs = " ".join(f"0x{o:X}" for o in b["offsets"][:6])
         more = " …" if len(b["offsets"]) > 6 else ""
         print(f"   [{tag:>9}] {b['path']}  x{b['copies']} stride 0x{b['stride']:X}{en}")
         print(f"              {offs}{more}")
     if irregular:
-        print(f"\n== copies multiples à stride irrégulier : {len(irregular)} (info)")
+        print(f"\n== multiple copies at irregular stride: {len(irregular)} (info)")
         for b in irregular[:10]:
             print(f"   {b['path']}  x{b['copies']}  " + " ".join(f"0x{o:X}" for o in b["offsets"][:6]))
 
-    print(f"\n== US_ONLY (traduit par langue — extraction M3 requise) : {len(us_only)}")
+    print(f"\n== US_ONLY (translated per language — M3 extraction required): {len(us_only)}")
     for u in us_only:
-        print(f"   {u['path']}  ({u['size']} o)")
+        print(f"   {u['path']}  ({u['size']} B)")
 
-    print(f"\n== BANQUES DE CHAÎNES EU (runs ASCII >= {RUN_MIN} o, >= {MIN_LINKS} maillons) : {len(str_banks)}")
-    print(f"   (témoin US : {len(usa_runs)} runs / EU : {len(eu_runs)} runs)")
+    print(f"\n== EU STRING BANKS (ASCII runs >= {RUN_MIN} B, >= {MIN_LINKS} links): {len(str_banks)}")
+    print(f"   (US control: {len(usa_runs)} runs / EU: {len(eu_runs)} runs)")
     for b in str_banks[:30]:
         offs = " ".join(f"0x{o:X}" for o in b["offsets"][:6])
         more = " …" if len(b["offsets"]) > 6 else ""
-        print(f"   stride 0x{b['stride']:X} x{len(b['offsets'])} taille {b['size']:5d}  {offs}{more}")
+        print(f"   stride 0x{b['stride']:X} x{len(b['offsets'])} size {b['size']:5d}  {offs}{more}")
 
-    print(f"\n== écrit: {args.out}")
+    print(f"\n== written: {args.out}")
     return 0
 
 

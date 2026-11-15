@@ -1,8 +1,8 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Modèle mémoire GBA (voir gba_mem.h).
+ * GBA memory model (see gba_mem.h).
  */
 
 #include "gba_mem.h"
@@ -14,20 +14,20 @@
 uint32_t gIoMem[0x100];
 uint8_t gEwram[0x40000];
 uint8_t gIwram[0x8000];
-/* Palette GBA en UN SEUL BLOC dans l'ordre matériel (audit D2,
- * 2026-10-27) : 0x05000000 = BG (0x200) PUIS 0x05000200 = OBJ (0x200),
- * contigus. Avec deux tableaux, l'ordre en .bss n'est pas garanti
- * (constaté dans la carte : gObjPltt AVANT gBgPltt) : un DMA de
- * PLTT_SIZE=0x400 depuis 0x05000000 débordait dans gIwram[0..0x1FF] et
- * n'écrivait JAMAIS gObjPltt — palettes OBJ mortes + IWRAM corrompue.
- * gBgPltt/gObjPltt restent des symboles : aliasés sur gPltt dans
- * platform/tools/m4a_params.ld (les externs du header gardent taille,
- * sizeof et indexation). */
+/* GBA palette as ONE SINGLE BLOCK in hardware order (audit D2,
+ * 2026-10-27): 0x05000000 = BG (0x200) THEN 0x05000200 = OBJ (0x200),
+ * contiguous. With two arrays, the order in .bss is not guaranteed
+ * (observed in the map: gObjPltt BEFORE gBgPltt): a DMA of
+ * PLTT_SIZE=0x400 from 0x05000000 overflowed into gIwram[0..0x1FF] and
+ * NEVER wrote gObjPltt — dead OBJ palettes + corrupted IWRAM.
+ * gBgPltt/gObjPltt remain symbols: aliased onto gPltt in
+ * platform/tools/m4a_params.ld (the header's externs keep size,
+ * sizeof and indexing). */
 uint16_t gPltt[512];
 uint8_t gVram[0x18000];
 uint16_t gOamMem[0x200];
 
-/* Bornes des zones mappables, en adresses GBA. */
+/* Bounds of the mappable zones, in GBA addresses. */
 #define GBA_IO_START 0x04000000u
 #define GBA_IO_END 0x04000400u
 #define GBA_EWRAM_START 0x02000000u
@@ -38,7 +38,7 @@ uint16_t gOamMem[0x200];
 #define GBA_BG_PLTT_END 0x05000200u
 #define GBA_OBJ_PLTT_START 0x05000200u
 #define GBA_OBJ_PLTT_END 0x05000400u
-/* Probe : derniere adresse jeu routee vers le store (GDB, qui écrit ?). */
+/* Probe: last game address routed to the store (GDB, who writes ?). */
 volatile uint32_t gPortSplitLastWrite;
 
 #define GBA_VRAM_START 0x06000000u
@@ -46,16 +46,16 @@ volatile uint32_t gPortSplitLastWrite;
 #define GBA_OAM_START 0x07000000u
 #define GBA_OAM_END 0x07000400u
 
-/* Fin de la zone ROM GBA (0x08000000). Utilisee uniquement comme borne
- * de test d'appartenance dans gba_ResolveCopySrc() : la ROM n'est pas
- * mappable en RAM (les assets sont lies dans l'ELF du port). */
+/* End of the GBA ROM zone (0x08000000). Used only as a membership
+ * test bound in gba_ResolveCopySrc(): the ROM is not
+ * mappable in RAM (the assets are linked into the port's ELF). */
 #define GBA_ROM_START 0x08000000u
 #define GBA_ROM_END 0x0A000000u
 
 uint8_t* gba_TryMemPtr(uint32_t addr) {
-    /* A4 : clés-ombre (BG_ADDR_FOR_BOARD_WRAP patché) -> tampon hôte
-     * de board_split.c. Lu comme écrit : les tentatives de sauvegarde
-     * du jeu (save_and_restore) passent aussi par ici. */
+    /* A4: shadow keys (BG_ADDR_FOR_BOARD_WRAP patched) -> host buffer
+     * of board_split.c. Read as written: the game's save attempts
+     * (save_and_restore) also go through here. */
     if (port_BoardSplit_IsShadowKey(addr)) {
         return port_BoardSplit_ShadowPtr(addr);
     }
@@ -68,8 +68,8 @@ uint8_t* gba_TryMemPtr(uint32_t addr) {
     if (addr >= GBA_IWRAM_START && addr < GBA_IWRAM_END) {
         return &gIwram[addr - GBA_IWRAM_START];
     }
-    /* Palette : UN bloc contigu BG|OBJ (l'ordre en .bss des deux
-     * symboles n'était pas garanti — audit D2). */
+    /* Palette: ONE contiguous BG|OBJ block (the .bss order of the two
+     * symbols was not guaranteed — audit D2). */
     if (addr >= GBA_BG_PLTT_START && addr < GBA_OBJ_PLTT_END) {
         return (uint8_t*)&gPltt[(addr - GBA_BG_PLTT_START) >> 1];
     }
@@ -85,10 +85,10 @@ uint8_t* gba_TryMemPtr(uint32_t addr) {
 uint8_t* gba_MemPtr(uint32_t addr) {
     uint8_t* ptr = gba_TryMemPtr(addr);
     if (ptr == NULL) {
-        /* L'accès à une adresse non mappable est un bug de portage : on
-         * l'annonce bruyamment plutôt que de corrompre la mémoire. */
+        /* Accessing a non-mappable address is a porting bug: we
+         * announce it loudly rather than corrupt memory. */
         extern void port_FatalError(const char* message);
-        port_FatalError("gba_MemPtr: adresse GBA non mappable");
+        port_FatalError("gba_MemPtr: GBA address not mappable");
         abort();
     }
     return ptr;
@@ -109,26 +109,26 @@ void gba_MemCopy(uint32_t dest_addr, const void* src, uint32_t size) {
 }
 
 const void* gba_ResolveCopySrc(const void* src, uint32_t size) {
-    /* La source est donnée sous forme d'adresse (uint32_t). Deux cas :
-     *   - c'est une adresse GBA : elle pointe dans la mémoire GBA
-     *     simulée, et on la résout vers le tableau correspondant ;
-     *   - c'est un pointeur C natif (gOamBuffer, gBoardBGTileBuffer,
-     *     une variable locale de la macro DMA_FILL, ...) : on l'utilise
-     *     tel quel.
+    /* The source is given as an address (uint32_t). Two cases:
+     *   - it is a GBA address: it points into the simulated GBA
+     *     memory, and we resolve it to the corresponding array;
+     *   - it is a native C pointer (gOamBuffer, gBoardBGTileBuffer,
+     *     a local variable of the DMA_FILL macro, ...): we use it
+     *     as-is.
      *
-     * La distinction se fait sur la PLAGE GBA, qui est bien définie et
-     * ne peut pas entrer en collision avec le tas 3DS : le tas et la
-     * mémoire linéaire 3DS vivent sous 0x14000000, et les fenêtres GBA
-     * sont comprises entre 0x02000000 et 0x08000000.
+     * The distinction is made on the GBA RANGE, which is well defined and
+     * cannot collide with the 3DS heap: the heap and the linear
+     * 3DS memory live below 0x14000000, and the GBA windows
+     * lie between 0x02000000 and 0x08000000.
      *
-     * On teste donc l'APPARTENANCE à une fenêtre GBA, et pas un simple
-     * "supérieur à 0x02000000" : sinon un pointeur du tas 3DS serait
-     * interprété à tort comme une adresse GBA. */
+     * So we test MEMBERSHIP in a GBA window, not a simple
+     * "greater than 0x02000000": otherwise a 3DS heap pointer would be
+     * wrongly interpreted as a GBA address. */
     (void)size;
     const uint32_t candidate = (uint32_t)(uintptr_t)src;
     if (candidate >= GBA_EWRAM_START && candidate < GBA_ROM_END) {
-        /* A4 : lecture post-capture d'une zone reconstruite -> store
-         * (les maps de gVram portent le pool encodé, pas les entrées jeu). */
+        /* A4: post-capture read of a reconstructed zone -> store
+         * (the gVram maps carry the encoded pool, not the game entries). */
         uint8_t* routed = port_BoardSplit_RouteVram(candidate);
         if (routed != NULL) {
             return routed;
@@ -141,7 +141,7 @@ const void* gba_ResolveCopySrc(const void* src, uint32_t size) {
     return src;
 }
 
-/* Fin de zone routée pour un offset gVram (0 = pas une zone routable). */
+/* End of the routed zone for a gVram offset (0 = not a routable zone). */
 static uint32_t gba_RouteZoneEnd(uint32_t off) {
     if (off < 0x1000u) return 0x1000u;
     if (off >= 0x3000u && off < 0x4000u) return 0x4000u;
@@ -150,42 +150,42 @@ static uint32_t gba_RouteZoneEnd(uint32_t off) {
 }
 
 uint8_t* gba_ResolveCopyDest(uint32_t addr, uint32_t size) {
-    /* Symétrique à gba_ResolveCopySrc : une adresse GBA est résolue vers
-     * le stockage simulé, un pointeur C NATIF (gOamBuffer,
-     * gBG0TilemapBuffer, gPaletteFadeBuffers, ...) est utilisé tel quel.
-     * PIÈGE PAYÉ (audit D1, 2026-10-27) : sans ce fallback, tout DMA vers
-     * un symbole du jeu (adresse 0x008xxxxx, hors fenêtres GBA) était
-     * ignoré silencieusement → templates OAM jamais chargés (sprites
-     * cassés), tilemaps jamais copiées (BG cassés), fondus palette vides,
-     * ~200 sites dont util.c:76/83, display.c, intro.c, high_scores.c. */
+    /* Mirror of gba_ResolveCopySrc: a GBA address is resolved to
+     * the simulated storage, a NATIVE C pointer (gOamBuffer,
+     * gBG0TilemapBuffer, gPaletteFadeBuffers, ...) is used as-is.
+     * PAID TRAP (audit D1, 2026-10-27): without this fallback, every DMA to
+     * a game symbol (address 0x008xxxxx, outside the GBA windows) was
+     * silently ignored → OAM templates never loaded (broken sprites),
+     * tilemaps never copied (broken BGs), empty palette fades,
+     * ~200 sites including util.c:76/83, display.c, intro.c, high_scores.c. */
     if (port_BoardSplit_IsShadowKey(addr)) {
         port_BoardSplit_NoteShadowWrite(addr);
         return port_BoardSplit_ShadowPtr(addr);
     }
-    /* A4 : post-capture, les zones reconstruites vont dans le store RAM
-     * (jamais gVram, qui porte le pool déjà encodé — re-capturer depuis
-     * gVram = la "couche qui clignote", bug payé). Pre-capture : ecriture
-     * gVram normale + armement du rebuild. L'anneau BG3 (0x8000..0xD800)
-     * n'est pas lu par board_split : ni route ni dirty.
-     * BUG PAYÉ (2026-10-29) : la route ignorait la TAILLE — un wipe
-     * DmaFill16(0, VRAM, VRAM_SIZE) routé sur sOrig3 (4 Ko) memset 96 Ko
-     * depuis le store → smash du pool/ombre + store game zéro (FadeOut
-     * en end-of-ball). Une écriture qui déborde la zone n'est plus
-     * routée : elle part en gVram (display, Fill recompose) et le store
-     * game reste intact (le jeu recharge ses maps ensuite). */
+    /* A4: post-capture, the reconstructed zones go into the RAM store
+     * (never gVram, which carries the already-encoded pool — re-capturing from
+     * gVram = the "flickering layer", paid bug). Pre-capture: normal gVram
+     * write + rebuild arming. The BG3 ring (0x8000..0xD800)
+     * is not read by board_split: neither routed nor dirty.
+     * PAID BUG (2026-10-29): the route ignored the SIZE — a wipe
+     * DmaFill16(0, VRAM, VRAM_SIZE) routed onto sOrig3 (4 KB) memset 96 KB
+     * from the store → pool/shadow smash + zeroed game store (FadeOut
+     * at end-of-ball). A write that overflows the zone is no longer
+     * routed: it goes to gVram (display, Fill recomposes) and the game
+     * store stays intact (the game reloads its maps afterwards). */
     {
         uint32_t off;
         uint8_t* routed = port_BoardSplit_RouteVram(addr);
         if (routed != NULL) {
             off = addr - GBA_VRAM_START;
             if (size <= gba_RouteZoneEnd(off) - off) {
-                /* Écriture SEULEMENT à ce point (Dest) : armement précis +
-                 * témoin pour le probe GDB (qui écrit à chaque frame ?). */
+                /* Write ONLY at this point (Dest): precise arming +
+                 * marker for the GDB probe (who writes each frame ?). */
                 port_BoardSplit_MarkWriteAt(addr);
                 gPortSplitLastWrite = addr;
                 return routed;
             }
-            /* Débordement : tomber dans le chemin gVram ci-dessous. */
+            /* Overflow: fall through to the gVram path below. */
         }
     }
     if (addr >= GBA_VRAM_START && addr < GBA_VRAM_END) {
@@ -197,13 +197,13 @@ uint8_t* gba_ResolveCopyDest(uint32_t addr, uint32_t size) {
         }
     }
     if (addr >= GBA_EWRAM_START && addr < GBA_ROM_END) {
-        /* Fenêtre GBA : TryMemPtr renvoie NULL pour les non mappées
-         * (ROM 0x08..0x0A, miroirs) — la copie est alors annulée. */
+        /* GBA window: TryMemPtr returns NULL for the unmapped ones
+         * (ROM 0x08..0x0A, mirrors) — the copy is then cancelled. */
         return gba_TryMemPtr(addr);
     }
     if (addr == 0) {
-        /* addr=0 = zone BIOS (write no-op sur le vrai GBA) : ne jamais
-         * déréférencer. */
+        /* addr=0 = BIOS zone (write no-op on a real GBA): never
+         * dereference. */
         return NULL;
     }
     return (uint8_t*)(uintptr_t)addr;

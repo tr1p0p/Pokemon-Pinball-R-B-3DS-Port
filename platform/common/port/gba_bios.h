@@ -1,16 +1,16 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * En-tête des appels BIOS GBA réimplémentés.
+ * Header for the reimplemented GBA BIOS calls.
  *
- * Les SIGNATURES sont volontairement identiques à celles de
- * Refs/pokepinballrs/include/gba/syscall.h, afin que la surcouche
- * platform/common/port/include/gba/syscall.h puisse déclarer ces
- * fonctions sans conflit de prototype.
+ * The SIGNATURES are deliberately identical to those in
+ * Refs/pokepinballrs/include/gba/syscall.h, so that the overlay
+ * platform/common/port/include/gba/syscall.h can declare these
+ * functions without prototype conflict.
  *
- * En particulier ArcTan2 renvoie u16 (et non s16) : l'angle 0x0000..
- * 0xFFFF n'est pas signé, et c'est ainsi que le décomp l'utilise.
+ * In particular ArcTan2 returns u16 (not s16): the angle 0x0000..
+ * 0xFFFF is unsigned, and that is how the decomp uses it.
  */
 
 #ifndef PINBALL_PORT_GBA_BIOS_H
@@ -27,7 +27,7 @@
 extern "C" {
 #endif
 
-/* Drapeaux de RegisterRamReset (mêmes valeurs que le décomp). */
+/* RegisterRamReset flags (same values as the decomp). */
 #define RESET_EWRAM 0x01
 #define RESET_IWRAM 0x02
 #define RESET_PALETTE 0x04
@@ -38,7 +38,7 @@ extern "C" {
 #define RESET_REGS 0x80
 #define RESET_ALL 0xFF
 
-/* Drapeaux de CpuSet. */
+/* CpuSet flags. */
 #define CPU_SET_SRC_FIXED 0x01000000
 #define CPU_SET_16BIT 0x00000000
 #define CPU_SET_32BIT 0x04000000
@@ -46,22 +46,22 @@ extern "C" {
 
 u16 Sqrt(u32 num);
 
-/* Angle du vecteur (x, y), en 0x0000..0xFFFF (0x10000 = 360°).
+/* Angle of the vector (x, y), in 0x0000..0xFFFF (0x10000 = 360°).
  *
- * Reproduit bit-à-bit le BIOS GBA.
+ * Reproduces the GBA BIOS bit-for-bit.
  *
- * Les arguments sont s16, comme le déclare le décomp
- * (include/gba/syscall.h). Sur le vrai GBA, le thunk « swi 0x0A »
- * reçoit r0/r1 sign-extensionnés par l'appelant : le prototype s16
- * reproduit donc exactement le comportement matériel.
+ * The arguments are s16, as declared by the decomp
+ * (include/gba/syscall.h). On a real GBA, the "swi 0x0A" thunk
+ * receives r0/r1 sign-extended by the caller: the s16 prototype
+ * therefore reproduces exactly the hardware behavior.
  *
- * port_ArcTan2S32 ci-dessous expose le cœur de calcul sur le domaine
- * complet 32 bits du BIOS ; il sert à la validation contre les dumps
- * matériels, et n'est pas utilisé par le jeu. */
+ * port_ArcTan2S32 below exposes the computation core on the BIOS's full
+ * 32-bit domain; it is used for validation against hardware
+ * dumps, and is not used by the game. */
 u16 ArcTan2(s16 x, s16 y);
 
-/* Cœur de calcul, domaine 32 bits signé complet du BIOS GBA.
- * Utilisé par le banc de test uniquement. */
+/* Computation core, full signed 32-bit domain of the GBA BIOS.
+ * Used by the test bench only. */
 u16 port_ArcTan2S32(s32 x, s32 y);
 
 void CpuSet(const void* src, void* dest, u32 control);

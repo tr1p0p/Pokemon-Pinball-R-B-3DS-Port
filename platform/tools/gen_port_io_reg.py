@@ -1,24 +1,24 @@
 #!/usr/bin/env python3
 """
-Génère la surcouche d'en-têtes GBA pour le port natif 3DS/DS.
+Generates the GBA header overlay for the native 3DS/DS port.
 
-Entrée : Refs/pokepinballrs/include/gba/io_reg.h
-Sortie : platform/common/port/include/gba/io_reg.h
+Input: Refs/pokepinballrs/include/gba/io_reg.h
+Output: platform/common/port/include/gba/io_reg.h
 
-Principe :
-  - On conserve intégralement les #define REG_OFFSET_*, REG_ADDR_* et les
-    constantes de bit (DISPCNT_*, BGCNT_*, etc.).
-  - On substitue les accesseurs `REG_X` (qui pointaient vers
-    `(*(vu16 *)REG_ADDR_X)`) par des accès à la mémoire I/O logicielle
-    `gIoMem`, via les helpers port_ReadReg16/port_WriteReg16.
+Principle:
+  - We keep the #define REG_OFFSET_*, REG_ADDR_* and the bit
+    constants (DISPCNT_*, BGCNT_*, etc.) entirely.
+  - We substitute the `REG_X` accessors (which pointed to
+    `(*(vu16 *)REG_ADDR_X)`) with accesses to the software I/O memory
+    `gIoMem`, via the port_ReadReg16/port_WriteReg16 helpers.
 
-  On ne peut pas simplement changer REG_BASE, car REG_ADDR_* est utilisé
-  en pointeur brut dans src/m4a.c, src/link.c et src/gbplayer.c : ces
-  pointeurs doivent rester des adresses GBA « virtuelles » valides, alors
-  que les accesseurs REG_* doivent écrire dans gIoMem.
+  We cannot simply change REG_BASE, because REG_ADDR_* is used
+  as a raw pointer in src/m4a.c, src/link.c and src/gbplayer.c: those
+  pointers must remain valid "virtual" GBA addresses, while
+  the REG_* accessors must write into gIoMem.
 
-  On remplace donc chaque accesseur par une macro qui lit/écrit au
-  bon offset dans gIoMem.
+  So we replace each accessor with a macro that reads/writes at
+  the right offset in gIoMem.
 """
 
 import re
@@ -29,43 +29,43 @@ REPO = Path(__file__).resolve().parents[2]
 SRC_IO_REG = REPO / "Refs/pokepinballrs/include/gba/io_reg.h"
 OUT_IO_REG = REPO / "platform/common/port/include/gba/io_reg.h"
 
-# Les registres de 32 bits (accès 32 bits) et de 8 bits.
+# 32-bit registers (32-bit access) and 8-bit ones.
 ACC_RE = re.compile(
     r"^#define\s+(REG_[A-Z0-9_]+)\s+\(\*\((vu|u)(8|16|32|64)\s*\*\)\s*REG_ADDR_([A-Z0-9_]+)\)\s*$"
 )
 
 HEADER = """/*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * SURCOUCHE GÉNÉRÉE — ne pas modifier à la main.
- * Source : Refs/pokepinballrs/include/gba/io_reg.h
- * Régénérer : python3 platform/tools/gen_port_io_reg.py
+ * GENERATED OVERLAY — do not edit by hand.
+ * Source: Refs/pokepinballrs/include/gba/io_reg.h
+ * Regenerate: python3 platform/tools/gen_port_io_reg.py
  *
- * Les accesseurs REG_* sont redirigés vers la mémoire I/O logicielle
- * gIoMem (voir platform/common/port/gba_mem.c).
+ * The REG_* accessors are redirected to the software I/O memory
+ * gIoMem (see platform/common/port/gba_mem.c).
  *
- * Les adresses REG_ADDR_* sont AUSSI redirigées vers gIoMem, et non
- * laissées à 0x04000000. En effet, le décompilation utilise REG_ADDR_*
- * comme pointeur brut dans trois fichiers :
+ * The REG_ADDR_* addresses are ALSO redirected to gIoMem, not left
+ * at 0x04000000. Indeed, the decompilation uses REG_ADDR_*
+ * as a raw pointer in three files:
  *
  *   - src/m4a.c     : `*(vu8 *)REG_ADDR_VCOUNT`, `(vu8 *)REG_ADDR_NR10`...
  *   - src/link.c   : `*(vu32 *)REG_ADDR_SIOCNT`, `*((u64 *)REG_ADDR_SIOMULTI0)`
  *   - src/gbplayer.c : `(vu32 *)REG_ADDR_DMA3`
  *
- * Sur 3DS, 0x04000000 n'est pas mappable par l'application (c'est la
- * plage des registres du systeme). Il faut donc que ces pointeurs
- * bruts pointent dans gIoMem, qui est la memoire I/O simulee.
+ * On 3DS, 0x04000000 is not mappable by the application (it is the
+ * system register range). So those raw pointers
+ * must point into gIoMem, which is the simulated I/O memory.
  *
- * Consequence : REG_ADDR_X et REG_X designent le meme octet. C'est
- * coherent, et c'est exactement le comportement de la GBA ou tous les
- * registres sont dans une fenetre contigue.
+ * Consequence: REG_ADDR_X and REG_X designate the same byte. This is
+ * coherent, and it is exactly the GBA behaviour where all
+ * registers sit in one contiguous window.
  */
 
 #ifndef GUARD_GBA_IO_REG_H
 #define GUARD_GBA_IO_REG_H
 
-#ifndef __ASSEMBLER__ /* data .s : pas de C inline (2026-10-30) */
+#ifndef __ASSEMBLER__ /* data .s : no inline C (2026-10-30) */
 #include "port/gba_mem.h"
 #endif
 """
@@ -73,7 +73,7 @@ HEADER = """/*
 
 def main() -> int:
     if not SRC_IO_REG.exists():
-        print(f"ERREUR: source introuvable: {SRC_IO_REG}", file=sys.stderr)
+        print(f"ERREUR: source not found: {SRC_IO_REG}", file=sys.stderr)
         return 1
 
     lines = SRC_IO_REG.read_text(encoding="utf-8").splitlines()
@@ -86,7 +86,7 @@ def main() -> int:
         if m:
             reg, qual, width, addr_name = m.groups()
             offset = None
-            # On retrouve l'offset correspondant à l'adresse.
+            # We recover the offset matching the address.
             for prev in reversed(out):
                 pm = re.match(
                     r"^#define\s+REG_OFFSET_" + re.escape(addr_name) + r"\s+(0x[0-9a-fA-F]+)",
@@ -95,7 +95,7 @@ def main() -> int:
                 if pm:
                     offset = pm.group(1)
                     break
-                # REG_ADDR_ peut être défini sur une ligne précédente
+                # REG_ADDR_ may be defined on an earlier line
                 am = re.match(
                     r"^#define\s+REG_ADDR_" + re.escape(addr_name)
                     + r"\s+\(REG_BASE\s*\+\s*(REG_OFFSET_[A-Z0-9_]+)\)",
@@ -112,13 +112,13 @@ def main() -> int:
                     break
 
             if offset is None:
-                kept_addr_only.append(f"{reg} (offset introuvable)")
+                kept_addr_only.append(f"{reg} (offset not found)")
                 out.append(line)
                 continue
 
-            # REG_ADDR_X doit pointer dans gIoMem : le decompilation
-            # l'utilise comme pointeur brut (m4a.c, link.c, gbplayer.c).
-            # On redefinit donc REG_ADDR_X apres chaque accesseur.
+            # REG_ADDR_X must point into gIoMem: the decompilation
+            # uses it as a raw pointer (m4a.c, link.c, gbplayer.c).
+            # So we redefine REG_ADDR_X after each accessor.
             if width == "16":
                 out.append(
                     f"#define {reg} (*port_Reg16({offset}))"
@@ -143,19 +143,19 @@ def main() -> int:
 
     body = "\n".join(out)
 
-    # Passe 2 : redéfinir REG_ADDR_X pour qu'il pointe dans gIoMem.
+    # Pass 2: redefine REG_ADDR_X so it points into gIoMem.
     #
-    # Le décompilation utilise REG_ADDR_* comme pointeur brut :
+    # The decompilation uses REG_ADDR_* as a raw pointer:
     #   m4a.c      : `*(vu8 *)REG_ADDR_VCOUNT`, `(vu8 *)REG_ADDR_NR10`
     #   link.c     : `*(vu32 *)REG_ADDR_SIOCNT`, `*((u64 *)REG_ADDR_SIOMULTI0)`
     #   gbplayer.c : `(vu32 *)REG_ADDR_DMA3`
     #
-    # Sur 3DS, 0x04000000 n'est pas mappable par l'application. Il faut
-    # donc que ces pointeurs bruts visent gIoMem.
+    # On 3DS, 0x04000000 is not mappable by the application. So
+    # those raw pointers must target gIoMem.
     #
-    # On produit donc :
+    # So we produce:
     #   #define REG_ADDR_X ((u8 *)gIoMem + 0xNN)
-    # ce qui préserve l'alignement de gIoMem (uint32_t[0x100]).
+    # which preserves the alignment of gIoMem (uint32_t[0x100]).
     addr_re = re.compile(
         r"^#define\s+(REG_ADDR_[A-Z0-9_]+)\s+\(REG_BASE\s*\+\s*(REG_OFFSET_[A-Z0-9_]+)\)\s*$"
     )
@@ -168,22 +168,22 @@ def main() -> int:
             )
             if om:
                 return f"#define {name} ((u8 *)gIoMem + {om.group(1)})"
-        # offset introuvable : on laisse tel quel (rare)
+        # offset not found: leave as is (rare)
         return m.group(0)
 
     body = "\n".join(addr_re.sub(_addr_sub, ln) for ln in body.splitlines())
     out = body.splitlines()
 
-    # La source commence par son propre include guard, que le HEADER
-    # redéfinit déjà : on le retire du corps pour éviter un #ifndef
-    # imbriqué sans #endif correspondant.
+    # The source starts with its own include guard, which the HEADER
+    # already redefines: we drop it from the body to avoid a nested #ifndef
+    # without a matching #endif.
     body = re.sub(
         r"^#ifndef\s+GUARD_GBA_IO_REG_H\s*\n#define\s+GUARD_GBA_IO_REG_H\s*\n",
         "",
         body,
         count=1,
     )
-    # On retire l'ancien include guard final et on le remplace.
+    # We drop the old trailing include guard and replace it.
     body = re.sub(
         r"\n#endif\s*//\s*GUARD_GBA_IO_REG_H\s*$",
         "\n#endif /* GUARD_GBA_IO_REG_H */",
@@ -193,9 +193,9 @@ def main() -> int:
     OUT_IO_REG.parent.mkdir(parents=True, exist_ok=True)
     OUT_IO_REG.write_text(HEADER + body + "\n", encoding="utf-8")
 
-    print(f"OK: {replaced} accesseurs redirigés vers gIoMem -> {OUT_IO_REG}")
+    print(f"OK: {replaced} accessors redirected to gIoMem -> {OUT_IO_REG}")
     if kept_addr_only:
-        print("Non substitués (offset introuvable):")
+        print("Not substituted (offset not found):")
         for k in kept_addr_only:
             print(f"  - {k}")
     return 0

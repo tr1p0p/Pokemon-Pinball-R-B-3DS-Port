@@ -1,19 +1,19 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * lang_select.c — écran de sélection de langue pré-jeu (citro2d).
+ * lang_select.c — pre-game language selection screen (citro2d).
  *
- * Affiché à chaque boot, AVANT l'intro et le jeu (main_3ds.c) : le joueur
- * choisit la langue, Port_LangDataLoad() charge ensuite le pack (EN = repli
- * US natif, aucun pack — la décompilation US prime).
+ * Shown on every boot, BEFORE the intro and the game (main_3ds.c): the player
+ * picks the language, then Port_LangDataLoad() loads the pack (EN = native US
+ * fallback, no pack — the US decompilation wins).
  *
- * Cycle citro2d AUTONOME : C3D_Init/C2D_Init ici, C2D_Fini/C3D_Fini à la
- * sortie. Le présentateur fait son propre gpuInit PARESSEUX au premier
- * frame (presenter_3ds.c) — pas de double init, le terrain est libre.
- * Rendu : system font (C2D_TextParse, police NULL = fonte système) — les
- * accents (ç, ñ, é) sont couverts ; l'écran n'utilise PAS la feuille de
- * glyphes du jeu (labels fixes non localisés, noms de langues natifs).
+ * SELF-CONTAINED citro2d cycle: C3D_Init/C2D_Init here, C2D_Fini/C3D_Fini on
+ * exit. The presenter does its own lazy gpuInit on the first
+ * frame (presenter_3ds.c) — no double init, the field is clear.
+ * Rendering: system font (C2D_TextParse, NULL font = system font) — the
+ * accents (ç, ñ, é) are covered; the screen does NOT use the game's glyph
+ * sheet (fixed non-localized labels, native language names).
  */
 
 #include <3ds.h>
@@ -25,7 +25,7 @@
 #define TOP_W 400.0f
 #define BOT_W 320.0f
 
-/* Palette : navy + rouge « Pokéball » — sobre, lisible dans les 5 langues. */
+/* Palette: navy + "Pokéball" red — understated, readable in all 5 languages. */
 #define COL_BG_TOP    C2D_Color32(0x10, 0x1B, 0x2E, 0xFF)
 #define COL_BG_BOT    C2D_Color32(0x0B, 0x12, 0x20, 0xFF)
 #define COL_PANEL     C2D_Color32(0x1A, 0x27, 0x40, 0xFF)
@@ -56,10 +56,10 @@ int LangSelect_Run(int initial) {
     C2D_TextBuf buf = C2D_TextBufNew(512);
     C2D_Text title, subtitle, hint, brand, foot, langs[LANG_COUNT];
     C2D_TextParse(&title, buf, "SELECT LANGUAGE");
-    C2D_TextParse(&subtitle, buf, "CHOISIR LA LANGUE");
-    C2D_TextParse(&hint, buf, "A : OK      UP/DOWN : CHOISIR");
+    C2D_TextParse(&subtitle, buf, "CHOOSE A LANGUAGE");
+    C2D_TextParse(&hint, buf, "A : OK      UP/DOWN : SELECT");
     C2D_TextParse(&brand, buf, "Pokemon Pinball Ruby & Sapphire");
-    C2D_TextParse(&foot, buf, "Port 3DS — packs de langues");
+    C2D_TextParse(&foot, buf, "3DS port — language packs");
     for (int i = 0; i < LANG_COUNT; i++)
         C2D_TextParse(&langs[i], buf, kLangNames[i]);
 
@@ -69,8 +69,8 @@ int LangSelect_Run(int initial) {
         hidScanInput();
         u32 down = hidKeysDown();
 
-        /* Circle pad : mêmes directions que le D-Pad (seuil numérique +
-         * détection de front — l'état analogique est permanent). */
+        /* Circle pad: same directions as the D-Pad (digital threshold +
+         * edge detection — the analog state is held). */
         circlePosition pos;
         hidCircleRead(&pos);
         u32 pad = 0;
@@ -90,7 +90,7 @@ int LangSelect_Run(int initial) {
 
         C3D_FrameBegin(0);
 
-        /* --- Écran haut : le sélecteur ------------------------------- */
+        /* --- Top screen: the selector ------------------------------- */
         C2D_SceneBegin(top);
         C2D_TargetClear(top, COL_BG_TOP);
 
@@ -113,7 +113,7 @@ int LangSelect_Run(int initial) {
         C2D_DrawText(&hint, C2D_WithColor | C2D_AlignCenter,
                      TOP_W / 2, 214, 0.6f, 0.45f, 0.45f, COL_HINT);
 
-        /* --- Écran bas : bandeau de marque --------------------------- */
+        /* --- Bottom screen: brand banner --------------------------- */
         C2D_SceneBegin(bot);
         C2D_TargetClear(bot, COL_BG_BOT);
         C2D_DrawRectSolid(0, 0, 0.3f, BOT_W, 3, COL_ACCENT);

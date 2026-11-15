@@ -1,82 +1,82 @@
 {
  "include/constants/species.h": [
   {
-   "note": "F3: SPECIES_NONE/NUM_SPECIES = 249 en variante mod (dex PLUS 205+44); vanilla non compile (PORT_MOD_PLUS), bit-exact.",
+   "note": "F3: SPECIES_NONE/NUM_SPECIES = 249 in mod variant (dex PLUS 205+44); vanilla not compiled (PORT_MOD_PLUS), bit-exact.",
    "old": "#define SPECIES_NONE            205",
    "new": "#ifdef PORT_MOD_PLUS\n#define SPECIES_NONE            249\n#else\n#define SPECIES_NONE            205\n#endif"
   },
   {
-   "note": "F3: constantes port (save ancre, cri, oeufs) — valeurs vanilla identiques.",
+   "note": "F3: port constants (save anchor, cry, eggs) — identical vanilla values.",
    "old": "#define NUM_SPECIES SPECIES_NONE",
-   "new": "#define NUM_SPECIES SPECIES_NONE\n// Port : taille du SAVE dex ancree VANILLA — struct SaveData vit dans\n// struct Main dont le layout est verrouille (alias spriteGroups @0x2F8,\n// gba_ram.c) : les especes ajoutees ne sont pas persistes jusqu'a F4.\n#define NUM_SPECIES_SAVE 205\n// Port : cri de l'ecran dex borne aux especes de gSpeciesInfo VANILLA (les\n// cries des especes ajoutees arrivent en F4) — vanilla : toujours vrai,\n// comportement identique.\n#define NUM_SPECIES_CRY_LIMIT 205\n// Port : les oeufs bonus restent bornes a l'etendue VANILLA en variante mod\n// (gSpeciesInfo = 205 entrees tant que F4) — egal a NUM_BONUS_SPECIES en\n// vanilla (201..204).\n#define NUM_BONUS_SPECIES_EGG (SPECIES_AERODACTYL + 1 - SPECIES_CHIKORITA)"
+   "new": "#define NUM_SPECIES SPECIES_NONE\n// Port: vanilla-anchored dex SAVE size — struct SaveData lives in\n// struct Main, whose layout is locked (spriteGroups aliases @0x2F8,\n// gba_ram.c): added species are not persisted until F4.\n#define NUM_SPECIES_SAVE 205\n// Port: dex screen cry bounded to vanilla gSpeciesInfo species (the\n// cries of added species arrive in F4) — vanilla: always true,\n// behavior identical.\n#define NUM_SPECIES_CRY_LIMIT 205\n// Port: bonus eggs stay bounded to the VANILLA range in mod variant\n// (gSpeciesInfo = 205 entries as long as F4) — equal to NUM_BONUS_SPECIES in\n// vanilla (201..204).\n#define NUM_BONUS_SPECIES_EGG (SPECIES_AERODACTYL + 1 - SPECIES_CHIKORITA)"
   }
  ],
  "include/main.h": [
   {
-   "note": "F3: save dex ancre 205 — struct SaveData est dans struct Main, layout verrouille par les alias spriteGroups @0x2F8 (gba_ram.c).",
+   "note": "F3: dex save anchored at 205 — struct SaveData lives in struct Main, layout locked by the spriteGroups aliases @0x2F8 (gba_ram.c).",
    "old": "    /*0x74*/ u8 pokedexFlags[NUM_SPECIES];",
-   "new": "    /*0x74*/ u8 pokedexFlags[205]; // Port F3: SAVE ancre vanilla (= NUM_SPECIES sans PORT_MOD_PLUS) — layout struct Main verrouille (gba_ram.c)"
+   "new": "    /*0x74*/ u8 pokedexFlags[205]; // Port F3: vanilla-anchored SAVE (= NUM_SPECIES without PORT_MOD_PLUS) — struct Main layout locked (gba_ram.c)"
   }
  ],
  "src/pokedex.c": [
   {
-   "note": "F3: remplissage des flags borne au save vanilla + zero-fill UNSEEN des especes ajoutees en variante mod (sinon: OOB save + etats aleatoires = crash portrait).",
+   "note": "F3: flag fill bounded to the vanilla save + zero-fill UNSEEN of the added species in mod variant (otherwise: OOB save + random states = portrait crash).",
    "old": "    for (i = 0; i < NUM_SPECIES; i++)\n        gPokedexFlags[i] = gMain_saveData.pokedexFlags[i];",
-   "new": "    for (i = 0; i < NUM_SPECIES_SAVE; i++)\n        gPokedexFlags[i] = gMain_saveData.pokedexFlags[i];\n#ifdef PORT_MOD_PLUS\n    // Port F3: le save est ancre vanilla (layout struct Main verrouille) —\n    // les especes ajoutees n'ont pas de place : toujours UNSEEN (portrait\n    // unseen = placeholder, sans acces au groupe de portraits etendu).\n    for (i = NUM_SPECIES_SAVE; i < NUM_SPECIES; i++)\n        gPokedexFlags[i] = SPECIES_DEX_UNSEEN;\n#endif"
+   "new": "    for (i = 0; i < NUM_SPECIES_SAVE; i++)\n        gPokedexFlags[i] = gMain_saveData.pokedexFlags[i];\n#ifdef PORT_MOD_PLUS\n    // Port F3: the save is vanilla-anchored (struct Main layout locked) —\n    // added species have no room: always UNSEEN (portrait\n    // unseen = placeholder, with no access to the extended portrait group).\n    for (i = NUM_SPECIES_SAVE; i < NUM_SPECIES; i++)\n        gPokedexFlags[i] = SPECIES_DEX_UNSEEN;\n#endif"
   },
   {
-   "note": "F3: flags dex etirables via NUM_SPECIES (vanilla 232 bit-identique).",
+   "note": "F3: dex flags stretchable via NUM_SPECIES (vanilla 232 bit-identical).",
    "old": "EWRAM_DATA s16 gPokedexFlags[232];",
    "new": "EWRAM_DATA s16 gPokedexFlags[NUM_SPECIES + 27]; // vanilla: 205+27 = 232"
   },
   {
-   "note": "F3: buffer d'echange idem (vanilla 226 bit-identique).",
+   "note": "F3: exchange buffer likewise (vanilla 226 bit-identical).",
    "old": "EWRAM_DATA s16 gPokedexFlagExchangeBuffer[226];",
    "new": "EWRAM_DATA s16 gPokedexFlagExchangeBuffer[NUM_SPECIES + 21]; // vanilla: 205+21 = 226"
   },
   {
-   "note": "F3: cri de l'ecran dex borne a gSpeciesInfo vanilla — sans cela, espece >= 205 = lecture hors table.",
+   "note": "F3: dex screen cry bounded to vanilla gSpeciesInfo — otherwise species >= 205 = out-of-table read.",
    "old": "        PlayCry_NormalNoDucking(gSpeciesInfo[gPokedexSelectedMon].speciesIdRS, 0, 127, 10);",
-   "new": "        // Port : gSpeciesInfo n'a que les especes vanilla jusqu'a F4.\n        if (gPokedexSelectedMon < NUM_SPECIES_CRY_LIMIT)\n            PlayCry_NormalNoDucking(gSpeciesInfo[gPokedexSelectedMon].speciesIdRS, 0, 127, 10);"
+   "new": "        // Port: gSpeciesInfo only has vanilla species until F4.\n        if (gPokedexSelectedMon < NUM_SPECIES_CRY_LIMIT)\n            PlayCry_NormalNoDucking(gSpeciesInfo[gPokedexSelectedMon].speciesIdRS, 0, 127, 10);"
   },
   {
-   "note": "F3: liste dex = NUM_SPECIES en variante mod (sinon les 44 especes ajoutees n'apparaissent jamais).",
+   "note": "F3: dex list = NUM_SPECIES in mod variant (otherwise the 44 added species never appear).",
    "old": "        gPokedexListEntryCount = SPECIES_RAYQUAZA + 1;",
-   "new": "        gPokedexListEntryCount = SPECIES_RAYQUAZA + 1;\n#ifdef PORT_MOD_PLUS\n    // Port : en variante mod, la liste dex affiche toutes les entrees — la\n    // chaine de deblocage ci-dessus ne connait pas les especes ajoutees.\n    gPokedexListEntryCount = NUM_SPECIES;\n#endif"
+   "new": "        gPokedexListEntryCount = SPECIES_RAYQUAZA + 1;\n#ifdef PORT_MOD_PLUS\n    // Port: in mod variant the dex list shows all entries — the\n    // unlock chain above does not know the added species.\n    gPokedexListEntryCount = NUM_SPECIES;\n#endif"
   },
   {
-   "note": "F3: boucle saveData dex bornee a NUM_SPECIES_SAVE — sans cela, variante mod (249) = debordement ECRITURE dans struct SaveData (corruption save) / OOB read. (link exchange)",
+   "note": "F3: dex saveData loop bounded to NUM_SPECIES_SAVE — otherwise mod variant (249) = WRITE overflow inside struct SaveData (save corruption) / OOB read. (link exchange)",
    "old": "            for(index = 0; index < NUM_SPECIES; index++)\n            {\n                gMain_saveData.pokedexFlags[index] = gPokedexFlags[index];\n            }",
    "new": "            for(index = 0; index < NUM_SPECIES_SAVE; index++)\n            {\n                gMain_saveData.pokedexFlags[index] = gPokedexFlags[index];\n            }"
   },
   {
-   "note": "F3: boucle saveData dex bornee a NUM_SPECIES_SAVE — sans cela, variante mod (249) = debordement ECRITURE dans struct SaveData (corruption save) / OOB read. (confirmation effacement)",
+   "note": "F3: dex saveData loop bounded to NUM_SPECIES_SAVE — otherwise mod variant (249) = WRITE overflow inside struct SaveData (save corruption) / OOB read. (confirmation erase)",
    "old": "        for (i = 0; i < NUM_SPECIES; i++)\n        {\n            gMain_saveData.pokedexFlags[i] = gPokedexFlags[i];\n        }",
    "new": "        for (i = 0; i < NUM_SPECIES_SAVE; i++)\n        {\n            gMain_saveData.pokedexFlags[i] = gPokedexFlags[i];\n        }"
   },
   {
-   "note": "F3: boucle saveData dex bornee a NUM_SPECIES_SAVE — sans cela, variante mod (249) = debordement ECRITURE dans struct SaveData (corruption save) / OOB read. (ResetPokedex)",
+   "note": "F3: dex saveData loop bounded to NUM_SPECIES_SAVE — otherwise mod variant (249) = WRITE overflow inside struct SaveData (save corruption) / OOB read. (ResetPokedex)",
    "old": "    for (i = 0; i < NUM_SPECIES; i++)\n        gMain_saveData.pokedexFlags[i] = SPECIES_DEX_UNSEEN;",
    "new": "    for (i = 0; i < NUM_SPECIES_SAVE; i++)\n        gMain_saveData.pokedexFlags[i] = SPECIES_DEX_UNSEEN;"
   }
  ],
  "src/main_board_catch_hatch_picker.c": [
   {
-   "note": "F3: oeufs bonus bornes a l'etendue vanilla (gSpeciesInfo=205) — sans cela currentSpecies up to 248 = OOB.",
+   "note": "F3: bonus eggs bounded to the vanilla range (gSpeciesInfo=205) — otherwise currentSpecies up to 248 = OOB.",
    "old": "        rand = GetTimeAdjustedRandom();\n        rand %= NUM_BONUS_SPECIES;\n        for (i = 0; i < NUM_BONUS_SPECIES; i++)\n        {\n            if (gMain_saveData.pokedexFlags[BONUS_SPECIES_START + ((i + rand) % NUM_BONUS_SPECIES)] < SPECIES_DEX_CAUGHT)\n                break;\n        }\n\n        gCurrentPinballGame->currentSpecies = BONUS_SPECIES_START + ((i + rand) % NUM_BONUS_SPECIES);",
    "new": "        rand = GetTimeAdjustedRandom();\n        rand %= NUM_BONUS_SPECIES_EGG;\n        for (i = 0; i < NUM_BONUS_SPECIES_EGG; i++)\n        {\n            if (gMain_saveData.pokedexFlags[BONUS_SPECIES_START + ((i + rand) % NUM_BONUS_SPECIES_EGG)] < SPECIES_DEX_CAUGHT)\n                break;\n        }\n\n        gCurrentPinballGame->currentSpecies = BONUS_SPECIES_START + ((i + rand) % NUM_BONUS_SPECIES_EGG);"
   }
  ],
  "src/high_scores.c": [
   {
-   "note": "F3: boucle saveData dex bornee a NUM_SPECIES_SAVE — sans cela, variante mod (249) = debordement ECRITURE dans struct SaveData (corruption save) / OOB read. (CheckAllPokemonCaught)",
+   "note": "F3: dex saveData loop bounded to NUM_SPECIES_SAVE — otherwise mod variant (249) = WRITE overflow inside struct SaveData (save corruption) / OOB read. (CheckAllPokemonCaught)",
    "old": "    for(i = 0; i < NUM_SPECIES; i++)\n        sp0[i] = gMain_saveData.pokedexFlags[i];",
    "new": "    for(i = 0; i < NUM_SPECIES_SAVE; i++)\n        sp0[i] = gMain_saveData.pokedexFlags[i];"
   }
  ],
  "src/all_board_pinball_game_main.c": [
   {
-   "note": "F3: boucle saveData dex bornee a NUM_SPECIES_SAVE — sans cela, variante mod (249) = debordement ECRITURE dans struct SaveData (corruption save) / OOB read. (caughtSpeciesCount par frame)",
+   "note": "F3: dex saveData loop bounded to NUM_SPECIES_SAVE — otherwise mod variant (249) = WRITE overflow inside struct SaveData (save corruption) / OOB read. (caughtSpeciesCount per frame)",
    "old": "    for (j = 0; j < NUM_SPECIES; j++)\n    {\n        if (gMain_saveData.pokedexFlags[j] > SPECIES_DEX_SHARED_AND_SEEN)",
    "new": "    for (j = 0; j < NUM_SPECIES_SAVE; j++)\n    {\n        if (gMain_saveData.pokedexFlags[j] > SPECIES_DEX_SHARED_AND_SEEN)"
   }

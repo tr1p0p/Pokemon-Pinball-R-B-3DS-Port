@@ -1,24 +1,24 @@
-/* lang_data.c — buffers de langue, repli anglais embarqué, chargeur de pack.
- * Couture B2b (docs/arch/06 §5.2, contrat platform/tools/README_lang_packs.md).
+/* lang_data.c — language buffers, embedded English fallback, pack loader.
+ * Stitching B2b (docs/arch/06 §5.2, contract platform/tools/README_lang_packs.md).
  *
- * Principe : chaque symbole de données linguistique du décomp (redirigé vers
- * un buffer ci-dessous par lang_data_redirect.h) est initialisé au boot :
- *   1. repli  : copie des octets US embarqués (les .incbin du décomp) ;
- *   2. pack   : le fichier correspondant de romfs:/<lang>/ remplace la tête
- *               du buffer (jamais au-delà de sa taille annoncée).
- * Sans pack, l'étape 2 échoue silencieusement et le comportement est
- * strictement celui du build actuel.
+ * Principle: each linguistic data symbol of the decomp (redirected to a
+ * buffer below by lang_data_redirect.h) is initialized at boot:
+ *   1. fallback: copy of the embedded US bytes (the decomp .incbin files) ;
+ *   2. pack:     the matching file of romfs:/<lang>/ replaces the head
+ *               of the buffer (never beyond its announced size).
+ * Without a pack, step 2 fails silently and the behavior is strictly
+ * that of the current build.
  *
- * Tailles : buffer = max(span de lecture US, fichier pack).
- *   - `fallback_size` = span US RÉELLEMENT LU par le code (parfois plus grand
- *     que le symbole : over-reads historiques reproduits bit-exact, ex.
- *     gTitlescreenBg_Gfx lit 0xA000 pour 0x8000 de données) ;
- *   - `pack_size` = taille du fichier dans le pack (vérifiée à l'extraction,
- *     revérifiée au build par extract_lang_packs.py --verify) ;
- *   - la queue buffer > pack_size garde les octets du repli.
- * shortcut: pas de CRC à l'exécution (romfs immuable = les packs voyagent
- * dans le .3dsx, le CRC est vérifié au build), quand le transport passe au
- * SD/.pak rebrancher la vérif crc32 du manifest ici.
+ * Sizes: buffer = max(US read span, pack file).
+ *   - `fallback_size` = US span ACTUALLY READ by the code (sometimes larger
+ *     than the symbol: historical over-reads reproduced bit-exact, e.g.
+ *     gTitlescreenBg_Gfx reads 0xA000 for 0x8000 of data) ;
+ *   - `pack_size` = size of the file in the pack (checked at extraction,
+ *     re-checked at build by extract_lang_packs.py --verify) ;
+ *   - the buffer tail > pack_size keeps the fallback bytes.
+ * shortcut: no CRC at runtime (immutable romfs = the packs travel
+ * inside the .3dsx, the CRC is checked at build), when the transport moves to
+ * SD/.pak, reconnect the manifest crc32 check here.
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -27,8 +27,8 @@
 #include "constants/species.h"
 #include "lang_data.h"
 
-/* Les symboles US d'origine (rom_1.s / rom_2.s / *.inc) servent de source de
- * repli anglais. NB : NE PAS inclure lang_data_redirect.h ici. */
+/* The original US symbols (rom_1.s / rom_2.s / *.inc) serve as the
+ * English fallback source. NB : do NOT include lang_data_redirect.h here. */
 extern const uint8_t gPokedexEntries[];
 extern const uint8_t gSpeciesInfo[];
 extern const uint8_t gPokedexTextGlyphs_Gfx[];
@@ -49,60 +49,60 @@ extern const uint8_t gEobBonusSummaryCharTiles[];
 extern const uint8_t gCatchTile_BurstStart_Pal[];
 extern const uint8_t gZigzagoonShockWallIndicator_Gfx[];
 extern const uint8_t gMainCatchModeBanner_Gfx[];
-/* board : récap, phrase, fonte (types réels : s8[7][3][20], s16[10], fonte) */
+/* board : summary, phrase, font (real types : s8[7][3][20], s16[10], font) */
 extern const uint8_t gBonusSummaryTextTemplates[];
 extern const uint8_t gCaughtTextChars[];
 extern const uint8_t gAlphabetTilesGfx[];
 
-/* --- Buffers lang_data (voir lang_data_redirect.h pour les macros) ------ */
+/* --- lang_data buffers (see lang_data_redirect.h for the macros) ------ */
 #define LANG_DEX_ENTRY_SIZE 0x23C          /* struct PokedexEntry (pokedex.c) */
-#define LANG_DEX_PACK_COUNT 205            /* le pack ne couvre pas les espèces de mods */
+#define LANG_DEX_PACK_COUNT 205            /* the pack does not cover mod species */
 
 uint8_t gLangDexEntries[NUM_SPECIES * LANG_DEX_ENTRY_SIZE];
-uint8_t gLangSpeciesInfo[205 * 24];        /* gSpeciesInfo (data.c) : name[10] traduit */
-uint8_t gLangPokedexGlyphSheet[20448];     /* feuille EU : US 16416 + accents */
+uint8_t gLangSpeciesInfo[205 * 24];        /* gSpeciesInfo (data.c) : name[10] translated */
+uint8_t gLangPokedexGlyphSheet[20448];     /* EU sheet : US 16416 + accents */
 uint8_t gLangPokedexBgGfx[0x1400];
 uint8_t gLangPokedexInfoWindowTm[0x800];
 uint8_t gLangTitlescreenBgTm[0x800];
-uint8_t gLangTitlescreenBgGfx[0xA000];     /* DMA 0xA000 pour 0x8000 de données */
+uint8_t gLangTitlescreenBgGfx[0xA000];     /* DMA 0xA000 for 0x8000 of data */
 uint8_t gLangTitlescreenBgPals[0x200];
 uint8_t gLangTitlescreenSpritesNoSaved[0x7000];
 uint8_t gLangTitlescreenSpritesSaved[0x7000];
-uint8_t gLangHighScoreTextGfx[0x7800];     /* fonte EU ; DMA US = 0x7200 */
+uint8_t gLangHighScoreTextGfx[0x7800];     /* EU font ; US DMA = 0x7200 */
 uint8_t gLangHighScoreTableTm[0x1000];
 uint8_t gLangHighScoreBgPals[0x200];
-uint8_t gLangFieldSelectWindowGfx[0x4000]; /* DMA bonus = 0x4000 pour 0x1400 */
+uint8_t gLangFieldSelectWindowGfx[0x4000]; /* bonus DMA = 0x4000 for 0x1400 */
 uint8_t gLangFieldSelectFrameShadowTm[0x800];
 uint8_t gLangBonusFieldSelectBg1Tm[0x800];
-uint8_t gLangEobChars[0x620];              /* 49 tuiles lues, 48 fournies */
+uint8_t gLangEobChars[0x620];              /* 49 tiles read, 48 provided */
 uint8_t gLangCatchTileBurstPal[0x200];
 uint8_t gLangZigzagoonIndicator[0x400];
-/* bandeau MODE CAPTURE : 2 frames × 0x21C0 (DMA frame0=0x2400, frame1+used=0x4420) */
+/* CATCH MODE banner : 2 frames × 0x21C0 (DMA frame0=0x2400, frame1+used=0x4420) */
 uint8_t gLangCatchModeBanner[0x4420];
-/* récap fin de ball : 7 phases × 3 lignes × 20 chars (s8) — EU = 5×0x1A4 */
+/* end-of-ball summary : 7 phases × 3 lines × 20 chars (s8) — EU = 5×0x1A4 */
 int8_t gLangEobSummaryText[7][3][20];
-/* phrase was-caught : s16 ; EU = 11 codes stamps (US 10) — design EU decode */
+/* was-caught phrase : s16 ; EU = 11 stamp codes (US 10) — design EU decode */
 int16_t gLangCaughtText[13];
-/* fonte board EU : 52 entrées US + 32 accents appendus (catégorie spéciale) */
+/* EU board font : 52 US entries + 32 accents appended (special category) */
 uint8_t gLangAlphabetTiles[84][64];
 
-/* --- Table fichier <-> buffer ------------------------------------------ */
+/* --- Table file <-> buffer ------------------------------------------ */
 typedef struct {
-    const char *path;        /* chemin relatif dans le pack (chemins décomp) */
+    const char *path;        /* relative path in the pack (decomp paths) */
     uint8_t *buf;
     uint32_t buf_size;
-    const uint8_t *fallback; /* données anglaises embarquées */
-    uint32_t fallback_size;  /* span US réellement lu par le code */
-    uint32_t pack_size;      /* taille du fichier dans le pack */
+    const uint8_t *fallback; /* embedded English data */
+    uint32_t fallback_size;  /* US span actually read by the code */
+    uint32_t pack_size;      /* size of the file in the pack */
 } LangFile;
 
 #ifdef PORT_BASE_EU
-/* Base EU (S3, 2026-11-09) : cette couche est l'OUTILLAGE US des packs
- * romfs. L'EU gère le multilingue NATIVEMENT (LANG5_SWITCH + symboles
- * _En/_Fr/… ; redirections sautées dans patches.json — arch/07 §0) : la
- * table des fichiers, les replis anglais et le chargeur n'ont plus de
- * cible (les symboles US n'existent pas en arbre EU). Stub inchangé
- * côté signature. Les buffers gLang* ci-dessus restent définis (inertes). */
+/* EU base (S3, 2026-11-09) : this layer is the US TOOLING of the romfs
+ * packs. The EU handles multilingual NATIVELY (LANG5_SWITCH + symbols
+ * _En/_Fr/… ; redirects skipped in patches.json — arch/07 §0) : the
+ * file table, the English fallbacks and the loader no longer have a
+ * target (the US symbols do not exist in the EU tree). Stub unchanged
+ * as far as the signature goes. The gLang* buffers above stay defined (inert). */
 int Port_LangDataLoad(int lang_index) { (void)lang_index; return LANG_EN; }
 #else
 static const LangFile sLangFiles[] = {
@@ -180,8 +180,8 @@ static const LangFile sLangFiles[] = {
 
 #define LANG_FILE_COUNT (sizeof(sLangFiles) / sizeof(sLangFiles[0]))
 
-/* Racine des packs : romfs embarqué dans le .3dsx (build.sh : 3dsxtool
- * --romfs=build/lang_packs). Futur SD/.pak = changer cette constante. */
+/* Root of the packs : romfs embedded in the .3dsx (build.sh : 3dsxtool
+ * --romfs=build/lang_packs). Future SD/.pak = change this constant. */
 #define LANG_PACK_ROOT "romfs:/"
 
 static const char *const sLangNames[LANG_COUNT] = { "en", "fr", "de", "it", "es" };
@@ -199,12 +199,12 @@ int Port_LangDataLoad(int lang_index) {
     if (lang_index < 0 || lang_index >= LANG_COUNT)
         lang_index = LANG_EN;
 
-    /* Repli d'abord : en cas d'échec en cours de route, les buffers sont
-     * déjà cohérents anglais (pack atomique, 06 §5.1). */
+    /* Fallback first : on a failure midway, the buffers are already
+     * consistent English (atomic pack, 06 §5.1). */
     Lang_FillFallback();
 
-    /* EN = la décompilation US prime : aucun pack lu, les buffers gardent
-     * les données embarquées natives (bit-exact US). */
+    /* EN = the US decompilation wins : no pack read, the buffers keep the
+     * native embedded data (bit-exact US). */
     if (lang_index == LANG_EN)
         return LANG_EN;
 
@@ -220,15 +220,15 @@ int Port_LangDataLoad(int lang_index) {
                  LANG_PACK_ROOT, sLangNames[lang_index], e->path);
         FILE *f = fopen(path, "rb");
         if (f == NULL) {
-            fprintf(stderr, "[lang] pack %s absent (%s) — repli anglais\n",
+            fprintf(stderr, "[lang] pack %s missing (%s) — English fallback\n",
                     sLangNames[lang_index], path);
             goto fail;
         }
         size_t n = fread(e->buf, 1, e->pack_size, f);
-        int extra = fgetc(f);   /* fichier plus grand que prévu = dérive */
+        int extra = fgetc(f);   /* file bigger than expected = drift */
         fclose(f);
         if (n != e->pack_size || extra != EOF) {
-            fprintf(stderr, "[lang] %s: taille %zu+1 != 0x%x — repli anglais\n",
+            fprintf(stderr, "[lang] %s: size %zu+1 != 0x%x — English fallback\n",
                     path, n, e->pack_size);
             goto fail;
         }
@@ -241,7 +241,7 @@ fail:
 }
 #endif /* !PORT_BASE_EU */
 
-/* Valeurs CFG_LANGUAGE_* (libctru) : JP=0 EN=1 FR=2 DE=3 IT=4 ES=5. */
+/* CFG_LANGUAGE_* (libctru) values : JP=0 EN=1 FR=2 DE=3 IT=4 ES=5. */
 int Port_LangIndexFromSystem(int cfg_language) {
     switch (cfg_language) {
     case 2: return LANG_FR;

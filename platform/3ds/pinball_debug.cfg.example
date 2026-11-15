@@ -1,7 +1,7 @@
-# Pokémon Pinball RS — build debug (DEBUG=1)
-# Copier sur la SD en /3ds/pinball_debug.cfg ; fichier absent = boot normal.
+# Pokémon Pinball RS — debug build (DEBUG=1)
+# Copy to the SD at /3ds/pinball_debug.cfg; missing file = normal boot.
 #
-# Boards disponibles pour `field=` (8 boards, nom ou 0-7) :
+# Boards available for `field=` (8 boards, name or 0-7):
 #   field=ruby          (0) board Ruby
 #   field=sapphire      (1) board Sapphire
 #   field=dusclops      (2) bonus Dusclops
@@ -11,38 +11,38 @@
 #   field=rayquaza      (6) bonus Rayquaza
 #   field=spheal        (7) bonus Spheal
 #
-# Modes de training pour `mode=` (7 modes) :
-#   mode=none         board seul, pas de consigne
-#   mode=catch        capture du pokémon du board
-#   mode=hatch        éclosion de l'œuf
-#   mode=evo          évolution
-#   mode=travel       voyage (Illumise/pinceaux)
-#   mode=jirachi      bonus Jirachi
-#   mode=bonus_hole   trou bonus
-#   mode=boss_hole    trou boss
+# Training modes for `mode=` (7 modes):
+#   mode=none         board only, no instruction
+#   mode=catch        catch the board's pokémon
+#   mode=hatch        egg hatching
+#   mode=evo          evolution
+#   mode=travel       travel (Illumise/paintbrushes)
+#   mode=jirachi      Jirachi bonus
+#   mode=bonus_hole   bonus hole
+#   mode=boss_hole    boss hole
 #
-# Autres clés :
-#   lang=en|fr|de|it|es   (base EU uniquement ; en par défaut si unset)
-#   seed=12345            RNG du board (optionnel)
-#   options=1             boot direct sur l'écran Options (validation du
-#                         panneau R2 — knob debug, sans field)
-#   view=0|1|2|3         mode ECRAN (R2) : 0=ACTUEL (menus : upscale
-#                         360×240 ; board : k jvppbport d'origine),
-#                         1=PIXEL-PERFECT (1:1), 2=STRETCHED (menus :
-#                         400×240 ; board : remplit la largeur, gouttière
-#                         de lancement rognée SAUF pendant le lancement),
-#                         3=GBA+ (board : haut caméra GBA, bas écran
-#                         bonus). Les menus (écran Options) sont fixes en
-#                         canvas 2 écrans, hors de cette clé.
+# Other keys:
+#   lang=en|fr|de|it|es   (EU base only; en by default if unset)
+#   seed=12345            board RNG (optional)
+#   options=1             boot straight to the Options screen (R2 panel
+#                         validation — debug knob, no field)
+#   view=0|1|2|3         ECRAN mode (R2): 0=ACTUEL (menus: upscale
+#                         360×240; board: original jvppbport k),
+#                         1=PIXEL-PERFECT (1:1), 2=STRETCHED (menus:
+#                         400×240; board: fills the width, launch
+#                         gutter cropped EXCEPT during the launch),
+#                         3=GBA+ (board: top = GBA camera, bottom =
+#                         bonus screen). Menus (Options screen) are
+#                         fixed on the 2-screen canvas, outside this key.
 #
-# — sdmc:/3ds/pinball.cfg (TOUS les builds, lu par config_3ds.c au boot ;
-#   le jeu réécrit le fichier quand le panneau Options change une valeur) :
-#   filter=0|1|2   0=NET (défaut, vanilla) 1=LINEAIRE 2=LINEAIRE+grille LCD
-#   gyro=0|1       inclinaison console (accéléromètre) -> tilt de
-#                  présentation ±3 px ; défaut 0 (Azahar n'en a pas)
-#   rumble=0|1     secousse visuelle des patterns GBP ; défaut 0
-#   showfps=0|1    affiche FPS + drops GPU en haut de l'écran ; défaut 0
-#   (view= est aussi écrit ici par le jeu — voir ci-dessus)
+# — sdmc:/3ds/pinball.cfg (ALL builds, read by config_3ds.c at boot;
+#   the game rewrites the file when the Options panel changes a value):
+#   filter=0|1|2   0=NET (default, vanilla) 1=LINEAIRE 2=LINEAIRE+LCD grid
+#   gyro=0|1       console tilt (accelerometer) -> presentation
+#                  tilt ±3 px; default 0 (Azahar has none)
+#   rumble=0|1     visual GBP pattern shake; default 0
+#   showfps=0|1    show FPS + GPU drops at the top of the screen; default 0
+#   (view= is also written here by the game — see above)
 
 field=sapphire
 mode=none

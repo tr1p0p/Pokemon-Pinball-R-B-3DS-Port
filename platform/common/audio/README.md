@@ -1,34 +1,34 @@
-# Chaîne audio du port (P2, session 2026-11-07)
+# Port audio chain (P2, session 2026-11-07)
 
-Origine : `JVPPBPort/src/{m4a_port,audio}.c` de
+Origin: `JVPPBPort/src/{m4a_port,audio}.c` from
 [jonnisvibes/JVPPBPort](https://github.com/jonnisvibes/JVPPBPort), **CC0**
-(LICENSE-CC0.txt, licence de DEUX fichiers seulement — pas le jeu).
+(LICENSE-CC0.txt, license of only TWO files — not the game).
 
-- `m4a_port.c` : traduction C de la moitié assembleur du moteur son m4a
-  (src/m4a_1.s) — mixeur + séquenceur, validée octet par octet contre mGBA
-  par l'auteur (musiques, SFX, cris).
-- `audio.c` : émulation du matériel son GBA (4 canaux PSG + lecture du
-  buffer PCM DirectSound au rythme du timer), mixage GBA 10 bits + filtre
-  DC → 48 kHz stéréo.
+- `m4a_port.c`: C translation of the assembler half of the m4a sound engine
+  (src/m4a_1.s) — mixer + sequencer, validated byte by byte against mGBA
+  by the author (music, SFX, cries).
+- `audio.c`: emulation of GBA sound hardware (4 PSG channels + reading the
+  PCM DirectSound buffer at the timer rate), 10-bit GBA mixing + DC
+  filter → 48 kHz stereo.
 
-## Adaptations ARM32 (au-dessus de l'upstream 64 bits)
+## ARM32 adaptations (on top of the 64-bit upstream)
 
-1. `ReadAddress` (GOTO/PATT) : adresses **absolues** de 4 o (nos chants
-   `.word label` résolus par NOTRE lien) — l'upstream les convertissait en
-   offsets car un pointeur PC ne tient pas sur 4 o.
-2. Registres : `gPortIo` → `gIoMem` (couche port).
-3. Source DMA FIFO : lue dans `REG_DMA1SAD/DMA2SAD` (le pointeur tient
-   dans le registre 32 bits GBA) — le hook `PortAudioSetDmaSource`
-   d'upstream + son patch dans m4a.c deviennent inutiles.
-4. Sortie : SDL → interface `audio_port.h` → **NDSP**
-   (`platform/3ds/source/audio_out_3ds.c`, anneau en heap linéaire).
-5. En-têtes : 3 protos + la union `ToneData` portés par
-   `patches.json` (include/gba/m4a_internal.h) ; pin
-   `_Static_assert(sizeof(struct ToneData) == 12)` dans audio_stubs.c.
+1. `ReadAddress` (GOTO/PATT): **absolute** 4-byte addresses (our songs'
+   `.word label` resolved by OUR linker) — upstream converted them into
+   offsets because a PC pointer does not fit in 4 bytes.
+2. Registers: `gPortIo` → `gIoMem` (port layer).
+3. DMA FIFO source: read from `REG_DMA1SAD/DMA2SAD` (the pointer fits
+   in the 32-bit GBA register) — upstream's `PortAudioSetDmaSource`
+   hook + its patch in m4a.c become unnecessary.
+4. Output: SDL → `audio_port.h` interface → **NDSP**
+   (`platform/3ds/source/audio_out_3ds.c`, ring buffer in linear heap).
+5. Headers: 3 protos + the `ToneData` union ported via
+   `patches.json` (include/gba/m4a_internal.h); pin
+   `_Static_assert(sizeof(struct ToneData) == 12)` in audio_stubs.c.
 
 ## Cadence
 
-`PortAudioFrame()` = 1× par tick (~59,73 Hz) dans `game_loop.c
-Port_FrameHook`, **avant** `CallVBlank` (m4aSoundVSync relance le DMA PCM
-— même ordre que l'upstream). Le jeu appelle `m4aSoundMain`/
-`m4aSoundVSync` lui-même (main.c, inchangé).
+`PortAudioFrame()` = 1× per tick (~59.73 Hz) in `game_loop.c
+Port_FrameHook`, **before** `CallVBlank` (m4aSoundVSync restarts the PCM DMA
+— same order as upstream). The game calls `m4aSoundMain`/
+`m4aSoundVSync` itself (main.c, unchanged).

@@ -1,76 +1,76 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Synchronisation de frame.
+ * Frame synchronization.
  *
- * COMMENT ÇA MARCHE
- * -----------------
- * Le jeu décompilé cadence ses frames sur l'interruption VBLANK de la
- * GBA. Le point d'appel est DefaultMainCallback() (src/main.c) :
+ * HOW IT WORKS
+ * ------------
+ * The decompiled game paces its frames on the GBA's VBLANK
+ * interrupt. The call site is DefaultMainCallback() (src/main.c):
  *
  *     void DefaultMainCallback(void) {
  *         if (REG_DISPSTAT & DISPSTAT_VBLANK_INTR) {
- *             VBlankIntrWait();      // <- attend la fin de frame
+ *             VBlankIntrWait();      // <- waits for end of frame
  *             DmaCopy32(3, gOamBuffer, OAM, OAM_SIZE);
- *             REG_DISPCNT = ...;     // <- ecrit les registres d'affichage
+ *             REG_DISPCNT = ...;     // <- writes the display registers
  *             ...
  *             m4aSoundMain();
  *         }
  *     }
  *
- * Sur le port, VBlankIntrWait() est reimplementee en C
- * (platform/common/port/gba_bios.c). C'est donc ELLE qui est le point
- * de synchronisation temporelle, et Port_FrameHook() (patch sur
- * AgbMain) est le point de suspension du jeu.
+ * On the port, VBlankIntrWait() is reimplemented in C
+ * (platform/common/port/gba_bios.c). So IT is the
+ * temporal synchronization point, and Port_FrameHook() (a patch on
+ * AgbMain) is the game's suspension point.
  *
- * ORDRE REEL DANS LA BOUCLE
- * -------------------------
- * Une iteration de la boucle du jeu se decoupe ainsi :
+ * REAL ORDER IN THE LOOP
+ * ----------------------
+ * One iteration of the game loop breaks down like this:
  *
  *   1. ReadKeys()
  *   2. gMainFuncs[gMain.mainState]()   ->  DefaultMainCallback()
- *        -> VBlankIntrWait()           :  attend ~16,7 ms
- *        -> ecrit les registres d'affichage (VRAM/OAM deja copies)
+ *        -> VBlankIntrWait()           :  waits ~16.7 ms
+ *        -> writes the display registers (VRAM/OAM already copied)
  *   3. MainLoopIter()
- *   4. Port_FrameHook()                :  travail de plateforme
- *                                          (presentation, horloge,
- *                                          entrees, interruptions GBA),
- *                                          puis retour normal dans la
- *                                          boucle du jeu
+ *   4. Port_FrameHook()                :  platform work
+ *                                          (presentation, clock,
+ *                                          inputs, GBA interrupts),
+ *                                          then normal return into the
+ *                                          game loop
  *
- *   PLATEFORME (executee DANS Port_FrameHook)      JEU
- *   -------------------------------------          ---
+ *   PLATFORM (run INSIDE Port_FrameHook)      GAME
+ *   -----------------------------------       ----
  *                                        ReadKeys()
  *                                        gMainFuncs[]()
- *                                          VBlankIntrWait()  [attend]
- *                                        ecrit registres
+ *                                          VBlankIntrWait()  [waits]
+ *                                        writes registers
  *                                        Port_FrameHook()
  *                                          Platform_PresentFrame()
  *                                          Platform_IncrementFrameCounter()
  *                                          Platform_PumpServices()
- *                                            [VBlank 3DS + entrees + APT]
+ *                                            [3DS VBlank + inputs + APT]
  *                                          Port_IntrMain_BeginFrame()
  *                                          Port_IntrMain_CallVBlank()
  *                                          Port_IntrMain_CallVCount()
- *                                        (retour dans la boucle)
+ *                                        (return into the loop)
  *
- * PORTEE DE LA PRESENTATION
- * --------------------------
- * La présentation se fait dans Port_FrameHook() — ou, plus exactement,
- * juste apres que le jeu a rendu la main. A ce moment, le jeu a ECRIT
- * tous ses registres d'affichage pour la frame courante : l'image
- * presentee est donc bien celle de la frame en cours.
+ * SCOPE OF THE PRESENTATION
+ * -------------------------
+ * The presentation happens in Port_FrameHook() — or, more exactly,
+ * just after the game has handed back control. At that moment, the game has WRITTEN
+ * all its display registers for the current frame: the image
+ * presented is therefore indeed the one of the frame in progress.
  *
- * VBlankIntrWait() n'est donc PAS un rendez-vous avec la plateforme :
- * c'est une simple attente temporelle de 16,7 ms (60 Hz). C'est
- * indispensable, sinon la simulation tournerait aussi vite que la
- * machine le permet et le jeu serait injouable (la physique du
- * billard depend du temps).
+ * VBlankIntrWait() is therefore NOT a rendez-vous with the platform:
+ * it is a simple 16.7 ms (60 Hz) temporal wait. This is
+ * essential, otherwise the simulation would run as fast as the
+ * machine allows and the game would be unplayable (the billiard
+ * physics depend on time).
  *
- * AUCUNE MODIFICATION STRUCTURELLE DU CODE DU JEU n'est necessaire :
- * une seule ligne est ajoutee (Port_FrameHook), et le reste est une
- * reimplementation de la couche materiel.
+ * NO STRUCTURAL MODIFICATION OF THE GAME CODE is necessary:
+ * only one line is added (Port_FrameHook), and the rest is a
+ * reimplementation of the hardware layer.
  */
 
 #ifndef PINBALL_PORT_FRAME_SYNC_H
@@ -82,33 +82,33 @@ extern "C" {
 
 #include <stdint.h>
 
-/* Compteur de frame de la plateforme.
+/* Platform frame counter.
  *
- * Incremente une fois par frame presentee. C'est l'horloge du jeu :
- * VBlankIntrWait() attend que ce compteur change.
+ * Incremented once per presented frame. It is the game clock:
+ * VBlankIntrWait() waits for this counter to change.
  *
- * Volatile : le compteur est ecrit par la plateforme et lu par le jeu
- * (donc par le code compile dans une autre unite de compilation, et
- * potentiellement par un coeur different sur N3DS). */
+ * Volatile: the counter is written by the platform and read by the game
+ * (therefore by code compiled in another translation unit, and
+ * potentially by a different core on N3DS). */
 extern volatile uint32_t gPortFrameCounter;
 
-/* Duree cible d'une frame GBA, en nanosecondes.
+/* Target duration of a GBA frame, in nanoseconds.
  *
- * La GBA tourne a 16,78 MHz et une frame compte 280 896 cycles, soit
- * 16,742 ms (59,73 Hz). On vise 60 Hz : 16 666 667 ns. */
+ * The GBA runs at 16.78 MHz and a frame counts 280 896 cycles, i.e.
+ * 16.742 ms (59.73 Hz). We aim for 60 Hz: 16 666 667 ns. */
 #define PORT_FRAME_PERIOD_NS 16666667u
 
-/* Attend la frame suivante. Implémente par la plateforme.
+/* Waits for the next frame. Implemented by the platform.
  *
- * DOIT etre appelable depuis le jeu (donc ne doit jamais faire
- * longjmp/suspendre la pile du jeu).
+ * MUST be callable from the game (therefore must never
+ * longjmp/suspend the game's stack).
  *
- * DOIT bloquer environ 16,7 ms : c'est l'horloge de la simulation. */
+ * MUST block for about 16.7 ms: it is the simulation clock. */
 uint32_t port_WaitForNextFrame(void);
 
-/* Attente active courte : sert au rejeu des catch-ups (quand la
- * simulation a du retard, on ne veut pas rendre la main au systeme
- * immediatement). */
+/* Short active wait: used for catch-up re-runs (when the
+ * simulation is behind, we do not want to hand control back to the system
+ * immediately). */
 void port_DelayFrame(void);
 
 #ifdef __cplusplus

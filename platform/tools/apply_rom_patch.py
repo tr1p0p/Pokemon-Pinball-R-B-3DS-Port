@@ -1,22 +1,22 @@
 #!/usr/bin/env python3
-"""apply_rom_patch.py — pipeline IPS/BPS build-time (B1, docs arch/05 §M2).
+"""apply_rom_patch.py — build-time IPS/BPS pipeline (B1, docs arch/05 §M2).
 
-Applique le patch d'un profil mod.* sur UNE COPIE de la base, en cache :
+Applies the patch of a mod.* profile to ONE COPY of the base, cached in:
 
     build/rom-patches/<patch_sha1>/<mod>.gba
 
-Ni le dump source ni le fichier .ips/.bps ne sont JAMAIS réécrits ; la
-sortie n'est jamais l'identité — elle est revérifiée par son SHA-1 à
-chaque réutilisation (cache mods/rom-patches de gbarecomp, adapté au
-build ; un cache corrompu est réappliqué automatiquement).
+Neither the source dump nor the .ips/.bps file is EVER rewritten; the
+output is never the identity — it is re-checked by its SHA-1 at
+each reuse (gbarecomp mods/rom-patches cache, adapted to the
+build; a corrupted cache is reapplied automatically).
 
-Portes SHA-1 strictes (rom_profiles, chargeur rom_identity) :
-  base    == rom.<base>          (dump propre exigé)
+Strict SHA-1 gates (rom_profiles, rom_identity loader):
+  base    == rom.<base>          (clean dump required)
   patch   == mod.*.patch_sha1
-  sortie  == mod.*.output_sha1 + output_size
+  output  == mod.*.output_sha1 + output_size
 
-Usage : apply_rom_patch.py [mod ...]     (défaut : tous les mod.*)
-        apply_rom_patch.py --print-only mod   (chemin de sortie, pour chaînage)
+Usage : apply_rom_patch.py [mod ...]     (default: all mod.*)
+        apply_rom_patch.py --print-only mod   (output path, for chaining)
 """
 
 from __future__ import annotations
@@ -31,37 +31,37 @@ BUILD = ROOT / "build/rom-patches"
 
 
 # ---------------------------------------------------------------------------
-# IPS (Lunar/IPS32) — records : offset u24, taille u16 ; taille 0 = RLE
+# IPS (Lunar/IPS32) — records: u24 offset, u16 size; size 0 = RLE
 # ---------------------------------------------------------------------------
 def iter_ips_records(patch: bytes):
-    """Yield (offset, size, payload) ; payload toujours materialisé.
+    """Yield (offset, size, payload) ; payload always materialized.
 
-    shortcut: la troncature IPS (record offset=0 taille=0) n'est pas
-    supportée — aucun de nos mods ne raccourcit la base, le SHA-1 de
-    sortie le révélerait. Le décodage se poursuit à une fausse balise
-    « EOF » seulement si des octets suivent (0 ou 3 d'extension) :
-    vérifié par SHA-1 sur nos patchs.
+    shortcut: IPS truncation (record offset=0 size=0) is not
+    supported — none of our mods shortens the base, the output
+    SHA-1 would reveal it. Decoding only continues past a false
+    "EOF" tag if bytes follow (0 or 3 of extension):
+    verified by SHA-1 on our patches.
     """
     if patch[:5] != b"PATCH":
-        fail("IPS: en-tête PATCH manquant")
+        fail("IPS: PATCH header missing")
     i, n = 5, len(patch)
     while True:
         if patch[i:i + 3] == b"EOF" and n - i in (3, 6):
             return
         if i + 5 > n:
-            fail("IPS: fin de patch prématurée")
+            fail("IPS: premature end of patch")
         off = int.from_bytes(patch[i:i + 3], "big")
         size = int.from_bytes(patch[i + 3:i + 5], "big")
         i += 5
-        if size == 0:  # RLE : u16 longueur + u8 valeur
+        if size == 0:  # RLE: u16 length + u8 value
             if i + 3 > n:
-                fail("IPS: RLE tronqué")
+                fail("IPS: truncated RLE")
             run = int.from_bytes(patch[i:i + 2], "big")
             yield off, run, bytes([patch[i + 2]]) * run
             i += 3
         else:
             if i + size > n:
-                fail("IPS: record dépassant le patch")
+                fail("IPS: record extends past the patch")
             yield off, size, patch[i:i + size]
             i += size
 
@@ -76,7 +76,7 @@ def apply_ips(base: bytes, patch: bytes) -> bytes:
 
 
 # ---------------------------------------------------------------------------
-# BPS (beat) — flux linéaire, curseurs relatifs dédiés (spec byuu)
+# BPS (beat) — linear stream, dedicated relative cursors (spec byuu)
 # ---------------------------------------------------------------------------
 def _varint(buf: bytes, i: int) -> tuple[int, int]:
     value = shift = 0
@@ -92,7 +92,7 @@ def _varint(buf: bytes, i: int) -> tuple[int, int]:
 
 def apply_bps(base: bytes, patch: bytes) -> bytes:
     if patch[:4] != b"BPS1":
-        fail("BPS: en-tête BPS1 manquant")
+        fail("BPS: BPS1 header missing")
     i = 4
     src_size, i = _varint(patch, i)
     tgt_size, i = _varint(patch, i)
@@ -108,78 +108,78 @@ def apply_bps(base: bytes, patch: bytes) -> bytes:
         d, i = _varint(patch, i)
         act = d & 3
         length = (d >> 2) + 1
-        if act == 0:  # SourceRead : à la position courante de sortie
+        if act == 0:  # SourceRead: at the current output position
             if to + length > src_size:
-                fail("BPS: SourceRead hors de la source")
+                fail("BPS: SourceRead outside the source")
             out[to:to + length] = base[to:to + length]
             to += length
-        elif act == 1:  # TargetRead : littéraux du patch
+        elif act == 1:  # TargetRead: patch literals
             out[to:to + length] = patch[i:i + length]
             i += length
             to += length
-        elif act == 2:  # SourceCopy : curseur relatif source
+        elif act == 2:  # SourceCopy: relative source cursor
             d2, i = _varint(patch, i)
             srel += -(d2 >> 1) if d2 & 1 else (d2 >> 1)
             if not (0 <= srel and srel + length <= src_size):
-                fail(f"BPS: SourceCopy hors limites ({srel}+{length})")
+                fail(f"BPS: SourceCopy out of bounds ({srel}+{length})")
             out[to:to + length] = base[srel:srel + length]
             srel += length
             to += length
-        else:  # TargetCopy : lecture octet par octet (RLE auto-recopiant)
+        else:  # TargetCopy: byte-by-byte read (self-copying RLE)
             d2, i = _varint(patch, i)
             trel += -(d2 >> 1) if d2 & 1 else (d2 >> 1)
             if not (0 <= trel and trel < to):
-                fail(f"BPS: TargetCopy hors limites ({trel} >= {to})")
+                fail(f"BPS: TargetCopy out of bounds ({trel} >= {to})")
             if trel + length <= to:
                 out[to:to + length] = out[trel:trel + length]
-            else:  # la cible se recopie elle-même (dépassement voulu)
+            else:  # the target copies itself (intended overrun)
                 head = bytes(out[trel:to])
                 rep, rem = divmod(length, len(head))
                 out[to:to + length] = head * rep + head[:rem]
             trel += length
             to += length
     if to != tgt_size:
-        fail(f"BPS: sortie {to} != target_size {tgt_size}")
+        fail(f"BPS: output {to} != target_size {tgt_size}")
     return bytes(out)
 
 
 # ---------------------------------------------------------------------------
-# Cache + portes
+# Cache + gates
 # ---------------------------------------------------------------------------
 def apply(name: str) -> Path:
-    """Construit (ou réutilise) le cache du mod — renvoie le chemin sortie."""
+    """Builds (or reuses) the mod cache — returns the output path."""
     prof = load_profiles()
     mods = prof.get("mod", {})
     if name not in mods:
-        fail(f"mod inconnu : {name} (disponibles : {', '.join(sorted(mods))})")
+        fail(f"unknown mod: {name} (available: {', '.join(sorted(mods))})")
     p = mods[name]
 
-    # base : SHA-1 strict contre le profil
+    # base: strict SHA-1 against the profile
     base_path = rom_file(p["base"])
     if not base_path.exists():
-        fail(f"base rom.{p['base']} absente : {base_path}")
+        fail(f"base rom.{p['base']} missing: {base_path}")
     want_base = prof["rom"][p["base"]]["sha1"]
     got = sha1_of(base_path)
     if got != want_base:
         fail(f"base {base_path.name}: sha1 {got} != rom.{p['base']} {want_base}"
-             "\n    ROM modifiée/patchée/hackée non supportée — dump propre exigé")
+             "\n    modified/patched/hacked ROM not supported — clean dump required")
 
-    # patch : SHA-1 strict contre le profil
+    # patch: strict SHA-1 against the profile
     patch_path = ROOT / p["patch"]
     if not patch_path.exists():
-        fail(f"patch absent : {p['patch']}")
+        fail(f"patch missing: {p['patch']}")
     got = sha1_of(patch_path)
     if got != p["patch_sha1"]:
-        fail(f"patch {patch_path.name}: sha1 {got} != profil {p['patch_sha1']}")
+        fail(f"patch {patch_path.name}: sha1 {got} != profile {p['patch_sha1']}")
 
-    # cache : sortie revérifiée à chaque réutilisation
+    # cache: output re-checked at each reuse
     out_path = BUILD / p["patch_sha1"] / f"{name}.gba"
     if out_path.exists():
         got = sha1_of(out_path)
         if got == p["output_sha1"] and out_path.stat().st_size == p["output_size"]:
             print(f"[ok] cache  : {out_path.relative_to(ROOT)} ({got[:12]})")
             return out_path
-        print(f"[!] cache corrompu ({got[:12]}) → réapplication")
+        print(f"[!] corrupted cache ({got[:12]}) → reapplying")
 
     patch = patch_path.read_bytes()
     if patch_path.suffix == ".ips":
@@ -187,18 +187,18 @@ def apply(name: str) -> Path:
     elif patch_path.suffix == ".bps":
         data = apply_bps(base_path.read_bytes(), patch)
     else:
-        fail(f"format de patch non supporté : {patch_path.suffix}")
+        fail(f"unsupported patch format: {patch_path.suffix}")
 
     got, size = sha1_of_bytes(data), len(data)
     if got != p["output_sha1"] or size != p["output_size"]:
-        fail(f"{name}: sortie {got}/{size} != profil {p['output_sha1']}/{p['output_size']}"
-             "\n    le patch ne produit pas l'image attendue (base inattendue ?)")
+        fail(f"{name}: output {got}/{size} != profile {p['output_sha1']}/{p['output_size']}"
+             "\n    the patch does not produce the expected image (unexpected base?)")
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
     tmp = out_path.with_suffix(".gba.tmp")
     tmp.write_bytes(data)
     tmp.replace(out_path)
-    print(f"[ok] appliqué : {out_path.relative_to(ROOT)} ({size} o, {got[:12]})")
+    print(f"[ok] applied : {out_path.relative_to(ROOT)} ({size} B, {got[:12]})")
     return out_path
 
 

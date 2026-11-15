@@ -1,18 +1,18 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Banc de test hôte : vérifie que Sqrt et ArcTan2 reproduisent bit-à-bit
- * le BIOS GBA.
+ * Host test bench: checks that Sqrt and ArcTan2 reproduce the GBA BIOS
+ * bit-for-bit.
  *
- * Les valeurs de référence proviennent des dumps matériels publiés par
+ * The reference values come from hardware dumps published by
  * retrointernals (https://github.com/retrointernals/gba-bios-reference) :
- *   - results/arctan2_boundary_dump.csv : balayage des 393 216 points de
- *     frontière d'ArcTan2 (6 familles de rayons, k de 0 à 0xFFFF).
+ *   - results/arctan2_boundary_dump.csv : sweep of the 393 216
+ *     ArcTan2 boundary points (6 radius families, k from 0 to 0xFFFF).
  *
- * On compile le VRAI platform/common/port/gba_bios.c en natif : les
- * buffers mémoire GBA viennent de gba_mem.c, et port_WaitForNextFrame
- * d'un stub local.
+ * We compile the REAL platform/common/port/gba_bios.c natively: the GBA
+ * memory buffers come from gba_mem.c, and port_WaitForNextFrame
+ * from a local stub.
  */
 
 #include <stdint.h>
@@ -22,22 +22,22 @@
 
 #include "port/gba_bios.h"
 
-/* Stub de synchronisation de frame : ce test n'a pas besoin de frame. */
+/* Frame synchronization stub: this test needs no frames. */
 volatile uint32_t gPortFrameCounter = 0;
 uint32_t port_WaitForNextFrame(void) {
     return ++gPortFrameCounter;
 }
 
-/* --- Lecture du dump ArcTan2 ---------------------------------------- */
+/* --- Reading the ArcTan2 dump --------------------------------------- */
 
-/* Chaque famille de rayons du dump correspond à une relation entre x, y
- * et le paramètre k. Le paramètre est un entier 16 bits SIGNÉ : k=0x8000
- * vaut -32768 (et non +32768). Les offsets k+1 / k-1 sont calculés en
+/* Each radius family in the dump corresponds to a relation between x, y
+ * and the parameter k. The parameter is a SIGNED 16-bit integer: k=0x8000
+ * means -32768 (not +32768). The k+1 / k-1 offsets are computed in
  * 32 bits.
  *
- * Le BIOS lit r0/r1 comme des s32, ce qui autorise des coordonnées
- * comme +32768 (cas « anti » avec k=-32768). Le cœur s32
- * port_ArcTan2S32 est donc testé sur ce domaine complet. */
+ * The BIOS reads r0/r1 as s32, which allows coordinates
+ * such as +32768 ("anti" case with k=-32768). The s32
+ * core port_ArcTan2S32 is therefore tested over this full domain. */
 typedef void (*LineFn)(int32_t k, int32_t* x, int32_t* y);
 
 static void line_diag(int32_t k, int32_t* x, int32_t* y) {
@@ -73,12 +73,12 @@ static int test_arctan2_dump(const char* path) {
     unsigned long skipped = 0;
 
     if (f == NULL) {
-        fprintf(stderr, "Impossible d'ouvrir %s\n", path);
+        fprintf(stderr, "Cannot open %s\n", path);
         return 1;
     }
 
     if (fgets(line, sizeof(line), f) == NULL) {
-        fprintf(stderr, "Fichier vide\n");
+        fprintf(stderr, "Empty file\n");
         fclose(f);
         return 1;
     }
@@ -95,7 +95,7 @@ static int test_arctan2_dump(const char* path) {
             continue;
         }
 
-        /* k est un entier 16 bits signé : 0x8000 vaut -32768. */
+        /* k is a signed 16-bit integer: 0x8000 means -32768. */
         int32_t ks = (int32_t)(int16_t)(uint16_t)k;
 
         if (strcmp(kind, "diag") == 0) {
@@ -124,7 +124,7 @@ static int test_arctan2_dump(const char* path) {
             if (mismatches < 20) {
                 fprintf(stderr,
                         "  MISMATCH port_ArcTan2S32(%d, %d) [k=0x%04lX, %s] = 0x%04X, "
-                        "attendu 0x%04lX\n",
+                        "expected 0x%04lX\n",
                         x, y, k, kind, got, expected);
             }
             mismatches++;
@@ -133,24 +133,24 @@ static int test_arctan2_dump(const char* path) {
     }
 
     fclose(f);
-    printf("ArcTan2 (dump hardware)   : %lu points verifies, %lu ecarts\n",
+    printf("ArcTan2 (hardware dump)   : %lu points checked, %lu mismatches\n",
            checked, mismatches);
     if (skipped != 0) {
-        printf("                          : %lu lignes non reconnues (ignorees)\n",
+        printf("                          : %lu unrecognized lines (skipped)\n",
                skipped);
     }
     return mismatches == 0 ? 0 : 1;
 }
 
-/* --- Test ArcTan2 sur cas de reference ----------------------------- */
+/* --- ArcTan2 test on reference cases -------------------------------- */
 typedef struct {
     int16_t x;
     int16_t y;
     uint16_t expected;
 } Arctan2Case;
 
-/* Valeurs documentées dans docs/swi_0A_arctan2.md du dépôt de référence
- * (vérifiées sur matériel réel). */
+/* Values documented in docs/swi_0A_arctan2.md of the reference
+ * repository (verified on real hardware). */
 static const Arctan2Case kArctan2Cases[] = {
     {  0,     0,     0x0000 },
     {  1,     0,     0x0000 },
@@ -176,13 +176,13 @@ static int test_arctan2_cases(void) {
         const Arctan2Case* c = &kArctan2Cases[i];
         const uint16_t got = (uint16_t)ArcTan2(c->x, c->y);
         if (got != c->expected) {
-            fprintf(stderr, "  MISMATCH ArcTan2(%d, %d) = 0x%04X, attendu 0x%04X\n",
+            fprintf(stderr, "  MISMATCH ArcTan2(%d, %d) = 0x%04X, expected 0x%04X\n",
                     c->x, c->y, got, c->expected);
             mismatches++;
         }
     }
 
-    printf("ArcTan2 (cas de reference) : %zu verifies, %lu ecarts\n", n, mismatches);
+    printf("ArcTan2 (reference cases) : %zu checked, %lu mismatches\n", n, mismatches);
     return mismatches == 0 ? 0 : 1;
 }
 
@@ -207,23 +207,23 @@ static int test_sqrt(void) {
         }
     }
 
-    printf("Sqrt                       : %lu ecarts\n", mismatches);
+    printf("Sqrt                       : %lu mismatches\n", mismatches);
     return mismatches == 0 ? 0 : 1;
 }
 
-/* --- Test LZ77 ------------------------------------------------------ */
-/* Un flux LZ77 minimal : un littéral 'A', puis une copie à distance 1
- * de longueur 4, puis un littéral 'B'.
+/* --- LZ77 test ------------------------------------------------------ */
+/* A minimal LZ77 stream: a literal 'A', then a copy at distance 1
+ * of length 4, then a literal 'B'.
  *
- * Drapeau 0x40 : le bit 6 est le premier drapeau lu (MSB d'abord), donc
- * le premier élément est un littéral, le second une copie. */
+ * Flag 0x40: bit 6 is the first flag read (MSB first), so
+ * the first item is a literal, the second a copy. */
 static int test_lz77(void) {
     static const uint8_t kStream[] = {
-        0x10, 0x06, 0x00, 0x00, /* en-tête LZ77, taille décompressée 6 */
-        0x40,                   /* drapeau : littéral puis copie */
-        'A',                    /* littéral */
-        0x10, 0x00,             /* longueur 4, distance 1 */
-        'B',                    /* littéral */
+        0x10, 0x06, 0x00, 0x00, /* LZ77 header, decompressed size 6 */
+        0x40,                   /* flag : literal then copy */
+        'A',                    /* literal */
+        0x10, 0x00,             /* length 4, distance 1 */
+        'B',                    /* literal */
     };
     uint8_t out[16];
     int mismatches = 0;
@@ -231,19 +231,19 @@ static int test_lz77(void) {
     memset(out, 0xCC, sizeof(out));
     LZ77UnCompWram(kStream, out);
 
-    /* 'A' + 4×'A' + 'B' = 6 octets : la taille annoncée est atteinte
-     * exactement, le décompresseur s'arrête là. */
+    /* 'A' + 4×'A' + 'B' = 6 bytes: the announced size is reached
+     * exactly, the decompressor stops there. */
     static const uint8_t kExpected[] = { 'A', 'A', 'A', 'A', 'A', 'B' };
     if (memcmp(out, kExpected, sizeof(kExpected)) != 0) {
-        fprintf(stderr, "  MISMATCH LZ77 : attendu %02X %02X %02X %02X %02X %02X, "
-                        "obtenu %02X %02X %02X %02X %02X %02X\n",
+        fprintf(stderr, "  MISMATCH LZ77 : expected %02X %02X %02X %02X %02X %02X, "
+                        "got %02X %02X %02X %02X %02X %02X\n",
                 kExpected[0], kExpected[1], kExpected[2], kExpected[3],
                 kExpected[4], kExpected[5],
                 out[0], out[1], out[2], out[3], out[4], out[5]);
         mismatches++;
     }
 
-    printf("LZ77                       : %d ecart(s)\n", mismatches);
+    printf("LZ77                       : %d mismatch(es)\n", mismatches);
     return mismatches == 0 ? 0 : 1;
 }
 
@@ -257,14 +257,14 @@ int main(int argc, char** argv) {
     if (argc > 1) {
         rc |= test_arctan2_dump(argv[1]);
     } else {
-        printf("ArcTan2 (dump hardware)   : dump non fourni "
-               "(passe-le en argument)\n");
+        printf("ArcTan2 (hardware dump)   : no dump provided "
+               "(pass it as an argument)\n");
     }
 
     if (rc == 0) {
-        printf("TOUS LES TESTS PASSENT\n");
+        printf("ALL TESTS PASS\n");
     } else {
-        printf("ECHECS DETECTES\n");
+        printf("ERRORS DETECTED\n");
     }
     return rc;
 }

@@ -1,25 +1,28 @@
 #!/usr/bin/env python3
-"""Capture d'écran sous GNOME/Wayland — xdg-desktop-portal (la voie autorisée).
+"""Screen capture — auto-detects sway (grim/slurp) vs GNOME (xdg-desktop-portal).
 
-usage: screenshot.sh [sortie.png] [--ui]
-  défaut  : capture de tout l'écran, après le dialogue GNOME
-            « Autoriser la capture d'écran ? » à VALIDER (une fois).
-  --ui    : ouvre l'UI de sélection GNOME pour viser la fenêtre Azahar.
+usage: screenshot.sh [output.png] [--ui]
+  default : whole screen.
+            sway  : grim, no dialog.
+            GNOME : after "Allow screen capture?" is ACCEPTED (once).
+  --ui    : interactive selection to target the Azahar window.
+            sway  : slurp region drag.
+            GNOME : the GNOME selection UI.
 
-Pourquoi pas les alternatives :
-  - gnome-screenshot (Fedora, v41) : Shell.NotFoundError (API supprimée).
-  - org.gnome.Shell.Screenshot direct : AccessDenied « not allowed ».
-  - xdg-desktop-portal : LE mécanisme Wayland natif de GNOME, avec
-    consentement utilisateur — c'est celui-ci.
+Sway branch: grim uses wlr-screencopy (the compositor's own protocol) —
+xdg-desktop-portal is GNOME-only and would hang there.
+
+Why not the alternatives (GNOME):
+  - gnome-screenshot (Fedora, v41): Shell.NotFoundError (API removed).
+  - org.gnome.Shell.Screenshot directly: AccessDenied "not allowed".
+  - xdg-desktop-portal: THE native GNOME Wayland mechanism, with
+    user consent — this is the one.
 """
+import glob
 import os
 import shutil
+import subprocess
 import sys
-
-import gi
-
-gi.require_version("Gio", "2.0")
-from gi.repository import Gio, GLib  # noqa: E402
 
 OUT = "/tmp/opencode/shot_%d.png" % os.getpid()
 INTERACTIVE = False
@@ -30,6 +33,69 @@ for a in sys.argv[1:]:
         OUT = a
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 
+
+def _is_sway():
+    """True when a sway compositor owns this session (stripped harness env
+    included: SWAYSOCK may be missing, the IPC socket still sits in
+    $XDG_RUNTIME_DIR). grim only runs under wlr-compositors, never GNOME."""
+    if not shutil.which("grim"):
+        return False
+    if os.environ.get("SWAYSOCK"):
+        return True
+    xdg = os.environ.get("XDG_RUNTIME_DIR") or "/run/user/%d" % os.getuid()
+    return bool(glob.glob(os.path.join(xdg, "sway-ipc.*.sock")))
+
+
+def _grim_env():
+    """grim must not inherit a stale WAYLAND_DISPLAY (a harness shell
+    started under GNOME keeps wayland-0 while sway runs wayland-1 →
+    « failed to create display »). Resolve the real socket."""
+    env = dict(os.environ)
+    xdg = env.get("XDG_RUNTIME_DIR") or "/run/user/%d" % os.getuid()
+    env["XDG_RUNTIME_DIR"] = xdg
+    wd = env.get("WAYLAND_DISPLAY") or ""
+    if not wd or not os.path.exists(os.path.join(xdg, wd)):
+        for s in sorted(glob.glob(os.path.join(xdg, "wayland-*"))):
+            if s.endswith(".lock") or not os.path.exists(s):
+                continue
+            env["WAYLAND_DISPLAY"] = os.path.basename(s)
+            break
+    return env
+
+
+def _grim_capture():
+    env = _grim_env()
+    if INTERACTIVE:
+        sel = subprocess.run(["slurp"], capture_output=True, text=True,
+                             env=env)
+        if sel.returncode != 0 or not sel.stdout.strip():
+            print("slurp: selection cancelled", file=sys.stderr)
+            sys.exit(2)
+        cmd = ["grim", "-g", sel.stdout.strip(), OUT]
+    else:
+        cmd = ["grim", OUT]
+    subprocess.run(cmd, timeout=30, check=True, env=env)
+    if not os.path.exists(OUT):
+        print("grim: no output file %s" % OUT, file=sys.stderr)
+        sys.exit(4)
+    print(OUT)
+    sys.exit(0)
+
+
+if _is_sway():
+    try:
+        _grim_capture()
+    except (subprocess.CalledProcessError, subprocess.TimeoutExpired) as e:
+        print("grim failed: %s" % e, file=sys.stderr)
+        sys.exit(4)
+
+# --- GNOME/Wayland: xdg-desktop-portal (the allowed way) ---
+# PyGObject only needed on this path: a sway-only box may lack it.
+import gi  # noqa: E402
+
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib  # noqa: E402
+
 bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
 responses = {}
 
@@ -38,16 +104,16 @@ def _on_response(conn, sender, path, iface, member, params, _ud):
     responses[path] = params
 
 
-# signature PyGObject : (sender, interface, member, object_path, arg0,
-#                        flags, callback, user_data)
+# PyGObject signature: (sender, interface, member, object_path, arg0,
+#                       flags, callback, user_data)
 bus.signal_subscribe(
     "org.freedesktop.portal.Desktop",           # sender
-    # LE PIÈGE : le signal Response porte l'interface
-    # org.freedesktop.portal.Request (member=Response) — jamais
-    # "org.freedesktop.portal.Request.Response" : ce filtre ne matchait
-    # JAMAIS, la réponse pourtant livrée en unicast vers notre connexion
-    # était ignorée → attente jusqu'au timeout (diagnostic dbus-monitor
-    # du 2026-10-27 : signal vu sur le bus, callback muet).
+    # THE TRAP: the Response signal carries the interface
+    # org.freedesktop.portal.Request (member=Response) — never
+    # "org.freedesktop.portal.Request.Response": that filter never matched,
+    # and the reply, though delivered in unicast to our connection,
+    # was ignored → waiting until timeout (dbus-monitor diagnosis
+    # of 2026-10-27: signal seen on the bus, callback silent).
     "org.freedesktop.portal.Request",           # interface
     None,                                       # member
     None,                                       # object_path
@@ -91,24 +157,24 @@ def _poll():
     return True
 
 
-GLib.timeout_add_seconds(120, _timeout)   # laisse le temps de valider le dialogue
+GLib.timeout_add_seconds(120, _timeout)   # gives time to accept the dialog
 GLib.timeout_add(100, _poll)
-print("En attente de la validation GNOME (dialogue à accepter)...", flush=True)
+print("Waiting for GNOME approval (dialog to accept)...", flush=True)
 loop.run()
 
 resp = responses.get(req_path)
 if resp is None:
-    print("timeout: pas de réponse (dialogue refusé ou ignoré)", file=sys.stderr)
+    print("timeout: no reply (dialog rejected or ignored)", file=sys.stderr)
     sys.exit(3)
 code, results = resp.unpack()
 if code != 0:
-    print("refusé/annulé (code %d)" % code, file=sys.stderr)
+    print("rejected/cancelled (code %d)" % code, file=sys.stderr)
     sys.exit(2)
 
 uri = results.get("uri", "")
 src = ("/" + uri[len("file://"):]) if uri.startswith("file://") else uri
 if not src or not os.path.exists(src):
-    print("uri introuvable: %r" % uri, file=sys.stderr)
+    print("uri not found: %r" % uri, file=sys.stderr)
     sys.exit(4)
 shutil.copyfile(src, OUT)
 print(OUT)

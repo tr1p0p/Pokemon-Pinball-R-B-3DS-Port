@@ -1,22 +1,22 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Drapeaux des canaux DMA GBA.
+ * Flags of the GBA DMA channels.
  *
- * Ces valeurs sont identiques à celles de
- * Refs/pokepinballrs/include/gba/io_reg.h (lignes 630-650). Elles sont
- * dupliquées ici pour que la couche port n'ait pas à inclure
- * l'en-tête io_reg.h complet, qui dépend du décomp.
+ * These values are identical to those in
+ * Refs/pokepinballrs/include/gba/io_reg.h (lines 630-650). They are
+ * duplicated here so that the port layer does not have to include
+ * the full io_reg.h header, which depends on the decomp.
  *
- * Toute modification de l'un des deux fichiers doit être répercutée dans
- * l'autre : platform/tools/check_dma_flags.py le vérifie.
+ * Any change to one of the two files must be reflected in
+ * the other: platform/tools/check_dma_flags.py checks it.
  */
 
 #ifndef PINBALL_PORT_GBA_DMA_FLAGS_H
 #define PINBALL_PORT_GBA_DMA_FLAGS_H
 
-/* Bits de contrôle du canal DMA (bits 0-15). */
+/* Control bits of the DMA channel (bits 0-15). */
 #define DMA_DEST_INC 0x0000
 #define DMA_DEST_DEC 0x0020
 #define DMA_DEST_FIXED 0x0040

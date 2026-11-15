@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""gen_parks.py — génère les patchs de conversion des parks écran (GBA 160px)
-en parks monde (600) pour le port split 2 bandes.
+"""gen_parks.py — generates the conversion patches from screen parks (GBA 160px)
+to world parks (600) for the 2-band split port.
 
-Règle (modèle jvppbport portrewrite règle 3, appliquée à l'overlay) :
-  - toute assignation LITTÉRALE baseY = 160..255 = caché-sur-GBA (écran =
-    160 lignes) → en coords monde = sprite visible à 180/200/… = GHOST sur
-    la bande 0. Conversion : = 600 (hors bandes 0..447 = caché partout,
-    scènes non-split inclus : hors fenêtre 160 aussi, effet identique).
-  - tout clamp `if (baseY >/>= T) baseY = T;` (T = 160..255) → seuil 448
-    (monde) + corps 600 — même famille que les 55 patchs 200 déjà en place.
-  - positions visibles GBA (≤159, ex pressStart=150) : intouchées.
-  - skip si le motif existe déjà dans patches.json (ancien old) ou si un
-    vieux old est substring de mon old (le vieux patch le transforme déjà).
+Rule (jvppbport portrewrite model rule 3, applied to the overlay):
+  - any LITERAL assignment baseY = 160..255 = hidden-on-GBA (screen =
+    160 lines) → in world coords = sprite visible at 180/200/… = GHOST on
+    band 0. Conversion: = 600 (outside bands 0..447 = hidden everywhere,
+    non-split scenes included: outside the 160 window too, same effect).
+  - any clamp `if (baseY >/>= T) baseY = T;` (T = 160..255) → threshold 448
+    (world) + body 600 — same family as the 55 existing 200 patches.
+  - visible GBA positions (≤159, e.g. pressStart=150): untouched.
+  - skip if the pattern already exists in patches.json (previous old) or if an
+    older old is a substring of my old (the older patch already transforms it).
 
 Usage : gen_parks.py DECOMP_DIR patches.json [--emit f.json]
 """
@@ -68,7 +68,7 @@ def main():
 
         for m in ASSIGN.finditer(text):
             if overlaps(clamps, m.start(), m.end()):
-                st["exist"] += 1          # corps de clamp déjà géré
+                st["exist"] += 1          # clamp body already handled
                 continue
             old = m.group(0)
             if already(old):
@@ -79,19 +79,19 @@ def main():
 
         if out:
             new_entries[f"src/{f.name}"] = [{
-                "note": ("PORT parks-monde : park écran GBA (160 px) converti "
-                         "hors bandes 0..447 — en coords monde le littéral "
-                         "180/200/… devenait visible = ghost (modèle "
-                         "jvppbport portrewrite r.3)."),
+                "note": ("PORT world parks: GBA screen park (160 px) converted "
+                         "outside bands 0..447 — in world coords the literal "
+                         "180/200/… became visible = ghost (jvppbport "
+                         "portrewrite model r.3)."),
                 "old": old, "new": new} for old, new in out]
 
-    print(st, "| fichiers:", len(new_entries),
-          "| patchs:", sum(len(v) for v in new_entries.values()))
+    print(st, "| files:", len(new_entries),
+          "| patches:", sum(len(v) for v in new_entries.values()))
     for k, v in sorted(new_entries.items()):
         print(f"  {k}: {len(v)}")
     if emit:
         Path(emit).write_text(json.dumps(new_entries, ensure_ascii=False, indent=1))
-        print("émis:", emit)
+        print("emitted:", emit)
 
 
 if __name__ == "__main__":

@@ -1,20 +1,20 @@
 #!/usr/bin/env bash
-# azahar_debug.sh — harnais oracle/debug Azahar pour le port Pinball 3DS.
+# azahar_debug.sh — Azahar oracle/debug harness for the Pinball 3DS port.
 #
-#   stop                ferme TOUTES les sessions Azahar ouvertes
-#   run                 stop + lance le DERNIER build (build/3ds/pinball.3dsx)
-#   shot [nom]          capture d'écran unique -> $SHOT_DIR
-#   loop <n> <sec>      n captures espacées de <sec> s (boucle timer)
+#   stop                closes ALL open Azahar sessions
+#   run                 stop + launches the LATEST build (build/3ds/pinball.3dsx)
+#   shot [name]         single screenshot -> $SHOT_DIR
+#   loop <n> <sec>      n captures <sec> s apart (timer loop)
 #
-# Chaque capture est écrite dans SHOT_DIR (défaut
-# /tmp/opencode/azahar_shots/) et son chemin est imprimé en seule ligne
-# sur stdout — conçu pour être appelé par l'agent (détacher `loop` avec
-# setsid en arrière-plan, puis lire les PNG produits).
+# Each capture is written to SHOT_DIR (default
+# /tmp/opencode/azahar_shots/) and its path is printed as a single line
+# on stdout — designed to be called by the agent (detach `loop` with
+# setsid in the background, then read the produced PNGs).
 #
-# Robustesse : chaque capture passe par timeout(1) (pas de blocage
-# infini si le portail GNOME répond mal) et une capture ratée n'arrête
-# jamais la boucle ; le lancement réutilise run_azahar.sh (une seule
-# source de vérité pour le démarrage + stub GDB).
+# Robustness: every capture goes through timeout(1) (no infinite hang
+# if the portal or grim misbehaves) and a failed capture never stops
+# the loop; launch reuses run_azahar.sh (a single source of truth
+# for startup + GDB stub).
 set -u
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -22,10 +22,10 @@ SHOTS="${SHOT_DIR:-/tmp/opencode/azahar_shots}"
 mkdir -p "$SHOTS"
 
 stop() {
-    # Motifs entre crochets : une ligne de commande contenant "[a]zahar"
-    # ne matche jamais le regex [a]zahar elle-même — sinon le script se
-    # tuerait lui-même (piège payé plusieurs fois en session).
-    # On vise le binaire ET le montage AppRun (titre de fenêtre / mount).
+    # Bracketed pattern: a command line containing "[a]zahar"
+    # never matches the regex [a]zahar itself — otherwise the script
+    # would kill itself (a trap paid for several times in session).
+    # We target the binary AND the AppRun mount (window title / mount).
     pkill -f '[a]zahar\.appimage' 2>/dev/null
     pkill -f '[m]ount_azahar' 2>/dev/null
     pkill -f '[A]ppRun\.wrapped.*pinball' 2>/dev/null
@@ -34,13 +34,13 @@ stop() {
     pkill -9 -f '[m]ount_azahar' 2>/dev/null
     pkill -9 -f '[A]ppRun\.wrapped.*pinball' 2>/dev/null
     sleep 0.5
-    echo "azahar: sessions fermées (restantes : $(pgrep -fc '[m]ount_azahar|[a]zahar\.appimage' 2>/dev/null || true))"
+    echo "azahar: sessions closed (remaining: $(pgrep -fc '[m]ount_azahar|[a]zahar\.appimage' 2>/dev/null || true))"
 }
 
 run() {
     local rom="$ROOT/build/3ds/pinball.3dsx"
     if [ ! -f "$rom" ]; then
-        echo "run: introuvable $rom — ./platform/tools/build.sh 3dsx d'abord" >&2
+        echo "run: not found $rom — run ./platform/tools/build.sh 3dsx first" >&2
         exit 1
     fi
     stop
@@ -53,7 +53,7 @@ shot() {
     if timeout 60 "$ROOT/platform/tools/screenshot.sh" "$out" >/dev/null 2>&1 && [ -s "$out" ]; then
         echo "$out"
     else
-        echo "shot: échec capture -> $out" >&2
+        echo "shot: capture failed -> $out" >&2
         return 1
     fi
 }

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""preview_tiles.py — décode une zone ROM 4bpp/8bpp en PNG (contrôle visuel).
+"""preview_tiles.py — decodes a 4bpp/8bpp ROM area to PNG (visual check).
 
 Usage: preview_tiles.py <rom> <offset> <size> <bpp:4|8> <width_px> <out.png>
-Sans palette: niveaux de gris (suffit pour lire du texte / vérifier un art).
+No palette: grayscale (enough to read text / check art).
 """
 
 import struct
@@ -22,7 +22,7 @@ def png(path, w, h, pixels):  # pixels = rows of RGBA bytes
 
 
 def decode(data, bpp, width, scale=1):
-    """Tiles 8x8 dans l'ordre des tuiles GBA -> pixels (rows d'octets RGBA)."""
+    """8x8 tiles in GBA tile order -> pixels (rows of RGBA bytes)."""
     ts = 8 * 8 * bpp // 8
     tiles_x = max(1, width // 8)
     ntiles = len(data) // ts

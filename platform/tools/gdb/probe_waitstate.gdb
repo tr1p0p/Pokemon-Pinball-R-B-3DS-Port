@@ -1,4 +1,4 @@
-# probe_waitstate.gdb — chaine de lancement : config, touches, actions, sous-état
+# probe_waitstate.gdb — launch chain: config, keys, actions, sub-state
 target remote 127.0.0.1:34567
 set $pg = *(unsigned int*)0x008104dc
 set $gm = 0x008336f8

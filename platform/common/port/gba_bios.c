@@ -1,30 +1,30 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Réimplémentation en C des appels BIOS GBA utilisés par le jeu.
+ * C reimplementation of the GBA BIOS calls used by the game.
  *
- * Le décomp appelle ces fonctions via src/libagbsyscall.s (six thunks SWI).
- * En port natif, on les réimplémente en C pur :
+ * The decomp calls these functions via src/libagbsyscall.s (six SWI thunks).
+ * In the native port we reimplement them in pure C:
  *
- *   ArcTan2         — angle du vecteur (billes, flippers) ; ABSENT du port
- *                     TMC, il a donc été écrit pour ce port.
- *   CpuSet          — copie/remplissage 16 ou 32 bits.
- *   LZ77UnCompWram — décompression LZ77 des tuiles du board.
- *   RegisterRamReset— remise à zéro des zones mémoire.
- *   Sqrt            — racine carrée entière (physique des flippers).
- *   VBlankIntrWait  — attente de fin de frame.
+ *   ArcTan2         — vector angle (balls, flippers); ABSENT from the TMC
+ *                     port, so it was written for this port.
+ *   CpuSet          — 16 or 32-bit copy/fill.
+ *   LZ77UnCompWram — LZ77 decompression of the board tiles.
+ *   RegisterRamReset— memory zone reset.
+ *   Sqrt            — integer square root (flipper physics).
+ *   VBlankIntrWait  — end-of-frame wait.
  *
- * PRÉCISION : ArcTan et ArcTan2 reproduisent le comportement du BIOS GBA
- * bit-à-bit, d'après l'analyse.clean-room publiée par retrointernals
- * (https://github.com/retrointernals/gba-bios-reference), dont les
- * algorithmes ont été vérifiés sur matériel réel (dump exhaustif des
- * 65 536 entrées d'ArcTan, balayage des 393 216 points de frontière
- * d'ArcTan2).
+ * NOTE: ArcTan and ArcTan2 reproduce the GBA BIOS behavior
+ * bit-for-bit, based on the clean-room analysis published by retrointernals
+ * (https://github.com/retrointernals/gba-bios-reference), whose
+ * algorithms were verified on real hardware (exhaustive dump of the
+ * 65 536 ArcTan entries, sweep of the 393 216 ArcTan2 boundary
+ * points).
  *
- * Ces fonctions sont critiques : l'angle de rebond des billes et la
- * rotation des sprites en dépendent. Une approximation à quelques degrés
- * se verrait immédiatement à l'écran.
+ * These functions are critical: the ball bounce angle and the sprite
+ * rotation depend on them. An approximation of a few degrees
+ * would be immediately visible on screen.
  */
 
 #include "port/gba_bios.h"
@@ -34,8 +34,8 @@
 #include <string.h>
 
 /* --- Sqrt -------------------------------------------------------------
- * Algorithme de racine carrée entière, exact pour toute entrée 32 bits
- * (16 bits de résultat, comme le BIOS GBA).
+ * Integer square root algorithm, exact for any 32-bit input
+ * (16-bit result, like the GBA BIOS).
  */
 u16 Sqrt(u32 num) {
     u32 rem = 0;
@@ -55,16 +55,16 @@ u16 Sqrt(u32 num) {
     return (u16)(root >> 1);
 }
 
-/* --- Div (utilisé par ArcTan2) ---------------------------------------
- * Le BIOS Div tronque vers zéro, comme la division C. On utilise donc
- * directement l'opérateur C, dont la sémantique est identique.
+/* --- Div (used by ArcTan2) ---------------------------------------
+ * The BIOS Div truncates toward zero, like C division. So we use the
+ * C operator directly, whose semantics are identical.
  */
 static inline s32 port_Div(s32 numerator, s32 denominator) {
     return numerator / denominator;
 }
 
 /* --- ArcTan (SWI 0x09) -----------------------------------------------
- * Évaluation d'un polynôme impair en Q14 par la méthode d'Horn.
+ * Evaluation of an odd polynomial in Q14 by Horner's method.
  *
  *   t = -(x*x >> 14)
  *   s = 169
@@ -75,18 +75,18 @@ static inline s32 port_Div(s32 numerator, s32 denominator) {
  *   s = (s*t >> 14) + 8321
  *   s = (s*t >> 14) + 13905
  *   s = (s*t >> 14) + 41721
- *   résultat = (s*x) >> 16
+ *   result = (s*x) >> 16
  *
- * Tous les calculs se font en 32 bits avec débordement (wraparound), et
- * les décalages sont des décalages arithmétiques (asr), ce qui tronque
- * vers -infini. C'est ce qui rend le résultat bit-à-bit identique au
- * BIOS, y compris dans la zone divergente |x| > 1.
+ * All computations are done in 32 bits with wraparound, and the
+ * shifts are arithmetic shifts (asr), which truncates
+ * toward -infinity. This is what makes the result bit-for-bit identical to
+ * the BIOS, including in the divergent zone |x| > 1.
  */
 static s32 port_ArcTan(s32 x) {
     u32 s;
     u32 t;
 
-    /* t = -(x*x >> 14), en 32 bits avec wraparound. */
+    /* t = -(x*x >> 14), in 32 bits with wraparound. */
     t = (u32)(((s32)((u32)x * (u32)x)) >> 14);
     t = (u32)(0u - t);
 
@@ -103,30 +103,30 @@ static s32 port_ArcTan(s32 x) {
 }
 
 /* --- ArcTan2 (SWI 0x0A) ----------------------------------------------
- * Arctangente à 360° d'un vecteur (x, y).
+ * 360° arctangent of a vector (x, y).
  *
- * Cas particuliers sur les axes (traités avant toute division) :
- *   y == 0  -> 0x0000 si x >= 0, sinon 0x8000
- *   x == 0  -> 0x4000 si y >= 0, sinon 0xC000
+ * Special cases on the axes (handled before any division):
+ *   y == 0  -> 0x0000 if x >= 0, else 0x8000
+ *   x == 0  -> 0x4000 if y >= 0, else 0xC000
  *
- * Cas général : on choisit un octant selon les signes de x et y et la
- * comparaison de |x| et |y|, puis on divise toujours l'axe de PLUS
- * PETITE magnitude (décalé de 14) par l'axe de plus grande magnitude.
- * Le quotient reste ainsi dans [-1, 1] en Q14, plage où ArcTan est
- * précis. On ajoute ensuite l'offset d'octant.
+ * General case: we choose an octant based on the signs of x and y and the
+ * comparison of |x| and |y|, then always divide the axis of SMALLER
+ * magnitude (shifted by 14) by the axis of larger magnitude.
+ * The quotient thus stays within [-1, 1] in Q14, the range where ArcTan is
+ * accurate. We then add the octant offset.
  *
- * Résultat : angle non signé 0x0000..0xFFFF (0x10000 = 360°).
+ * Result: unsigned angle 0x0000..0xFFFF (0x10000 = 360°).
  *
- * Le BIOS lit r0/r1 en 32 bits signés ; c'est le domaine couvert par le
- * cœur port_ArcTan2S32 ci-dessous, validé bit-à-bit contre le dump
- * matériel (393 216 points, zéro écart).
+ * The BIOS reads r0/r1 as signed 32-bit; that is the domain covered by the
+ * port_ArcTan2S32 core below, validated bit-for-bit against the hardware
+ * dump (393 216 points, zero discrepancy).
  */
 u16 port_ArcTan2S32(s32 sx, s32 sy) {
     s32 a;
     s32 angle;
 
-    /* Axes : le cas y == 0 est testé EN PREMIER, y compris pour (0,0)
-     * (le BIOS renvoie alors 0x0000). */
+    /* Axes: the y == 0 case is tested FIRST, including for (0,0)
+     * (the BIOS then returns 0x0000). */
     if (sy == 0) {
         return (u16)(sx >= 0 ? 0x0000 : 0x8000);
     }
@@ -176,19 +176,19 @@ u16 port_ArcTan2S32(s32 sx, s32 sy) {
     return (u16)(angle & 0xFFFF);
 }
 
-/* --- ArcTan2, API publique (s16) ------------------------------------
- * Sur le vrai GBA, le thunk « swi 0x0A » reçoit r0/r1 sign-extensionnés
- * par l'appelant. Le prototype s16 du décomp reproduit donc exactement
- * le comportement matériel, y compris la négation de -32768 (qui
- * déborde vers +32768, comme en C).
+/* --- ArcTan2, public API (s16) ------------------------------------
+ * On a real GBA, the "swi 0x0A" thunk receives r0/r1 sign-extended
+ * by the caller. The decomp's s16 prototype therefore reproduces exactly
+ * the hardware behavior, including the negation of -32768 (which
+ * overflows to +32768, as in C).
  */
 u16 ArcTan2(s16 x, s16 y) {
     return port_ArcTan2S32((s32)x, (s32)y);
 }
 
 /* --- CpuSet -----------------------------------------------------------
- * control : bits 24 = source fixe, bit 26 = 32 bits.
- *           Le nombre d'unités est dans les bits 0..20.
+ * control : bit 24 = fixed source, bit 26 = 32 bits.
+ *           The number of units is in bits 0..20.
  */
 void CpuSet(const void* src, void* dest, u32 control) {
     const bool is32 = (control & 0x04000000u) != 0;
@@ -219,8 +219,8 @@ void CpuSet(const void* src, void* dest, u32 control) {
 }
 
 /* --- RegisterRamReset ------------------------------------------------
- * Les zones mémoire du port sont des tableaux C : on les met à zéro
- * directement, et on réinitialise la mémoire I/O logicielle.
+ * The port's memory zones are C arrays: we zero them
+ * directly, and reset the software I/O memory.
  */
 void RegisterRamReset(u32 resetFlags) {
     if (resetFlags & RESET_EWRAM) {
@@ -240,7 +240,7 @@ void RegisterRamReset(u32 resetFlags) {
         memset(gOamMem, 0, sizeof(gOamMem));
     }
     if (resetFlags & RESET_SOUND_REGS) {
-        /* Les registres audio sont dans la zone I/O logicielle. */
+        /* The audio registers are in the software I/O zone. */
         memset(gIoMem + (0x60 / 4), 0, (0xB0 - 0x60));
     }
     if (resetFlags & RESET_REGS) {
@@ -248,15 +248,15 @@ void RegisterRamReset(u32 resetFlags) {
     }
 }
 
-/* --- Fonctions non utilisées par Pinball ----------------------------
- * Le décomp ne fait appel qu'à six fonctions BIOS (voir
- * src/libagbsyscall.s) : ArcTan2, CpuSet, LZ77UnCompWram,
- * RegisterRamReset, Sqrt et VBlankIntrWait. Les autres sont fournies
- * ici uniquement pour que le linker soit satisfait si du code inactif
- * les référence.
+/* --- Functions not used by Pinball ----------------------------
+ * The decomp only calls six BIOS functions (see
+ * src/libagbsyscall.s): ArcTan2, CpuSet, LZ77UnCompWram,
+ * RegisterRamReset, Sqrt and VBlankIntrWait. The others are provided
+ * here only to satisfy the linker if dead code
+ * references them.
  */
 
-/* CpuFastSet : comme CpuSet mais par blocs de 32 octets. */
+/* CpuFastSet : like CpuSet but in 32-byte blocks. */
 void CpuFastSet(const void* src, void* dest, u32 control) {
     const bool src_fixed = (control & 0x01000000u) != 0;
     u32 units = control & 0x1FFFFFu;
@@ -273,9 +273,9 @@ void CpuFastSet(const void* src, void* dest, u32 control) {
 }
 
 void RLUnCompWram(const void* src, void* dest) {
-    /* Décompression Run-Length : un octet de contrôle, puis soit un
-     * littéral (bit 7 à 0), soit une paire (longueur 4..17, octet de
-     * données) si le bit 7 est à 1. */
+    /* Run-Length decompression: a control byte, then either a
+     * literal (bit 7 at 0) or a pair (length 4..17, data
+     * byte) if bit 7 is at 1. */
     const u8* in = (const u8*)src;
     u8* out = (u8*)dest;
     u32 srcPos = 1;
@@ -308,13 +308,13 @@ void SoftReset(u32 resetFlags) {
 }
 
 /* --- VBlankIntrWait --------------------------------------------------
- * Attend la fin de la frame courante. Sur GBA, la fonction retourne
- * quand l'interruption VBLANK a été levée (REG_DISPSTAT / VCOUNT
- * indicate la position dans la frame).
+ * Waits for the end of the current frame. On GBA, the function returns
+ * when the VBLANK interrupt has been raised (REG_DISPSTAT / VCOUNT
+ * indicates the position within the frame).
  *
- * Sur le port, on attend que le compteur de frame de la plateforme
- * avance. Le jeu utilise ce point comme unique horloge : il détermine
- * donc la fréquence de simulation du pinball.
+ * On the port, we wait for the platform frame counter to
+ * advance. The game uses this point as its only clock: it therefore
+ * determines the pinball simulation frequency.
  */
 void VBlankIntrWait(void) {
     port_WaitForNextFrame();

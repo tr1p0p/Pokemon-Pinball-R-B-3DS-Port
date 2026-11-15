@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
 """
-Vérifie que les drapeaux DMA de la couche port correspondent exactement à
-ceux du décomp de référence.
+Checks that the port layer's DMA flags match exactly those of the
+reference decomp.
 
-Les deux fichiers définissent les mêmes constantes :
-  - Refs/pokepinballrs/include/gba/io_reg.h   (référence, lisible par le décomp)
-  - platform/common/port/gba_dma_flags.h        (copie contrôlée pour la couche port)
+Both files define the same constants:
+  - Refs/pokepinballrs/include/gba/io_reg.h   (reference, readable by the decomp)
+  - platform/common/port/gba_dma_flags.h        (controlled copy for the port layer)
 
-La duplication est nécessaire pour que la couche port n'inclue pas
-l'en-tête io_reg.h complet (qui dépend du décomp). Ce script garantit
-qu'elles ne divergent pas.
+The duplication is needed so that the port layer does not include
+the full io_reg.h header (which depends on the decomp). This script guarantees
+that they do not diverge.
 
-Sortie : code 0 si tout correspond, 1 sinon.
+Output: code 0 if everything matches, 1 otherwise.
 """
 
 import re
@@ -37,7 +37,7 @@ def collect(path: Path) -> dict[str, int]:
 def main() -> int:
     for path in (DECOMP, PORT):
         if not path.exists():
-            print(f"ERREUR: fichier introuvable: {path}", file=sys.stderr)
+            print(f"ERROR: file not found: {path}", file=sys.stderr)
             return 1
 
     decomp_flags = collect(DECOMP)
@@ -54,23 +54,23 @@ def main() -> int:
     )
 
     for name in missing:
-        errors.append(f"absent de la couche port : {name} = 0x{decomp_flags[name]:X}")
+        errors.append(f"missing from the port layer: {name} = 0x{decomp_flags[name]:X}")
     for name in extra:
-        errors.append(f"présent uniquement dans la couche port : {name} = 0x{port_flags[name]:X}")
+        errors.append(f"present only in the port layer: {name} = 0x{port_flags[name]:X}")
     for name in differing:
         errors.append(
-            f"valeur divergente : {name} "
+            f"diverging value: {name} "
             f"decomp=0x{decomp_flags[name]:X} port=0x{port_flags[name]:X}"
         )
 
     if errors:
-        print("Drapeaux DMA divergents :")
+        print("Divergent DMA flags:")
         for e in errors:
             print(f"  - {e}")
         return 1
 
     print(
-        f"OK: {len(port_flags)} drapeaux DMA identiques entre le décomp et la couche port."
+        f"OK: {len(port_flags)} DMA flags identical between the decomp and the port layer."
     )
     return 0
 

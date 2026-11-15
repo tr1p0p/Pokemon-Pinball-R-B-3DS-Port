@@ -1,40 +1,46 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * bonus_layout_3ds.h — lane R3a livrable 3 : présentation des boards BONUS.
+ * bonus_layout_3ds.h — lane R3a deliverable 3: presentation of the BONUS boards.
  *
- * Modèle : JVPPBPort Refs/jvppbport/JVPPBPort/src/layouts.c L1031-1090
- * (BONUS_X/Y, BONUS_DIM 77/256, BONUS_FRAME 0xFFE6E6E6, MakeBonusImage)
- * + dispatch L1123-1127 (STATE_GAME_MAIN/IDLE + selectedField >=
+ * Model: JVPPBPort Refs/jvppbport/JVPPBPort/src/layouts.c L1031-1048
+ * (BONUS_X 8 / BONUS_Y 254 / BONUS_DIM 77/256, BONUS_FRAME 0xFFE6E6E6,
+ * sBonusPieces + sBonusLayout) + MakeBonusImage L1067 (2 px frame) +
+ * dispatch L1123-1130 (STATE_GAME_MAIN/IDLE + selectedField >=
  * FIELD_BONUS_START → sBonusLayout).
  *
- * Adaptation 2 écrans (la référence compose sur UN canvas) :
- *   écran HAUT = la table atténuée : la photo gelée de table_photo_3ds
- *                (livrable 4), dim 77/256 ; sans photo = aplat sombre ;
- *   écran BAS  = la scène GBA du bonus (déjà rendue par le jeu) + cadre.
+ * Adaptation to 2 screens (the reference composes on ONE 256×448 canvas):
+ * the table is TRANSCRIBED verbatim onto the canvas, the layout engine
+ * (layout_engine_3ds) cuts it into the 2 screens (ox 72 / 32) —
+ *   table photo dimmed 77/256 over the whole canvas (fallback: black,
+ *   like the pre-filled sBonusImage), then the piece = 240×160 GBA screen
+ *   at (8, 254) entirely on the BOTTOM screen, with its 2 px frame.
  *
- * Module CONSOMMATEUR PUR de la photo : ni target ni capture ici —
- * TablePhoto_Get(TablePhoto_LastMainField(), …) côté table_photo_3ds.c
- * (les miniatures du field select, R3b, consommeront la même API).
+ * Pure CONSUMER module of the photo: neither target nor capture here —
+ * TablePhoto_Get(TablePhoto_LastMainField(), …) on the table_photo_3ds.c
+ * side (the field select thumbnails, R3b, will consume the same API).
  *
- * Contrairement à title_layout_3ds (hooks côté jeu → état consommé par le
- * présentateur), tout se passe DANS la frame C3D : le présentateur appelle
- * BonusLayout_Active() puis BonusLayout_Draw() dans la chaîne native.
+ * Unlike title_layout_3ds (game-side hooks → state consumed by the
+ * presenter), everything happens INSIDE the C3D frame: the presenter calls
+ * BonusLayout_Active() then BonusLayout_Draw() in the native chain.
  */
 #ifndef BONUS_LAYOUT_3DS_H
 #define BONUS_LAYOUT_3DS_H
 
 #include <citro3d.h>
+#include <stdbool.h>
 
-/* 1 = frame bonus : (STATE_GAME_MAIN || STATE_GAME_IDLE) &&
- * selectedField >= FIELD_BONUS_START — même gate que le dispatch
- * jvppbport L1125. Sert aussi de garde à la capture photo (jamais de
- * rafraîchissement pendant le bonus). */
+/* 1 = bonus frame: (STATE_GAME_MAIN || STATE_GAME_IDLE) &&
+ * selectedField >= FIELD_BONUS_START — same gate as the dispatch
+ * jvppbport L1125. Also serves as guard for the photo capture (never any
+ * refresh during the bonus). */
 int BonusLayout_Active(void);
 
-/* Compose haut (photo atténuée de la table) + bas (scène GBA + cadre).
- * À appeler dans la frame C3D, après GpuRender_BeginFrame()/C2D_Prepare(). */
-void BonusLayout_Draw(C3D_RenderTarget *top, C3D_RenderTarget *bot);
+/* Composes the full canvas (dimmed photo + frame + piece) onto the 2
+ * targets. To be called inside the C3D frame, after GpuRender_BeginFrame()/
+ * C2D_Prepare(). false = OOM → the presenter falls back to the vanilla
+ * scene (no draw took place). */
+bool BonusLayout_Draw(C3D_RenderTarget *top, C3D_RenderTarget *bot);
 
 #endif /* BONUS_LAYOUT_3DS_H */

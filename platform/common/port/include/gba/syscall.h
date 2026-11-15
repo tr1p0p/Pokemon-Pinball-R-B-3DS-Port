@@ -1,29 +1,29 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * SURCOUCHE — ne pas modifier à la main.
- * Remplace Refs/pokepinballrs/include/gba/syscall.h pour le port natif.
+ * OVERLAY — do not edit by hand.
+ * Replaces Refs/pokepinballrs/include/gba/syscall.h for the native port.
  *
- * Contenu identique à celui du décomp, à deux différences près :
- *   1. Les fonctions BIOS sont implémentées en C par le port
- *      (platform/common/port/gba_bios.c, gba_lz77.c) au lieu d'être des
- *      trampouilles SWI en assembleur.
- *   2. Les prototypes de BgAffineSet / ObjAffineSet / MultiBoot, qui
- *      n'existent pas dans la couche port, sont conservés : le décomp ne
- *      les appelle pas (vérifié : 0 occurrence dans src/), mais les garder
- *      évite de modifier le code du jeu.
+ * Content identical to the decomp's, except for two differences:
+ *   1. The BIOS functions are implemented in C by the port
+ *      (platform/common/port/gba_bios.c, gba_lz77.c) instead of being
+ *      SWI trampolines in assembly.
+ *   2. The prototypes of BgAffineSet / ObjAffineSet / MultiBoot, which
+ *      do not exist in the port layer, are kept: the decomp does not
+ *      call them (checked: 0 occurrences in src/), but keeping them
+ *      avoids modifying the game code.
  *
- * Les signatures sont STRICTEMENT identiques à celles du décomp, pour que
- * le code du jeu compile sans modification.
+ * The signatures are STRICTLY identical to the decomp's, so that
+ * the game code compiles without modification.
  */
 
 #ifndef GUARD_GBA_SYSCALL_H
 #define GUARD_GBA_SYSCALL_H
 
-/* Les types GBA (u8, s16, ...) et les structs d'affine sont déjà définis
- * par include/gba/types.h, inclus AVANT ce fichier dans gba/gba.h.
- * On ne les redéclare donc pas ici. */
+/* The GBA types (u8, s16, ...) and the affine structs are already defined
+ * by include/gba/types.h, included BEFORE this file in gba/gba.h.
+ * So we do not redeclare them here. */
 
 #define RESET_EWRAM      0x01
 #define RESET_IWRAM      0x02

@@ -1,4 +1,4 @@
-// Pokémon Pinball RS — port 3DS/DS (origine : JVPPBPort, CC0 — cf. LICENSE-CC0.txt)
+// Pokémon Pinball RS — 3DS/DS port (origin: JVPPBPort, CC0 — see LICENSE-CC0.txt)
 //
 // The GBA's sound hardware, emulated and sent to the platform's output
 // (audio_port.h → NDSP on the 3DS; upstream used SDL).
@@ -442,7 +442,7 @@ void PortAudioInit(bool8 fast)
         return;
     if (!PortAudioOutput_Init())
     {
-        printf("AUDIO: sortie son indisponible (NDSP)\n");
+        printf("AUDIO: sound output unavailable (NDSP)\n");
         fflush(stdout);
         return;
     }

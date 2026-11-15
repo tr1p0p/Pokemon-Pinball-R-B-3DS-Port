@@ -20,17 +20,17 @@ extern "C" {
 #endif
 
 enum {
-    /* PORT PINBALL : tailles console SANS condition de compilation.
+    /* PORT PINBALL: console sizes with no compilation condition.
      *
-     * Le TMC choisissait entre console (TMC_N64/TMC_3DS) et backend PC
-     * (1280x360, 4 Mo de VRAM). Ce port n'a pas de backend PC : rendre le
-     * choix inconditionnel garantit que TOUS les TU voient les memes valeurs
-     * (une enum qui change selon les flags de compilation d'un TU est une
-     * source silencieuse d'incompatibilite entre objets).
+     * TMC chose between consoles (TMC_N64/TMC_3DS) and a PC backend
+     * (1280x360, 4 MB VRAM). This port has no PC backend: making the choice
+     * unconditional guarantees that ALL TUs see the same values (an enum
+     * that changes with a TU's compile flags is a silent source of
+     * incompatibility between objects).
      *
-     * Mode 1 lie la VRAM GBA reelle (gVram) : virtuappu_vram et
-     * virtuappu_frame_buffer ne sont que des tampons de repli "fail closed"
-     * (voir mode1.c, virtuappu_mode1_set_frame_geometry).
+     * Mode 1 binds the real GBA VRAM (gVram): virtuappu_vram and
+     * virtuappu_frame_buffer are only "fail closed" fallback buffers
+     * (see mode1.c, virtuappu_mode1_set_frame_geometry).
      */
     VIRTUAPPU_MAX_FRAME_WIDTH = 240,
     VIRTUAPPU_MAX_FRAME_HEIGHT = 160,

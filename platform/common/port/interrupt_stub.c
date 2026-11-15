@@ -1,59 +1,59 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Stub du dispatcher d'interruptions GBA (IntrMain).
+ * Stub of the GBA interrupt dispatcher (IntrMain).
  *
- * SUR GBA
- * -------
- * src/crt0.s fournit IntrMain, un handler ARM qui :
- *   - lit REG_IE / REG_IF,
- *   - cherche le bit d'interruption le plus prioritaire,
- *   - efface le drapeau dans REG_IF,
- *   - appelle gIntrTable[slot] via une branche Thumb.
+ * ON GBA
+ * ------
+ * src/crt0.s provides IntrMain, an ARM handler that:
+ *   - reads REG_IE / REG_IF,
+ *   - finds the highest-priority interrupt bit,
+ *   - clears the flag in REG_IF,
+ *   - calls gIntrTable[slot] via a Thumb branch.
  *
- * AgbMain() fait ensuite :
+ * AgbMain() then does:
  *   DmaCopy32(3, IntrMain, IntrMain_Buffer, sizeof(IntrMain_Buffer));
  *   INTR_VECTOR = IntrMain_Buffer;
- * ce qui recopie le handler dans le vecteur d'interruption à 0x03007FFC.
+ * which copies the handler into the interrupt vector at 0x03007FFC.
  *
- * SUR 3DS / DS
- * ------------
- * Il n'y a pas d'interruption GBA : le VBlank est simulé par
- * port_WaitForNextFrame() (platform/common/port/frame_sync.h), qui attend
- * que le compteur de frame de la plateforme avance.
+ * ON 3DS / DS
+ * -----------
+ * There is no GBA interrupt: the VBlank is simulated by
+ * port_WaitForNextFrame() (platform/common/port/frame_sync.h), which waits
+ * for the platform's frame counter to advance.
  *
- * Conséquences :
- *   - REG_IE / REG_IF / REG_IME sont sans effet : les écritures du jeu
- *     (EnableVBlankInterrupts, DisableVBlankInterrupts) restent sans effet
- *     de bord, ce qui est correct ;
- *   - les gestionnaires de la table gIntrTable (VBlankIntr, VCountIntr,
- *     SerialIntr, Timer3Intr) ne sont jamais appelés par le hardware.
+ * Consequences:
+ *   - REG_IE / REG_IF / REG_IME have no effect: the game's writes
+ *     (EnableVBlankInterrupts, DisableVBlankInterrupts) remain without
+ *     side effects, which is correct;
+ *   - the handlers in the gIntrTable table (VBlankIntr, VCountIntr,
+ *     SerialIntr, Timer3Intr) are never called by the hardware.
  *
- * Le jeu en a besoin de deux :
- *   - VBlankIntr   : appelle m4aSoundVSync() et positionne INTR_CHECK.
- *     Sans elle, INTR_CHECK ne serait jamais armé — mais INTR_CHECK n'est
- *     lu que par src/link.c (câble link), inactif en mode solo ;
- *   - VCountIntr   : gere le panneau de magasin (shop panel) et arme
- *     REG_DISPSTAT pour la synchronisation VCOUNT.
+ * The game needs two of them:
+ *   - VBlankIntr   : calls m4aSoundVSync() and sets INTR_CHECK.
+ *     Without it, INTR_CHECK would never be armed — but INTR_CHECK is
+ *     only read by src/link.c (link cable), inactive in solo mode;
+ *   - VCountIntr   : handles the shop panel and arms
+ *     REG_DISPSTAT for VCOUNT synchronization.
  *
- * On les appelle donc DIRECTEMENT au bon moment du cycle, depuis la
- * couche port :
- *   - VBlankIntr  : immediatement apres port_WaitForNextFrame() rend la
- *     main, c'est-a-dire juste apres le VBlank simule ;
- *   - VCountIntr  : elle attend `while (!(REG_DISPSTAT & DISPSTAT_HBLANK))`,
- *     une attente de position dans la frame GBA. Sur le port, on neutralise
- *     cette attente et on l'appelle une fois par frame.
+ * So we call them DIRECTLY at the right moment of the cycle, from the
+ * port layer:
+ *   - VBlankIntr  : immediately after port_WaitForNextFrame() returns
+ *     control, i.e. just after the simulated VBlank;
+ *   - VCountIntr  : it waits `while (!(REG_DISPSTAT & DISPSTAT_HBLANK))`,
+ *     a position wait within the GBA frame. On the port we neutralize
+ *     this wait and call it once per frame.
  *
- * Le tableau gIntrTable lui-meme reste celui du jeu (data/rom_2.s fournit
- * gIntrTableTemplate, copie dans gIntrTable par InitIntrHandlers).
+ * The gIntrTable array itself remains the game's one (data/rom_2.s provides
+ * gIntrTableTemplate, copied into gIntrTable by InitIntrHandlers).
  *
  * INTR_MAIN_STUB_SIZE
  * -------------------
- * AgbMain() copie sizeof(IntrMain_Buffer) = 0x800 octets depuis IntrMain.
- * Il faut donc que le tableau soit au moins aussi grand, sinon la copie
- * lit hors du symbole (le stub doit donc etre correctement dimensionne).
- * On le remplit de zeros : le contenu n'est jamais execute.
+ * AgbMain() copies sizeof(IntrMain_Buffer) = 0x800 bytes from IntrMain.
+ * So the array must be at least that big, otherwise the copy
+ * reads past the symbol (the stub must therefore be correctly sized).
+ * We fill it with zeros: the content is never executed.
  */
 
 #include "port/gba_mem.h"
@@ -61,14 +61,14 @@
 
 #include <string.h>
 
-/* Table d'interruptions du jeu (main.h). Remplie par InitIntrHandlers(). */
+/* Game's interrupt table (main.h). Filled by InitIntrHandlers(). */
 typedef void (*IntrFunc)(void);
 extern IntrFunc gIntrTable[14];
 
-/* Table de 0x800 mots, comme IntrMain_Buffer. */
+/* Table of 0x800 words, like IntrMain_Buffer. */
 uint32_t IntrMain[INTR_MAIN_STUB_SIZE / sizeof(uint32_t)];
 
-/* Drapeau arme par le handler VBlank (equivalent de INTR_CHECK). */
+/* Flag armed by the VBlank handler (equivalent of INTR_CHECK). */
 volatile uint16_t gPortVBlankFlag;
 
 void Port_IntrMain_Reset(void)
@@ -78,14 +78,14 @@ void Port_IntrMain_Reset(void)
 }
 
 /*
- * Place le port dans la phase VBlank de la frame simulee.
+ * Puts the port into the VBlank phase of the simulated frame.
  *
- * REG_DISPSTAT : bit HBLANK positionne (VCountIntr boucle dessus) et
- * bit VBLANK positionne (indique au jeu qu'on est en VBlank).
+ * REG_DISPSTAT: HBLANK bit set (VCountIntr loops on it) and
+ * VBLANK bit set (tells the game we are in VBlank).
  *
- * REG_VCOUNT : 160 est le debut du VBlank sur GBA (la frame compte 228
- * lignes, dont les 68 dernieres en VBlank). Le jeu s'en sert pour
- * attendre la fin du VBlank.
+ * REG_VCOUNT: 160 is the start of VBlank on GBA (the frame counts 228
+ * lines, the last 68 of them in VBlank). The game uses it to
+ * wait for the end of the VBlank.
  */
 void Port_IntrMain_BeginFrame(void)
 {
@@ -97,16 +97,16 @@ void Port_IntrMain_BeginFrame(void)
 }
 
 /*
- * Appelle le gestionnaire VBlank du jeu (gIntrTable[2]).
+ * Calls the game's VBlank handler (gIntrTable[2]).
  *
- * gIntrTable est un tableau EWRAM de 14 IntrFunc, rempli par
- * InitIntrHandlers() a partir de gIntrTableTemplate (data/rom_2.s) :
+ * gIntrTable is an EWRAM array of 14 IntrFunc, filled by
+ * InitIntrHandlers() from gIntrTableTemplate (data/rom_2.s):
  *   [0] SerialIntr  [1] Timer3Intr  [2] VBlankIntr  [3] IntrDummy
  *   [4] VCountIntr  [5..13] IntrDummy
  *
- * Le port appelle directement VBlankIntr() et VCountIntr() plutot que de
- * passer par gIntrTable : le jeu peut ainsi remplacer ces gestionnaires
- * (SetVBlankIntrFunc) et le port continue de suivre.
+ * The port calls VBlankIntr() and VCountIntr() directly rather than going
+ * through gIntrTable: the game can thus replace these handlers
+ * (SetVBlankIntrFunc) and the port keeps following them.
  */
 void Port_IntrMain_CallVBlank(void)
 {

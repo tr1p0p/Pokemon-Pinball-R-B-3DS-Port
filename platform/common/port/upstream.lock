@@ -1,9 +1,9 @@
-# upstream.lock — amont épinglé (B0, docs arch/05 §5, arch/09:124).
-# Chargeur strict : platform/tools/rom_identity.py check
-#   - le décomp (Refs/…, jamais commité ici) doit être EXACTEMENT à ce commit ;
-#   - sa ROM bâtie (pokepinballrs.gba) doit être bit-identique à l'oracle USA.
-# Mismatch → erreur dure, jamais d'acceptation par défaut.
-# Jumeau EU : upstream_eu.lock (S2, 2026-11-09 — source de vérité langues).
+# upstream.lock — pinned upstream (B0, docs arch/05 §5, arch/09:124).
+# Strict loader: platform/tools/rom_identity.py check
+#   - the decomp (Refs/…, never committed here) must be EXACTLY at this commit;
+#   - its built ROM (pokepinballrs.gba) must be bit-identical to the USA oracle.
+# Mismatch -> hard error, never accepted by default.
+# EU twin: upstream_eu.lock (S2, 2026-11-09 — language source of truth).
 
 schema    = 1
 decomp    = "Refs/pokepinballrs"

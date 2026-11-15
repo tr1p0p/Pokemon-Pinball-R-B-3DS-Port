@@ -1,21 +1,21 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * config_3ds.c — options 3DS persistantes (lane R2, step 2).
+ * config_3ds.c — persistent 3DS options (lane R2, step 2).
  *
- * Fichier : sdmc:/3ds/pinball.cfg, lignes `cle=valeur` (une clé par
- * ligne, `#` en tête de ligne = commentaire — même format que le
- * pinball_debug.cfg du trainer, modèle CfgLookup). Lecture au boot
- * AVANT Platform_Init (présentation posée dès la 1re frame) ; en build
- * debug, pinball_debug.cfg reste prioritaire (Port_DebugBoot est appelé
- * plus tard, après InitGame()).
+ * File: sdmc:/3ds/pinball.cfg, `key=value` lines (one key per
+ * line, leading `#` = comment — same format as the trainer's
+ * pinball_debug.cfg, CfgLookup model). Loaded at boot
+ * BEFORE Platform_Init (presentation settled from frame 1); in debug
+ * builds, pinball_debug.cfg stays authoritative (Port_DebugBoot is
+ * called later, after InitGame()).
  *
- * Règle projet : absent du fichier = défauts = comportement vanilla
- * exact. Ces options ne touchent QUE la présentation 3DS, jamais le
- * gameplay. Écriture atomique (.tmp + rename, modèle JVPPBPort
- * sram.c WriteAndVerifySramFast) : une coupure au milieu ne laisse
- * jamais un fichier à moitié écrit.
+ * Project rule: absent from the file = defaults = exact vanilla
+ * behavior. These options touch ONLY 3DS presentation, never
+ * gameplay. Atomic write (.tmp + rename, JVPPBPort
+ * sram.c WriteAndVerifySramFast model): a power cut mid-way never
+ * leaves a half-written file.
  */
 
 #include <3ds.h>            /* archiveMountSdmc (fs services) */
@@ -26,11 +26,11 @@
 #include "config_3ds.h"
 #include "port/platform.h"
 
-struct PortConfig gPortConfig; /* défauts 0 = vanilla */
+struct PortConfig gPortConfig; /* defaults 0 = vanilla */
 
-/* Cherche `key=valeur` en début de ligne ; 1 si trouvé (miroir
- * trainer.c CfgLookup — copies volontairement séparées : trainer est
- * inerte hors PORT_DEBUG). */
+/* Looks up `key=value` at line start; 1 if found (mirror of
+ * trainer.c CfgLookup — copies deliberately kept separate: the trainer
+ * is inert outside PORT_DEBUG). */
 static int cfgLookup(const char *buf, const char *key, char *out,
                      size_t outSize) {
     size_t klen = strlen(key);
@@ -59,23 +59,23 @@ static int cfgLookup(const char *buf, const char *key, char *out,
 
 #define CFG_PATH "sdmc:/3ds/pinball.cfg"
 
-/* Lecture au boot. Retour = nb de clés reconnues (diagnostic stdout). */
+/* Load at boot. Return = number of recognized keys (stdout diagnostic). */
 int Config3DS_Load(void) {
     char buf[512], val[32];
     FILE *f;
     size_t n;
     int keys = 0;
 
-    archiveMountSdmc(); /* sdmc: doit être monté (no-op si déjà monté) */
+    archiveMountSdmc(); /* sdmc: must be mounted (no-op if already mounted) */
     f = fopen(CFG_PATH, "rb");
     if (f == NULL)
-        return 0; /* absent = défauts vanilla, silencieux */
+        return 0; /* absent = vanilla defaults, silent */
     n = fread(buf, 1, sizeof(buf) - 1, f);
     fclose(f);
     buf[n] = '\0';
 
-    /* view= présentation des scènes non-split : le presenter lit le
-     * probe gPortView (pas la struct) — pont direct. */
+    /* view= presentation of non-split scenes: the presenter reads the
+     * gPortView probe (not the struct) — direct bridge. */
     if (cfgLookup(buf, "view", val, sizeof(val))) {
         extern volatile int gPortView; /* presenter_3ds.c */
         gPortConfig.view = (int)strtol(val, NULL, 0);
@@ -103,16 +103,16 @@ int Config3DS_Load(void) {
         keys++;
     }
 
-    /* Autres clés ajoutées au fil des steps qui les consomment — rien
-     * d'inutilisé ici (toutes sont lues par le panneau/présentateur). */
+    /* Other keys added along the steps that consume them — nothing
+     * unused here (all of them are read by the panel/presenter). */
     if (keys)
-        printf("cfg: %d cle(s) chargees (view=%d)\n", keys,
+        printf("cfg: %d key(s) loaded (view=%d)\n", keys,
                gPortConfig.view);
     return keys;
 }
 
-/* Écriture atomique : pinball.cfg.tmp puis rename. Sert à la persistance
- * quand l'écran Options du jeu appliquera un changement (step 3). */
+/* Atomic write: pinball.cfg.tmp then rename. Used for persistence
+ * when the game's Options screen applies a change (step 3). */
 void Config3DS_Save(void) {
     char tmp[64];
     FILE *f;
@@ -120,14 +120,14 @@ void Config3DS_Save(void) {
     snprintf(tmp, sizeof(tmp), CFG_PATH ".tmp");
     f = fopen(tmp, "wb");
     if (f == NULL) {
-        printf("cfg: ecriture %s impossible\n", tmp);
+        printf("cfg: cannot write %s\n", tmp);
         return;
     }
-    fprintf(f, "# Pokemon Pinball 3DS - options presentation (view 0=upscale "
+    fprintf(f, "# Pokemon Pinball 3DS - presentation options (view 0=upscale "
                "1=pixel-perfect 2=stretched, filter 0=net 1=lineaire "
                "2=grille)\n");
-    /* view = source live gPortView (pinball.cfg ET knob debug écrivent
-     * ce probe — on persiste ce qui est affiché). */
+    /* view = live source gPortView (pinball.cfg AND the debug knob write
+     * this probe — we persist what is displayed). */
     extern volatile int gPortView; /* presenter_3ds.c */
     gPortConfig.view = gPortView;
     fprintf(f, "view=%d\n", gPortConfig.view);
@@ -137,5 +137,5 @@ void Config3DS_Save(void) {
     fprintf(f, "showfps=%d\n", gPortConfig.showfps);
     fclose(f);
     if (rename(tmp, CFG_PATH) != 0)
-        printf("cfg: rename %s -> %s impossible\n", tmp, CFG_PATH);
+        printf("cfg: cannot rename %s -> %s\n", tmp, CFG_PATH);
 }

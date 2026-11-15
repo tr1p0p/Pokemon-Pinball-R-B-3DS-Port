@@ -1,27 +1,27 @@
-# Régions PLUS v1.1.6 — mesurées 2026-10-30/31 (méthode M3 ancrée, doc 05 §5
-# couche D). sha1-gated sur la SORTIE du mod (rom_profiles mod.plus_v1_1_6) :
-# tout décalage de ROM du mod = rejet, puis ré-extraction à re-ancrer.
-# Les offsets sont des GATES : extract_mod_packs.py revalide chaque région par
-# contenu (frontières + décodage) avant d'écrire le pack.
+# PLUS v1.1.6 regions — measured 2026-10-30/31 (anchored M3 method, doc 05 §5
+# layer D). sha1-gated on the mod's OUTPUT (rom_profiles mod.plus_v1_1_6):
+# any ROM shift from the mod = rejection, then re-extraction to re-anchor.
+# The offsets are GATES: extract_mod_packs.py re-validates each region by
+# content (boundaries + decoding) before writing the pack.
 
 [mod]
 sha1 = "edba55cdc84cd0d994762d61ed807f33946cd354"
 
 [dex_extra]
-# Table des espèces ajoutées par le mod — format EXACT du vanilla
-# (struct PokedexEntry, 0x23C), 1re espèce = DEOXYS ; 44 entrées puisque le
-# bloc vanilla 205 est intact ailleurs (0x70C0C, déplacé tel quel).
+# Table of species added by the mod — EXACT vanilla format
+# (struct PokedexEntry, 0x23C), 1st species = DEOXYS; 44 entries since the
+# vanilla 205 block is intact elsewhere (0x70C0C, moved as-is).
 start  = 0x900A20
 count  = 44
 stride = 0x23C
 
 [mon_portraits]
-# gMonPortraitsGroup* repliés en un bloc : 210 vanilla (dont 5 modifiés :
-# question_mark + slots 207-210) + 45 portraits neufs apposés = 255.
-# Frontière de fin : à start+255*768 reprend le contenu qui suit le bloc
-# vanilla dans la ROM USA (ancrage vérifié, pas un simple zérofill).
+# gMonPortraitsGroup* folded into one block: 210 vanilla (5 of them modified:
+# question_mark + slots 207-210) + 45 new portraits appended = 255.
+# End boundary: at start+255*768 the content following the
+# vanilla block in the USA ROM resumes (anchor verified, not a plain zero-fill).
 start  = 0x550E40
 count  = 255
 stride = 768
-vanilla_start = 0x4C596C   # bloc US (pokepinballrs, mon_portraits.inc)
+vanilla_start = 0x4C596C   # US block (pokepinballrs, mon_portraits.inc)
 vanilla_count = 210

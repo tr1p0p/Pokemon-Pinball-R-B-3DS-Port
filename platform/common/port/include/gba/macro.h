@@ -1,30 +1,30 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * SURCOUCHE GÉNÉRÉE — ne pas modifier à la main.
- * Source : Refs/pokepinballrs/include/gba/macro.h
- * Régénérer : python3 platform/tools/gen_port_overlays.py
+ * GENERATED OVERLAY — do not edit by hand.
+ * Source: Refs/pokepinballrs/include/gba/macro.h
+ * Regenerate: python3 platform/tools/gen_port_overlays.py
  *
- * Différence essentielle : DmaSet / DmaCopyXX / DmaFillXX sont redirigés
- * vers l'adaptateur logiciel port_DmaTransfer / port_DmaFillTransfer.
+ * Key difference: DmaSet / DmaCopyXX / DmaFillXX are redirected
+ * to the software adapter port_DmaTransfer / port_DmaFillTransfer.
  *
- * Sur GBA, DmaSet écrit trois registres DMA (source, destination, contrôle)
- * et le hardware effectue le transfert. En port natif, on exécute la copie
- * immédiatement : le code décompilé appelle DmaCopy16 puis continue à lire
- * la destination, ce qui est exact sur GBA (le DMA est immédiat pour un
- * canal non synchronisé) et le reste donc ici.
+ * On GBA, DmaSet writes three DMA registers (source, destination, control)
+ * and the hardware performs the transfer. On the native port, the copy runs
+ * immediately: the decompiled code calls DmaCopy16 then keeps reading
+ * the destination, which is exact on GBA (the DMA is immediate for a
+ * non-synchronized channel) and so it stays the same here.
  */
 
 #ifndef GUARD_GBA_MACRO_H
 #define GUARD_GBA_MACRO_H
 
-#ifndef __ASSEMBLER__ /* data .s : pas de C inline (2026-10-30) */
+#ifndef __ASSEMBLER__ /* data .s : no C inline (2026-10-30) */
 #include "port/gba_dma.h"
 #include "port/gba_mem.h"
 #endif
 
-/* --- Contrôle CPU (CpuSet / CpuFastSet) : remplis par port_bios.c --- */
+/* --- CPU control (CpuSet / CpuFastSet): filled by port_bios.c --- */
 
 #define CPU_FILL(value, dest, size, bit)                                          \
 {                                                                                 \
@@ -42,20 +42,20 @@
 #define CpuCopy16(src, dest, size) CPU_COPY(src, dest, size, 16)
 #define CpuCopy32(src, dest, size) CPU_COPY(src, dest, size, 32)
 
-/* --- DMA : redirection vers l'adaptateur logiciel ---
+/* --- DMA: redirect to the software adapter ---
  *
- * Les extrémités sont passées sous forme d'ADRESSE ENTIERE (uint32_t),
- * et non de pointeur C. En effet, le code décompilé écrit par exemple :
+ * The endpoints are passed as an INTEGER ADDRESS (uint32_t),
+ * not a C pointer. Indeed, the decompiled code writes for example:
  *
  *     DmaCopy16(3, PLTT, gPaletteFadeBuffers[0], PLTT_SIZE);
  *
- * où PLTT vaut 0x05000000 (adresse de la palette). Sur GBA, cela compile
- * (accès mémoire direct) ; en port, la mémoire GBA est simulée dans des
- * tableaux C, donc l'adresse doit être RÉSOLUE par l'adaptateur.
+ * where PLTT is 0x05000000 (the palette address). On GBA, this compiles
+ * (direct memory access); on the port, GBA memory is simulated in C
+ * arrays, so the address must be RESOLVED by the adapter.
  *
- * Un vrai pointeur C (gOamBuffer, gBoardBGTileBuffer, ...) passe aussi
- * par le même chemin : gba_ResolveCopySrc distingue les deux cas.
- * (Sur ARM 32 bits, un pointeur tient dans un uint32_t.)
+ * A real C pointer (gOamBuffer, gBoardBGTileBuffer, ...) also goes
+ * through the same path: gba_ResolveCopySrc distinguishes the two cases.
+ * (On 32-bit ARM, a pointer fits in a uint32_t.)
  */
 
 #define DmaSet(dmaNum, src, dest, control) \
@@ -63,7 +63,7 @@
     port_DmaTransfer((uint32_t)(src), (uint32_t)(dest), (uint32_t)(control)); \
 }
 
-/* Remplissage : la valeur est passée explicitement à l'adaptateur. */
+/* Fill: the value is passed explicitly to the adapter. */
 #define DMA_FILL(dmaNum, value, dest, size, bit)                                              \
 {                                                                                             \
     vu##bit tmp = (vu##bit)(value);                                                           \
@@ -193,8 +193,8 @@
 #define DmaClear16Defvars(dmaNum, dest, size) DmaClearDefvars(dmaNum, dest, size, 16)
 #define DmaClear32Defvars(dmaNum, dest, size) DmaClearDefvars(dmaNum, dest, size, 32)
 
-/* DmaStop : le port n'a pas de contrôleur DMA ; les registres DMA existent
- * dans gIoMem, on les manipule donc comme sur GBA (sans effet réel). */
+/* DmaStop: the port has no DMA controller; the DMA registers do exist
+ * in gIoMem, so we manipulate them as on GBA (with no real effect). */
 #define DmaStop(dmaNum)                                         \
 {                                                               \
     vu16 *dmaRegs = (vu16 *)REG_ADDR_DMA##dmaNum;               \

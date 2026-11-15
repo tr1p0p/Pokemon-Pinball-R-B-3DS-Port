@@ -1,53 +1,53 @@
-# Pokémon Pinball RS — port 3DS/DS
+# Pokémon Pinball RS — 3DS/DS port
 # SPDX-License-Identifier: GPL-3.0-or-later
 #
-# Specs GCC pour la cible 3DS, SANS --emit-relocs.
+# GCC specs for the 3DS target, WITHOUT --emit-relocs.
 #
-# POURQUOI UN FICHIER SPECS PROPRE ?
+# WHY A CLEAN SPECS FILE?
 # -------------------------------
-# Les specs officielles de devkitPro (3dsx.specs) ajoutent --emit-relocs
-# au lien :
+# The official devkitPro specs (3dsx.specs) add --emit-relocs
+# to the link:
 #
 #     *link:
 #     + -T 3dsx.ld%s -d --emit-relocs --use-blx --gc-sections
 #
-# --emit-relocs conserve les tables de relocation dans l'ELF. C'est utile
-# pour l'outillage, mais 3dsxtool REFUSE alors de construire le .3dsx :
+# --emit-relocs keeps the relocation tables in the ELF. It is useful
+# for tooling, but 3dsxtool then REFUSES to build the .3dsx:
 #
 #     $ 3dsxtool pinball_port.elf pinball.3dsx
 #     Unaligned relocation!
 #     absolute @ relSrc=%08X
 #
-# La raison est que 3dsxtool parcourt les sections REL et exige que la
-# VALEUR de chaque symbole cible d'une R_ARM_ABS32 soit alignee sur 4
-# octets.
+# The reason is that 3dsxtool walks the REL sections and requires that the
+# VALUE of every symbol targeted by an R_ARM_ABS32 be aligned on 4
+# bytes.
 #
-# Or le code du jeu (decompilation Pokemon Pinball R/S) n'impose AUCUN
-# alignement sur ses donnees : 453 symboles distincts (tables de framesets
-# d'OAM, tables de sprites, variables u16) se retrouvent alignes sur 2
-# octets seulement. C'est legal dans une ROM GBA, dont les donnees n'ont
-# aucune contrainte d'alignement, mais pas sur 3DS.
+# But the game code (Pokemon Pinball R/S decompilation) imposes NO
+# alignment on its data: 453 distinct symbols (OAM frameset
+# tables, sprite tables, u16 variables) end up aligned on only 2
+# bytes. That is legal in a GBA ROM, whose data has
+# no alignment constraint, but not on 3DS.
 #
-# Deux facons de resoudre :
-#   (a) aligner explicitement les 453 symboles dans le code du jeu
-#       (patches nombreux, risque de modifier le comportement) ;
-#   (b) ne pas émettre les relocations, ce que fait ce fichier de specs.
+# Two ways to solve it:
+#   (a) explicitly align the 453 symbols in the game code
+#       (many patches, risk of changing behavior);
+#   (b) do not emit the relocations, which is what this specs file does.
 #
-# On choisit (b) : les relocations sont resolues par ld a l'edition de
-# liens de toute facon ; --emit-relocs ne sert qu'a les conserver pour un
-# outil tiers, et ici cet outil (3dsxtool) ne sait pas les traiter.
+# We choose (b): the relocations are resolved by ld at link
+# time anyway; --emit-relocs only serves to keep them for a
+# third-party tool, and here that tool (3dsxtool) cannot handle them.
 #
-# Le reste est STRICTEMENT identique aux specs devkitPro, pour que le
-# script de liaison (3dsx.ld), le startfile (3dsx_crt0.o) et les
-# segments produits soient exactement ceux attendus par la 3DS.
+# The rest is STRICTLY identical to the devkitPro specs, so that the
+# link script (3dsx.ld), the startfile (3dsx_crt0.o) and the
+# segments produced are exactly those expected by the 3DS.
 #
-# POUR LE DEBUGAGE (GDB)
+# FOR DEBUGGING (GDB)
 # ---------------------
-# Sans --emit-relocs, les NOMBRE de symboles et le DESASSEMBLAGE restent
-# disponibles : arm-none-eabi-nm et arm-none-eabi-objdump -d fonctionnent
-# normalement, et le stub GDB d'Azahar resout les breakpoints sur les
-# adresses des symboles. Seules les tables de relocation brutes ne sont
-# plus dans l'ELF, ce qui n'affecte pas GDB.
+# Without --emit-relocs, the symbol COUNT and the DISASSEMBLY remain
+# available: arm-none-eabi-nm and arm-none-eabi-objdump -d work
+# normally, and the Azahar GDB stub resolves breakpoints on the
+# symbol addresses. Only the raw relocation tables are
+# no longer in the ELF, which does not affect GDB.
 
 %include <sync-dmb.specs>
 

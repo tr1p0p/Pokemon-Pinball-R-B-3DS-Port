@@ -1,8 +1,8 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Stub des interruptions GBA (voir interrupt_stub.c pour le detail).
+ * GBA interrupt stub (see interrupt_stub.c for details).
  */
 
 #ifndef PINBALL_PORT_INTERRUPT_STUB_H
@@ -11,22 +11,22 @@
 #include <stdint.h>
 
 /*
- * Taille du tableau IntrMain.
+ * Size of the IntrMain array.
  *
- * AgbMain() copie sizeof(IntrMain_Buffer) = 0x800 octets depuis IntrMain
- * vers le vecteur d'interruption IWRAM. Le stub doit donc etre au moins
- * aussi grand que la destination, sinon la copie lit hors du symbole.
+ * AgbMain() copies sizeof(IntrMain_Buffer) = 0x800 bytes from IntrMain
+ * to the IWRAM interrupt vector. The stub must therefore be at least
+ * as large as the destination, otherwise the copy reads past the symbol.
  */
 #define INTR_MAIN_STUB_SIZE 0x800
 
-/* Drapeau arme a chaque VBlank simule (equivalent de INTR_CHECK). */
+/* Flag armed at each simulated VBlank (equivalent of INTR_CHECK). */
 extern volatile uint16_t gPortVBlankFlag;
 
 /*
- * Masque des registres de la surcouche gba/io_reg.h.
+ * Mask of the registers of the gba/io_reg.h overlay.
  *
- * Le port redirige REG_ADDR_* vers gIoMem, donc ces constantes sont
- * reprises telles quelles pour ecrire dans la memoire I/O simulee.
+ * The port redirects REG_ADDR_* to gIoMem, so these constants are
+ * taken as-is to write into the simulated I/O memory.
  */
 #define PORT_IO_DISPSTAT 0x004
 #define PORT_IO_VCOUNT  0x006
@@ -35,33 +35,33 @@ extern volatile uint16_t gPortVBlankFlag;
 #define PORT_DISPSTAT_VBLANK      0x0001
 #define PORT_DISPSTAT_VCOUNT      0x0004
 
-/* Reinitialise le stub (appele au demarrage de la plateforme). */
+/* Resets the stub (called at platform startup). */
 void Port_IntrMain_Reset(void);
 
 /*
- * Prepare la memoire I/O simulee pour une nouvelle frame.
+ * Prepares the simulated I/O memory for a new frame.
  *
- * Deux choses sont faites ici, qui sur GBA etaient faites par le
- * hardware :
+ * Two things are done here, which on GBA were done by the
+ * hardware:
  *
- * 1. REG_DISPSTAT recoit le bit HBLANK. C'est INDISPENSABLE :
- *    VCountIntr() (src/main.c) commence par
+ * 1. REG_DISPSTAT receives the HBLANK bit. This is INDISPENSABLE:
+ *    VCountIntr() (src/main.c) starts with
  *        while (!(REG_DISPSTAT & DISPSTAT_HBLANK));
- *    Sans ce bit positionne, cette boucle ne termine jamais et le jeu
- *    se bloque des le premier VCOUNT.
+ *    Without this bit set, that loop never terminates and the game
+ *    blocks from the very first VCOUNT.
  *
- * 2. REG_VCOUNT est place sur une valeur de la zone VBlank (>= 160),
- *    c'est-a-dire la position ou le jeu peut lire VCOUNT pour savoir
- *    qu'il est en VBlank. Sur GBA, VCOUNT vaut 160..227 pendant le
- *    VBlank. Le jeu l'utilise surtout via m4a.c
+ * 2. REG_VCOUNT is set to a value in the VBlank zone (>= 160),
+ *    i.e. the position where the game can read VCOUNT to know
+ *    it is in VBlank. On GBA, VCOUNT is 160..227 during the
+ *    VBlank. The game uses it mostly via m4a.c
  *    (`while (*(vu8 *)REG_ADDR_VCOUNT == 159)`).
  */
 void Port_IntrMain_BeginFrame(void);
 
-/* Appelle gIntrTable[2] (VBlankIntr du jeu). */
+/* Calls gIntrTable[2] (the game's VBlankIntr). */
 void Port_IntrMain_CallVBlank(void);
 
-/* Appelle gIntrTable[4] (VCountIntr du jeu). */
+/* Calls gIntrTable[4] (the game's VCountIntr). */
 void Port_IntrMain_CallVCount(void);
 
 #endif /* PINBALL_PORT_INTERRUPT_STUB_H */

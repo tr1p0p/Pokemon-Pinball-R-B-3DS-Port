@@ -1,4 +1,4 @@
-// Pokémon Pinball RS — port 3DS/DS (origine : JVPPBPort, CC0 — cf. LICENSE-CC0.txt)
+// Pokémon Pinball RS — 3DS/DS port (origin: JVPPBPort, CC0 — see LICENSE-CC0.txt)
 //
 // C versions of the sound engine's assembly half (src/m4a_1.s).
 // pret's src/m4a.c (the engine's C half) is compiled as-is around these.
@@ -29,8 +29,8 @@
 #include "gba/m4a_internal.h"
 #include "audio_port.h"
 #include <stdio.h>
-#include <string.h> /* memcpy/memset : le header d'origine (jvppbport) les
-                     * tirait de son en-tête layout, absent ici. */
+#include <string.h> /* memcpy/memset: the original header (jvppbport) pulled
+                     * them from its layout header, absent here. */
 
 
 extern const u8 gClockTable[];

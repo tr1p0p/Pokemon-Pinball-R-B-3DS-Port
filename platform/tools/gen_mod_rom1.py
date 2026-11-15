@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""gen_mod_rom1.py — variante mod de data/rom_1.s (F3, docs arch/05 §5).
+"""gen_mod_rom1.py — mod variant of data/rom_1.s (F3, docs arch/05 §5).
 
-Insère un .incbin du bloc d'espèces ajoutées (pack validé sha1 +
-frontière par extract_mod_packs.py) juste après le include dex.inc :
-gPokedexEntries devient contigüe sur NUM_SPECIES entrees (205 + 44)
-sans toucher au décomp. Appelé par build.sh quand MOD est défini —
-vanilla : ce script n'est pas appelé.
+Inserts an .incbin of the added species block (pack validated by sha1 +
+boundary via extract_mod_packs.py) right after the dex.inc include:
+gPokedexEntries becomes contiguous over NUM_SPECIES entries (205 + 44)
+without touching the decomp. Called by build.sh when MOD is set —
+vanilla: this script is not called.
 
-Usage : gen_mod_rom1.py <mod>   (ex. plus_v1_1_6)
+Usage: gen_mod_rom1.py <mod>   (e.g. plus_v1_1_6)
 """
 
 from __future__ import annotations

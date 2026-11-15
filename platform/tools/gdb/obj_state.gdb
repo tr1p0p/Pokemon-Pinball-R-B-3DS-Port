@@ -1,9 +1,9 @@
-# obj_state.gdb — dump de l'état OBJ (groupes + OAM monde) pour parks_audit.py.
-# Sortie : /tmp/opencode/dumps/{groups.bin,oam.bin} + symboles fraîchis.
+# obj_state.gdb — dumps the OBJ state (groups + world OAM) for parks_audit.py.
+# Output: /tmp/opencode/dumps/{groups.bin,oam.bin} + refreshed symbols.
 #   timeout 30 /opt/devkitpro/devkitARM/bin/arm-none-eabi-gdb -batch \
 #       -x platform/tools/gdb/obj_state.gdb build/pinball_port.elf
 target remote 127.0.0.1:34567
-# gMain : spriteGroups @ +0x2F8, 100 groupes × 0xB8
+# gMain: spriteGroups @ +0x2F8, 100 groups × 0xB8
 set $gm = (unsigned char *)&gMain
 set $sg = $gm + 0x2F8
 dump binary memory /tmp/opencode/dumps/groups.bin $sg $sg+0x47D0

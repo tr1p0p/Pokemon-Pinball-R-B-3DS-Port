@@ -1,30 +1,30 @@
-/* frame_pacer.h — pacer à frameskip : la simulation reste ancrée à la
- * cadence GBA (59,7275 Hz) même si le rendu coûte plus qu'une période.
+/* frame_pacer.h — frameskip pacer: the simulation stays anchored to the
+ * GBA rate (59.7275 Hz) even when rendering costs more than one period.
  *
- * Port du modèle TMC (Refs/zelda-tmc-3ds/platform/3ds/source/
- * old3ds_frame_pacer.c, ligne 92 « BeginTick ») : chaque tick de jeu
- * mesure l'écoulé depuis le précédent, accumule une dette de
- * présentation et décide PRÉSENTER ou SAUTER. Tick sauté = ni rendu ni
- * blocage VBlank (pump seul + sommeil compensatoire) → le coût de
- * rendu est amorti sur plusieurs ticks logiques.
+ * Port of the TMC model (Refs/zelda-tmc-3ds/platform/3ds/source/
+ * old3ds_frame_pacer.c, line 92 "BeginTick"): each game tick
+ * measures the time elapsed since the previous one, accumulates a
+ * presentation debt and decides PRESENT or SKIP. Skipped tick = no rendering and no
+ * VBlank block (pump only + compensating sleep) -> the rendering
+ * cost is spread over several logical ticks.
  *
- * Pourquoi une période GBA (280896 cycles @ 16,777216 MHz =
- * 16,7427 ms) et non 60 Hz : c'est le rythme que le jeu original
- * produit ; viser 60 Hz exact crée un biais systématique de retard
- * (LCD 3DS ≈ 16,715 ms) qui déclenche des sauts pour rien (constat TMC).
+ * Why one GBA period (280896 cycles @ 16.777216 MHz =
+ * 16.7427 ms) and not 60 Hz: it is the rate the original
+ * game produces ; targeting exactly 60 Hz creates a systematic
+ * lateness bias (3DS LCD ≈ 16.715 ms) that triggers skips for nothing (TMC observation).
  *
- * PURE : aucune dépendance 3DS — les ticks arrivent en paramètre,
- * testable sur hôte (platform/tests/test_frame_pacer.c). */
+ * PURE: no 3DS dependency — ticks arrive as a parameter,
+ * host-testable (platform/tests/test_frame_pacer.c). */
 
 #ifndef PORT_FRAME_PACER_H
 #define PORT_FRAME_PACER_H
 
 #include <stdint.h>
 
-/* discontinuities TMC (APT/dump) retirées : pas de hooks de pause ici. */
+/* TMC discontinuities (APT/dump) removed: no pause hooks here. */
 typedef struct FramePacer {
-    uint64_t framePeriodTicks;   /* période GBA en ticks */
-    uint64_t skipThresholdTicks; /* 90% de la période */
+    uint64_t framePeriodTicks;   /* GBA period in ticks */
+    uint64_t skipThresholdTicks; /* 90% of the period */
     uint64_t lastBoundaryTick;
     int64_t presentationDebtTicks;
     uint32_t consecutiveSkips;
@@ -33,16 +33,16 @@ typedef struct FramePacer {
     uint32_t debtClampEvents;
     uint32_t sleepRequests;
     uint8_t initialized;
-    uint8_t presentNextFrame; /* dernier verdict BeginTick (1=present) */
+    uint8_t presentNextFrame; /* last BeginTick verdict (1=present) */
 } FramePacer;
 
-/* ticksPerSecond = fréquence de svcGetSystemTick (268 MHz sur 3DS). */
+/* ticksPerSecond = frequency of svcGetSystemTick (268 MHz on 3DS). */
 void Port_FramePacer_Init(FramePacer* pacer, uint64_t ticksPerSecond);
 
-/* Frontière de tick (appelée au VBlankIntrWait du jeu, miroir TMC).
- * Met à jour la dette puis décide : renvoie 1 = présenter ce tick,
- * 0 = sauter (rendu + vsync) ; *outSleepTicks = sommeil compensatoire
- * (pour qu'un saut n'accélère pas la simulation au-delà du rythme GBA). */
+/* Tick boundary (called at the game's VBlankIntrWait, TMC mirror).
+ * Updates the debt then decides: returns 1 = present this tick,
+ * 0 = skip (render + vsync) ; *outSleepTicks = compensating sleep
+ * (so that a skip does not accelerate the simulation beyond the GBA rate). */
 int Port_FramePacer_BeginTick(FramePacer* pacer, uint64_t nowTick,
                               uint64_t* outSleepTicks);
 

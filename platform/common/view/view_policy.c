@@ -1,10 +1,10 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Politique de présentation — implémentation. Voir view_policy.h.
+ * Presentation policy — implementation. See view_policy.h.
  *
- * Fonction pure, sans dépendance au SDK : testable sur l'hôte.
+ * Pure function, no SDK dependency: testable on the host.
  */
 
 #include "view/view_policy.h"
@@ -20,14 +20,14 @@ static const char* const kModeNames[PINBALL_VIEW_MODE_COUNT] = {
 
 const char* PinballView_ModeName(PinballViewMode mode) {
     if ((int)mode < 0 || (int)mode >= PINBALL_VIEW_MODE_COUNT) {
-        return "Inconnu";
+        return "Unknown";
     }
     return kModeNames[mode];
 }
 
 int PinballView_ModeAllowsScroll(PinballViewMode mode) {
-    /* Seul le mode xBRZ ×2 recadre : les autres montrent toute la bande,
-     * donc il n'y a rien à faire défiler. */
+    /* Only the xBRZ ×2 mode crops: the others show the whole band,
+     * so there is nothing to scroll. */
     return mode == PINBALL_VIEW_XBRZ2_CROP;
 }
 
@@ -43,7 +43,7 @@ int PinballView_BuildPlan(const PinballViewRequest* req, PinballViewPlan* out) {
         return 0;
     }
 
-    /* La destination est l'écran entier : on centre la source dedans. */
+    /* The destination is the whole screen: we center the source within it. */
     out->dest.x = 0;
     out->dest.y = 0;
     out->dest.w = req->dstWidth;
@@ -52,15 +52,15 @@ int PinballView_BuildPlan(const PinballViewRequest* req, PinballViewPlan* out) {
 
     switch (req->mode) {
         case PINBALL_VIEW_FIT: {
-            /* On met à l'échelle pour REMPLIR l'écran, en conservant le
-             * ratio d'aspect. La bande entière reste visible : c'est la
-             * propriété importante de ce mode. */
+            /* We scale to FILL the screen while preserving the
+             * aspect ratio. The whole band stays visible: that is the
+             * important property of this mode. */
             int srcW = req->srcWidth;
             int srcH = req->srcHeight;
             int dstW = req->dstWidth;
             int dstH = req->dstHeight;
 
-            /* Plus grand facteur tenant dans les deux dimensions. */
+            /* Largest factor fitting within both dimensions. */
             int num = dstW;
             int den = srcW;
             if ((int64_t)srcH * num > (int64_t)dstH * den) {
@@ -86,8 +86,8 @@ int PinballView_BuildPlan(const PinballViewRequest* req, PinballViewPlan* out) {
         }
 
         case PINBALL_VIEW_PIXEL_1X: {
-            /* 1:1, centré. Si la source est plus grande que la cible, on
-             * ne peut pas tout montrer : on rogne alors au centre. */
+            /* 1:1, centered. If the source is larger than the target, we
+             * cannot show everything: we then crop at the center. */
             int srcW = req->srcWidth;
             int srcH = req->srcHeight;
 
@@ -120,9 +120,9 @@ int PinballView_BuildPlan(const PinballViewRequest* req, PinballViewPlan* out) {
         }
 
         case PINBALL_VIEW_XBRZ2_CROP: {
-            /* On upscale ×2 (xBRZ) puis on recadre pour remplir l'écran.
-             * La fenêtre source fait donc dstWidth/2 x dstHeight/2 pixels
-             * sources (arrondis). */
+            /* We upscale ×2 (xBRZ) then crop to fill the screen.
+             * The source window is therefore dstWidth/2 x dstHeight/2
+             * source pixels (rounded). */
             int winW = (req->dstWidth + 1) / 2;
             int winH = (req->dstHeight + 1) / 2;
 

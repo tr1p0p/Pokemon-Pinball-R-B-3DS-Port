@@ -1,8 +1,8 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Gestion des erreurs fatales de la couche port.
+ * Fatal error handling for the port layer.
  */
 
 #include "port/fatal.h"
@@ -12,9 +12,9 @@
 
 static void default_fatal_handler(const char* message) {
     if (message != NULL) {
-        fprintf(stderr, "[pinball] ERREUR FATALE: %s\n", message);
+        fprintf(stderr, "[pinball] FATAL ERROR: %s\n", message);
     } else {
-        fprintf(stderr, "[pinball] ERREUR FATALE\n");
+        fprintf(stderr, "[pinball] FATAL ERROR\n");
     }
     fflush(stderr);
     abort();
@@ -28,8 +28,7 @@ void port_SetFatalHandler(PortFatalHandler handler) {
 
 void port_FatalError(const char* message) {
     gFatalHandler(message);
-    /* Le gestionnaire par défaut ne revient pas ; si un gestionnaire
-     * personnalisé l'a fait, on s'assure de ne pas continuer avec un
-     * état incohérent. */
+    /* The default handler does not return; if a custom handler did,
+     * make sure we do not continue with an inconsistent state. */
     abort();
 }

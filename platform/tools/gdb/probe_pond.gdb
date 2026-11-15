@@ -1,5 +1,5 @@
-# probe_pond.gdb — étang bumpers (62/63) + grotte/cyndaquil (48/51/52) + roulette portraits
-# Adresses ELF du build courant (nm). Lecture seule, finit par detach.
+# probe_pond.gdb — bumper pond (62/63) + cave/cyndaquil (48/51/52) + portrait roulette
+# ELF addresses of the current build (nm). Read-only, ends with detach.
 target remote 127.0.0.1:34567
 set $pg = *(unsigned int*)0x0080f4dc
 set $gm = 0x008326f8

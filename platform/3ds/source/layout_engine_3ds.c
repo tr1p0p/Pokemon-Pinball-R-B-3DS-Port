@@ -1,9 +1,9 @@
 /*
- * layout_engine_3ds.c — moteur de layout JVPPBPort sur le rendu natif.
- * Voir layout_engine_3ds.h pour le contrat et la traduction GPU.
+ * layout_engine_3ds.c — JVPPBPort layout engine on native rendering.
+ * See layout_engine_3ds.h for the contract and the GPU translation.
  *
- * Référence : jvppbport.h L88-140 (types), ppu.c LayoutBegin (L700) =
- * ordre base → tiles → images, LayoutScanline (L744) = les pieces.
+ * Reference: jvppbport.h L88-140 (types), ppu.c LayoutBegin (L700) =
+ * order base → tiles → images, LayoutScanline (L744) = the pieces.
  */
 
 #include <3ds.h>
@@ -14,12 +14,12 @@
 #include "gpu_render_3ds.h" /* GpuRender_DrawScene + gPortSceneBackdrop */
 #include "layout_engine_3ds.h"
 
-/* --- Cibles hors écran ---------------------------------------------------
- * sScreenTex = l'écran GBA (256×256 pow2, utile 240×160) : source des
- * `pieces`, effacée en alpha 0 à chaque rendu pour que les pixels vides
- * laissent voir le fond dessous (fillUnder) — le sClear du modèle.
- * sFillTex   = le motif du `fill`, dessiné AU ORIGINE de sa texture pour
- * qu'on puisse le répéter avec le truc de la grille LCD. */
+/* --- Offscreen targets ---------------------------------------------------
+ * sScreenTex = the GBA screen (256×256 pow2, 240×160 used): source of
+ * the `pieces`, cleared to alpha 0 on every render so empty pixels let
+ * the background below show through (fillUnder) — the model's sClear.
+ * sFillTex   = the `fill` pattern, drawn AT THE ORIGIN of its texture so
+ * it can be repeated with the LCD grid trick. */
 static C3D_Tex sScreenTex;
 static C3D_RenderTarget *sScreen;
 static C3D_Tex sFillTex;
@@ -47,10 +47,10 @@ static bool lvTargets(const LvLayout *l)
             sFill = NULL;
             C3D_TexDelete(&sFillTex);
         }
-        /* Le tuilage REPETE la texture entière : le motif doit donc être
-         * exactement la taille de la texture (d'où pow2). */
+        /* The tiling REPEATs the whole texture: the pattern must be
+         * exactly the size of the texture (hence pow2). */
         if ((l->fillW & (l->fillW - 1)) || (l->fillH & (l->fillH - 1)))
-            return true;   /* shortcut: fill non pow2 = sans motif */
+            return true;   /* shortcut: non-pow2 fill = no pattern */
         if (!C3D_TexInitVRAM(&sFillTex, (u16)l->fillW, (u16)l->fillH, GPU_RGBA8))
             return true;
         C3D_TexSetFilter(&sFillTex, GPU_NEAREST, GPU_NEAREST);
@@ -68,11 +68,11 @@ static bool lvTargets(const LvLayout *l)
 }
 
 /*
- * Rend l'écran GBA dans `tgt`, calques filtrés par `mask` (bit 0-3 =
- * BG0..BG3, bit 4 = OBJ) et sans le rect backdrop (sinon il recouvrirait
- * le fond). `bgX` ≠ 0 : scroll propre des BG sélectionnés (pièce dont la
- * map commence à bgX-1, modèle LayoutScanline L789-798). `ox,oy` décalent
- * l'image (le fill prend sa région à l'origine de sa cible).
+ * Renders the GBA screen into `tgt`, layers filtered by `mask` (bit 0-3 =
+ * BG0..BG3, bit 4 = OBJ) and without the backdrop rect (otherwise it would
+ * cover the background). `bgX` ≠ 0: clean scroll of the selected BGs (the
+ * piece whose map starts at bgX-1, LayoutScanline model L789-798). `ox,oy`
+ * shift the image (the fill takes its region at the origin of its target).
  */
 static void lvRender(C3D_RenderTarget *tgt, unsigned mask, int bgX,
                      float ox, float oy)
@@ -87,7 +87,7 @@ static void lvRender(C3D_RenderTarget *tgt, unsigned mask, int bgX,
             if (mask & (1u << bg))
                 io[(0x10 + (unsigned)bg * 4) >> 1] = (u16)((bgX - 1) & 0x1FF);
     }
-    /* DISPCNT bits 8-12 = BG0..BG3 + OBJ : on garde tout le reste. */
+    /* DISPCNT bits 8-12 = BG0..BG3 + OBJ: we keep everything else. */
     io[0] = (u16)((savedDispcnt & ~(u16)0x1F00u) | ((mask & 0x1Fu) << 8));
     gPortSceneBackdrop = 0;
     C2D_TargetClear(tgt, 0);
@@ -100,9 +100,9 @@ static void lvRender(C3D_RenderTarget *tgt, unsigned mask, int bgX,
     gPortSceneBackdrop = 1;
 }
 
-/* --- Blit d'un sous-rect texel vers un rectangle CANVAS, coupé à la
- * charnière (haut = lignes 0..239, bas = 240..447).
- * `blend` = force vers le noir (darken de pièce, ou 1 - brightness/256). */
+/* --- Blit of a texel sub-rect into a CANVAS rectangle, cut at the
+ * hinge (top = lines 0..239, bottom = 240..447).
+ * `blend` = force toward black (piece darken, or 1 - brightness/256). */
 static void lvBlitHalf(C3D_RenderTarget *target, float ox,
                        C3D_Tex *tex,
                        float sx0, float sy0, float sx1, float sy1,
@@ -110,8 +110,8 @@ static void lvBlitHalf(C3D_RenderTarget *target, float ox,
 {
     Tex3DS_SubTexture sub = {
         (u16)dw, (u16)dh,
-        /* V inversé (miroir bg_cook_3ds / table_photo_3ds) : la texture
-         * 3DS est en bas-haut, donc ligne rendue y ↔ 1 − y/texH. */
+        /* Inverted V (mirror of bg_cook_3ds / table_photo_3ds): the 3DS
+         * texture is bottom-up, so rendered line y ↔ 1 − y/texH. */
         sx0 / (float)tex->width,
         1.0f - sy0 / (float)tex->height,
         sx1 / (float)tex->width,
@@ -142,12 +142,12 @@ static void lvBlit(C3D_RenderTarget *top, C3D_RenderTarget *bot,
     if (!tex || tw <= 0 || th <= 0 || cw <= 0 || ch <= 0)
         return;
 
-    /* La source Y se proportionne sur la destination : la case pièce a
-     * th == ch (donc équivalent au 1:1 d'origine), mais une IMAGE ne
-     * l'a pas (60×105 → 116×203). Payé : en lisant la source 1:1, on
-     * prenait ch lignes pour ch lignes → lignes hors carte = vides =
-     * aplat sombre sur le bas des miniatures, et les photos cadrées en
-     * tranche au lieu d'être entières. */
+    /* The source Y scales against the destination: the piece cell has
+     * th == ch (so equivalent to the original 1:1), but an IMAGE does
+     * not (60×105 → 116×203). Paid for: reading the source 1:1, we took
+     * ch lines for ch lines → lines off the map = empty = a dark flat
+     * area at the bottom of the thumbnails, and photos framed in
+     * slices instead of whole. */
     y0 = cy < 0 ? 0 : cy;
     y1 = cy + ch > LV_SPLIT_Y ? LV_SPLIT_Y : cy + ch;
     if (y1 > y0)
@@ -169,21 +169,21 @@ static void lvBlit(C3D_RenderTarget *top, C3D_RenderTarget *bot,
                    cx, y0 - LV_SPLIT_Y, cw, y1 - y0, blend);
 }
 
-/* Le canvas de la référence est en 0xAARRGGBB (jvppbport.h) ; citro2d
- * attend 0xAABBGGRR (C2D_Color32). Échange R↔B à l'entrée, un seul
- * endroit — payé : FS_ORANGE 0xFFE89028 s'affichait bleu. */
+/* The reference canvas is 0xAARRGGBB (jvppbport.h); citro2d expects
+ * 0xAABBGGRR (C2D_Color32). Swap R↔B at the input, single
+ * spot — paid for: FS_ORANGE 0xFFE89028 displayed blue. */
 static u32 lvArgb(u32 c)
 {
     return (c & 0xFF00FF00u) | ((c & 0x00FF0000u) >> 16)
                              | ((c & 0x000000FFu) << 16);
 }
 
-/* Rect plein canvas découpé à la charnière (noir des pieces sans
- * fillUnder, fond des rectangles unis).
- * `z` doit rester DANS [0,1) et croître avec l'ordre de soumission :
- * citro2d convertit la profondeur en attribut borné — un z hors plage
- * (4.0f, 1er essai) rendait les rectangles invisibles alors que le test
- * est désactivé. Payé : images du layout toutes absentes. */
+/* Full-canvas rect cut at the hinge (black of pieces without
+ * fillUnder, background of solid rectangles).
+ * `z` must stay WITHIN [0,1) and grow with submission order:
+ * citro2d converts depth into a clamped attribute — an out-of-range z
+ * (4.0f, first attempt) made the rectangles invisible even though the
+ * test is disabled. Paid for: all layout images missing. */
 static void lvRect(C3D_RenderTarget *top, C3D_RenderTarget *bot,
                    int cx, int cy, int cw, int ch, u32 color, float depth)
 {
@@ -208,7 +208,7 @@ static void lvRect(C3D_RenderTarget *top, C3D_RenderTarget *bot,
     }
 }
 
-/* --- Fond : motif répété du `fill` --------------------------------------- */
+/* --- Background: repeated `fill` pattern ---------------------------------- */
 static void lvFill(const LvLayout *l, C3D_RenderTarget *top, C3D_RenderTarget *bot)
 {
     C3D_Tex *tex;
@@ -218,15 +218,15 @@ static void lvFill(const LvLayout *l, C3D_RenderTarget *top, C3D_RenderTarget *b
     if (l->fillBg < 0 || l->fillW <= 0 || l->fillH <= 0 || !sFill)
         return;
 
-    /* La région écran (fillX,fillY) est ramenée à l'origine de la cible :
-     * le scroll du jeu est déjà dedans (ppu.c L719 compose hofs + fillX). */
+    /* The screen region (fillX,fillY) is brought to the origin of the
+     * target: the game's scroll is already in it (ppu.c L719 composes hofs + fillX). */
     lvRender(sFill, 1u << (l->fillBg & 7), 0,
              -(float)l->fillX, -(float)l->fillY);
     tex = &sFillTex;
 
-    /* Truc de la grille LCD (presenter gridDraw) : une subtex dont les UV
-     * dépassent 1 + GPU_REPEAT = tuilage. V inversé : le haut du motif
-     * (ligne rendue 0) est en v = 1, et on descend en négatif. */
+    /* LCD grid trick (presenter gridDraw): a subtex whose UVs exceed
+     * 1 + GPU_REPEAT = tiling. V inverted: the top of the pattern
+     * (rendered line 0) is at v = 1, and we go down into negatives. */
     subA = (Tex3DS_SubTexture){
         (u16)LV_CANVAS_W, (u16)LV_SPLIT_Y,
         0.0f,
@@ -252,7 +252,7 @@ static void lvFill(const LvLayout *l, C3D_RenderTarget *top, C3D_RenderTarget *b
     C3D_TexSetWrap(tex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
 }
 
-/* --- Images (photos / rectangles unis) ----------------------------------- */
+/* --- Images (photos / solid rectangles) ----------------------------------- */
 static void lvImage(const LvImage *im, C3D_RenderTarget *top, C3D_RenderTarget *bot)
 {
     int w = im->dw ? im->dw : im->w;
@@ -270,15 +270,15 @@ static void lvImage(const LvImage *im, C3D_RenderTarget *top, C3D_RenderTarget *
         return;
     }
     if (im->fromScreen) {
-        /* L'écran vanilla a été rendu dans sScreen par LvDraw. */
+        /* The vanilla screen was rendered into sScreen by LvDraw. */
         lvBlit(top, bot, &sScreenTex,
                im->srcX, im->srcY, im->srcW, im->srcH,
                im->dx, im->dy, w, h, blend);
         return;
     }
     if (im->pixels) {
-        /* shortcut: pas de tampon CPU ici — les photos arrivent en cible
-         * GPU (`src`). Un jour : upload une fois par changement. */
+        /* shortcut: no CPU buffer here — photos arrive as a GPU
+         * target (`src`). One day: upload once per change. */
         return;
     }
     lvRect(top, bot, im->dx, im->dy, w, h, im->color, 0.40f);
@@ -293,7 +293,7 @@ bool LvDraw(const LvLayout *l, C3D_RenderTarget *top, C3D_RenderTarget *bot)
     if (!l || !lvTargets(l))
         return false;
 
-    /* Base : image pleine taille, sinon noir opaque (LayoutBegin). */
+    /* Base: full-size image, else opaque black (LayoutBegin). */
     if (l->image) {
         lvBlit(top, bot, NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0.0f);
     } else {
@@ -305,14 +305,14 @@ bool LvDraw(const LvLayout *l, C3D_RenderTarget *top, C3D_RenderTarget *bot)
 
     lvFill(l, top, bot);
 
-    /* shortcut: les `tiles` (motif local sur un sous-rect) ne sont pas
-     * encore portés — aucune table R3 de la référence n'en a un (field
-     * select = 0, scores = 0) ; ajouter dès qu'une table en réclamera. */
+    /* shortcut: the `tiles` (local pattern on a sub-rect) are not
+     * ported yet — no R3 table of the reference has one (field
+     * select = 0, scores = 0); add as soon as a table needs one. */
     for (k = 0; k < l->imageCount; k++) {
         if (l->images[k].fromScreen) {
-            /* Une image prend sa source dans l'écran vanilla : on le rend
-             * une fois (calques du layout) et on le partage avec les
-             * pieces (le cache ci-dessous part de ce masque). */
+            /* An image takes its source from the vanilla screen: we render
+             * it once (layout layers) and share it with the
+             * pieces (the cache below starts from that mask). */
             lvRender(sScreen, l->screenLayers ? l->screenLayers : LV_LAYER_ALL,
                      0, 0.0f, 0.0f);
             lastMask = l->screenLayers ? l->screenLayers : LV_LAYER_ALL;
@@ -336,15 +336,15 @@ bool LvDraw(const LvLayout *l, C3D_RenderTarget *top, C3D_RenderTarget *bot)
             lastBgX = pc->bgX;
         }
 
-        /* `fillUnder` = ce qui est vide dans la source reste visible : la
-         * cible est en alpha 0, donc le blit est déjà transparent. Sinon
-         * on pose d'abord le noir (sClear du modèle). */
+        /* `fillUnder` = what is empty in the source stays visible: the
+         * target is at alpha 0, so the blit is already transparent. Otherwise
+         * we lay black down first (the model's sClear). */
         if (!pc->fillUnder)
             lvRect(top, bot, pc->dx, pc->dy, pc->w, dstH,
                    C2D_Color32(0, 0, 0, 255), 0.45f);
 
-        /* dh ≠ h : les lignes source se répètent (LayoutScanline,
-         * `r += pc->h`) → un blit par tranche de h lignes. */
+        /* dh ≠ h: the source lines repeat (LayoutScanline,
+         * `r += pc->h`) → one blit per h-line chunk. */
         for (j = 0; j < dstH; j += srcH) {
             int h = dstH - j < srcH ? dstH - j : srcH;
             float blend = pc->darken ? (float)pc->darken / 16.0f : 0.0f;

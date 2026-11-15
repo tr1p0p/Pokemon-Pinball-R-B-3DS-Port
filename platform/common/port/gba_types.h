@@ -1,13 +1,12 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Types scalaires GBA, pour la couche port (qui ne dépend pas du décomp).
+ * GBA scalar types, for the port layer (which does not depend on the decomp).
  *
- * Le décomp définit les mêmes types dans include/gba/types.h. Ce header
- * est donc à n'utiliser QUE depuis la couche port, jamais depuis le code
- * du jeu : ce dernier doit utiliser include/gba/types.h, afin d'être
- * compilable tel quel en GBA.
+ * The decomp defines the same types in include/gba/types.h. So this header
+ * must be used ONLY from the port layer, never from game code: the game must
+ * use include/gba/types.h, so it stays compilable as-is on GBA.
  */
 
 #ifndef PINBALL_PORT_GBA_TYPES_H

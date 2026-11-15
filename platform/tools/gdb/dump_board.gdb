@@ -1,6 +1,6 @@
-# dump_board.gdb — dump des entrées de la chaîne split BG pour validation
-# hors-ligne (check_board_data.py). Sortie : $BOARD_DUMP (défaut
-# /tmp/opencode/dumps). Nécessite le stub GDB (Azahar) + build à jour.
+# dump_board.gdb — dumps the entries of the split BG chain for offline
+# validation (check_board_data.py). Output: $BOARD_DUMP (default
+# /tmp/opencode/dumps). Requires the GDB stub (Azahar) + up-to-date build.
 #
 #   timeout 30 /opt/devkitpro/devkitARM/bin/arm-none-eabi-gdb -batch \
 #       -x platform/tools/gdb/dump_board.gdb build/pinball_port.elf

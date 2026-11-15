@@ -1,13 +1,13 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Adaptateur DMA (voir gba_dma.h).
+ * DMA adapter (see gba_dma.h).
  *
- * Sémantique du décomp (include/gba/macro.h) :
- *   control = (flags << 16) | unités
+ * Decomp semantics (include/gba/macro.h) :
+ *   control = (flags << 16) | units
  *   flags  = DMA_ENABLE | DMA_START_NOW | DMA_16BIT/32BIT | DMA_SRC_* | DMA_DEST_*
- *   unités = size / (bit/8), où size est en OCTETS.
+ *   units = size / (bit/8), where size is in BYTES.
  */
 
 #include "port/gba_dma.h"
@@ -16,10 +16,10 @@
 #include <stdbool.h>
 #include <string.h>
 
-/* Sonde DMA : toute ecriture dans la region des lettres du nom/phrase
- * (OBJ tiles 704-749 = 0x06015800..0x06015A80) est comptee et tracee.
- * La region est un scratchpad PARTAGE (art FX, bandeau de mode, stamps) —
- * ces compteurs identifient QUI ecrit et avec quoi, lu via GDB. */
+/* DMA probe: every write to the name/phrase letter region
+ * (OBJ tiles 704-749 = 0x06015800..0x06015A80) is counted and traced.
+ * The region is a SHARED scratchpad (art FX, mode banner, stamps) —
+ * these counters identify WHO writes to it and with what, read via GDB. */
 volatile uint32_t gPortLetterDmaCount;
 volatile uint32_t gPortLetterDmaLastSrc;
 volatile uint32_t gPortLetterDmaLastDest;
@@ -41,15 +41,15 @@ void port_DmaTransfer(uint32_t src_addr, uint32_t dest_addr, uint32_t control) {
     if ((cnt & DMA_ENABLE) == 0) {
         return;
     }
-    /* Le contrôle HBlank (DMA HDMA) n'est pas supporté : le jeu de Pinball
-     * n'utilise pas de DMA déclenché en HBlank (vérifié : aucun
-     * DMA_START_HBLANK dans src/). On l'ignore donc sans conséquence. */
+    /* HBlank control (DMA HDMA) is not supported: the Pinball
+     * game uses no HBlank-triggered DMA (verified: no
+     * DMA_START_HBLANK in src/). So we ignore it, with no consequence. */
     if ((cnt & DMA_START_MASK) == DMA_START_HBLANK) {
         return;
     }
-    /* DMA_START_SPECIAL alimente les FIFO audio (DMA1/DMA2). L'audio du port
-     * ne passe pas par le hardware GBA : m4a.c est remplacé par le
-     * synthétiseur logiciel. On ignore donc ce mode. */
+    /* DMA_START_SPECIAL feeds the audio FIFOs (DMA1/DMA2). The port's audio
+     * does not go through GBA hardware: m4a.c is replaced by the
+     * software synthesizer. So we ignore this mode. */
     if ((cnt & DMA_START_MASK) == DMA_START_SPECIAL) {
         return;
     }
@@ -60,23 +60,23 @@ void port_DmaTransfer(uint32_t src_addr, uint32_t dest_addr, uint32_t control) {
     const uint32_t unit_size = is32 ? 4u : 2u;
     const uint32_t total_bytes = units * unit_size;
 
-    /* Destination : adresse GBA → stockage simulé, pointeur C natif
-     * (gOamBuffer, gBG0TilemapBuffer, ...) → tel quel (audit D1 : le
-     * refus silencieux des destinations natives cassait ~200 copies du
-     * jeu — templates OAM, tilemaps, fondus). NULL = rien à écrire.
-     * size = total_bytes : route unique si ça tient dans la zone (sinon
-     * wipe = chemin gVram, cf. gba_ResolveCopyDest). */
+    /* Destination: GBA address → simulated storage, native C pointer
+     * (gOamBuffer, gBG0TilemapBuffer, ...) → used as-is (audit D1: the
+     * silent rejection of native destinations broke ~200 copies in the
+     * game — OAM templates, tilemaps, fades). NULL = nothing to write.
+     * size = total_bytes: single path if it fits in the zone (otherwise
+     * wipe = gVram path, see gba_ResolveCopyDest). */
     uint8_t* dest = gba_ResolveCopyDest(dest_addr, total_bytes);
     if (dest == NULL) {
         return;
     }
 
-    /* La source est donnée sous forme d'adresse. Deux cas :
-     *   - c'est une adresse GBA (0x02xxxxxx..0x07xxxxxx) : elle pointe
-     *     dans la mémoire GBA simulée, on la résout ;
-     *   - c'est un pointeur C ordinaire (gOamBuffer, ...) : on l'utilise
-     *     tel quel.
-     * gba_ResolveCopySrc() fait cette distinction. */
+    /* The source is given as an address. Two cases:
+     *   - it is a GBA address (0x02xxxxxx..0x07xxxxxx): it points
+     *     into simulated GBA memory, we resolve it;
+     *   - it is an ordinary C pointer (gOamBuffer, ...): we use it
+     *     as-is.
+     * gba_ResolveCopySrc() makes this distinction. */
     const uint8_t* s = (const uint8_t*)gba_ResolveCopySrc((const void*)src_addr, total_bytes);
     if (s == NULL) {
         return;
@@ -84,10 +84,10 @@ void port_DmaTransfer(uint32_t src_addr, uint32_t dest_addr, uint32_t control) {
     port_LetterProbe(dest_addr, src_addr, total_bytes);
 
     if (src_fixed) {
-        /* Mode fill : la source est une valeur scalaire de la taille de
-         * l'unité. Attention : ici src_addr est l'adresse d'une variable
-         * locale (tmp) créée par la macro DMA_FILL, pas une adresse GBA.
-         * Il faut donc la lire telle quelle. */
+        /* Fill mode: the source is a scalar value the size of
+         * the unit. Careful: here src_addr is the address of a local
+         * variable (tmp) created by the DMA_FILL macro, not a GBA address.
+         * So it must be read as-is. */
         const uint32_t value = is32 ? *(const uint32_t*)s : *(const uint16_t*)s;
         if (is32) {
             uint32_t* d = (uint32_t*)dest;
@@ -108,7 +108,7 @@ void port_DmaTransfer(uint32_t src_addr, uint32_t dest_addr, uint32_t control) {
         return;
     }
 
-    /* Destination fixe : on écrit la même unité à chaque pas. */
+    /* Fixed destination: the same unit is written at each step. */
     if (is32) {
         uint32_t* d = (uint32_t*)dest;
         uint32_t v = *(const uint32_t*)s;

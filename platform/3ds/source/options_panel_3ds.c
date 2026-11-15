@@ -1,55 +1,56 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * options_panel_3ds.c — lane R2 step 3 : panneau d'options port intégré
- * à l'écran Options du jeu (modèle JVPPBPort screenmenu.c/ppu.c, CC0).
+ * options_panel_3ds.c — lane R2 step 3: built-in port options panel
+ * attached to the game's Options screen (modeled on JVPPBPort
+ * screenmenu.c/ppu.c, CC0).
  *
- * L'écran Options est FIXE en canvas 2 écrans (R2 §1.2 — le présentateur
- * force le canvas dès mainState == STATE_OPTIONS) : les rangées port
- * s'ajoutent SOUS la fenêtre GBA, dans la continuation (lignes tuiles
- * 20..23 = y160..191), le modèle jvppb dessinant son panneau sous
- * l'écran GBA. Le gate « vue 2 » a donc disparu.
+ * The Options screen is FIXED in the 2-screen canvas (R2 §1.2 — the
+ * presenter forces the canvas as soon as mainState == STATE_OPTIONS):
+ * the port rows are added UNDER the GBA window, in the continuation
+ * (tile lines 20..23 = y160..191), the jvppb model drawing its panel
+ * under the GBA screen. The "view 2" gate is therefore gone.
  *
- * Preuve ROM (pokepinballrs_eu.gba, gOptionsText_Tilemap) : les lignes
- * BG0 19..31 sont intégralement la tuile vierge 31 (transparente) et
- * BG1 lignes 20+ = tuile 0 « hors écran » = le fond rose de la
- * continuation ; la ligne 19 (y152..159) est ENCORE dans la fenêtre et
- * porte l'art du cadre vanilla (BG1 0x25/0x01) → on n'y touche pas :
- * la fenêtre reste vanilla-exact, la box couvre 160..255.
+ * ROM proof (pokepinballrs_eu.gba, gOptionsText_Tilemap): BG0 lines
+ * 19..31 are entirely blank tile 31 (transparent), and
+ * BG1 lines 20+ = tile 0 "off screen" = the pink background of the
+ * continuation; line 19 (y152..159) is STILL inside the window and
+ * carries the vanilla frame art (BG1 0x25/0x01) → we don't touch it:
+ * the window stays vanilla-exact, the box covers 160..255.
  *
- * Mécanisme (un seul hook dans le jeu, patches.json src/options.c) :
- * Options_HandleInput() case OPTIONS_STATE_MAIN appelle
- * PortOptionsPanel_Frame() en tête. Le panneau :
- *   - dessine ses 5 rangées dans gBG0TilemapBuffer (lignes tuiles
- *     20..23, sous la fenêtre GBA) + une BOX opaque pleine largeur sur
- *     les lignes 20..31 (y160..255 = toute la continuation visible, y
- *     compris la bande de 16 px sur l'écran bas) + DMA BG0 — même
- *     technique que le menu debug (trainer.c) ; texte en tuiles port
- *     192+ (au-delà des 192 tuiles du texte cuit de l'écran, max 148
- *     référencé), palette 0 : idx 1 = blanc, idx 2 = contour, identique
- *     au texte du jeu ;
- *   - recale les entrées 7..11 de gOptionsCursorPositionTable (slots
- *     libres en OPTIONS_STATE_MAIN : le sous-écran EDIT les utilise,
- *     elles sont restaurées à l'entrée EDIT) ;
- *   - consomme A/<-> sur ses rangées (valeur suivante/précédente,
- *     appliquée + persistée Config3DS_Save) et DOWN (déplacement dans
- *     le panneau — le flux vanilla est inerte sur les slots 7..11) ;
- *     UP remonte via vanilla (7-->6), B = sortie vanilla. DOWN@6 ->
- *     entrée du panneau interceptée.
+ * Mechanism (a single hook in the game, patches.json src/options.c):
+ * Options_HandleInput() case OPTIONS_STATE_MAIN calls
+ * PortOptionsPanel_Frame() at the top. The panel:
+ *   - draws its 5 rows into gBG0TilemapBuffer (tile lines
+ *     20..23, under the GBA window) + a full-width opaque BOX over
+ *     lines 20..31 (y160..255 = the whole visible continuation,
+ *     including the 16 px band on the bottom screen) + DMA BG0 — the
+ *     same technique as the debug menu (trainer.c); text in port tiles
+ *     192+ (beyond the 192 tiles of the screen's baked text, max 148
+ *     referenced), palette 0: idx 1 = white, idx 2 = outline,
+ *     identical to the game's text;
+ *   - repositions entries 7..11 of gOptionsCursorPositionTable (free
+ *     slots in OPTIONS_STATE_MAIN: the EDIT subscreen uses them,
+ *     they are restored when entering EDIT);
+ *   - consumes A/<-> on its rows (next/previous value,
+ *     applied + persisted with Config3DS_Save) and DOWN (movement
+ *     inside the panel — the vanilla flow is inert on slots 7..11);
+ *     UP goes back through vanilla (7-->6), B = vanilla exit. DOWN@6 ->
+ *     panel entry intercepted.
  *
- * Rangées (slot curseur 7..11, positions y tuiles 20..24) :
+ * Rows (cursor slot 7..11, tile y positions 20..24):
  *   FILTRE   <NET / LINEAIRE / GRILLE>   gPortConfig.filter
  *   ECRAN    <UPSCALE / PIXEL-PERFECT / STRETCHED>  gPortView (live) + cfg
  *   GYRO     <OFF / ON>                  gPortConfig.gyro (step 5)
  *   SECOUSSE <OFF / ON>                  gPortConfig.rumble (step 5)
  *   SHOWFPS  <OFF / ON>                  gPortConfig.showfps (step 5)
  *
- * Fonte : glyphes 5×7 string-art adaptés de JVPPBPort src/text.c (CC0),
- * convertis en tuiles 4bpp 8×8 à l'init (contour automatique idx2).
- * shortcut: rangées LIMITÉES aux lignes BG 20..29 (continuation visible
- * 160..239 sur l'écran haut, carte 256px) — plus de rangées demandera la
- * composition pixel type jvppb (R3+).
+ * Font: 5×7 string-art glyphs adapted from JVPPBPort src/text.c (CC0),
+ * converted to 8×8 4bpp tiles at init (automatic idx2 outline).
+ * shortcut: rows LIMITED to BG lines 20..29 (visible continuation
+ * 160..239 on the top screen, 256px map) — more rows will require the
+ * jvppb-style pixel composition (R3+).
  */
 
 #include <3ds.h>
@@ -62,10 +63,10 @@
 #include "constants/bg_music.h"
 #include "constants/mem_layout/options.h"
 
-/* Jeu : données de l'écran Options — réplique EXACTE de struct
- * OptionsData (options.c EU L38-64 : définition locale, pas de header)
- * pour des offsets compatibles. Seuls cursorPosition/buttonConfigType/
- * stateMain sont utilisés. */
+/* Game: Options screen data — EXACT replica of struct
+ * OptionsData (options.c EU L38-64: local definition, no header)
+ * for compatible offsets. Only cursorPosition/buttonConfigType/
+ * stateMain are used. */
 struct OptionsData {
     s16 stateMain;
     u16 cursorBlinkToggle;
@@ -93,60 +94,60 @@ struct OptionsData {
     s8 soundTestActive;
 };
 extern EWRAM_DATA struct OptionsData gOptionsData;
-/* Table curseur : en base EU elle est en RAM (le jeu la recopie du ROM
- * Default selon la langue) ; en base US elle est un ROM CONSTANT et le
- * symbole _Default n'existe pas → on ne la touche que sous EU (une
- * écriture ROM planterait, et sur US le hand garde simplement les
- * positions US des slots 7..11, inoffensives). */
+/* Cursor table: in the EU base it lives in RAM (the game copies it
+ * from the ROM Default according to the language); in the US base it
+ * is a ROM CONSTANT and the _Default symbol does not exist → we only
+ * touch it under EU (a ROM write would crash, and on US the hand
+ * simply keeps the US positions of slots 7..11, harmless). */
 extern struct Vector16 gOptionsCursorPositionTable[16];
 #ifdef PORT_BASE_EU
 extern const struct Vector16 gOptionsCursorPositionTable_Default[16];
 #endif
 
-/* États de l'écran Options (options.c, enum local non exporté). */
+/* Options screen states (options.c, local enum, not exported). */
 #define OPT_STATE_MAIN      0
 #define OPT_STATE_BTNCFG_SEL 3
 
-/* Cursor slots des rangées port (libres en OPTIONS_STATE_MAIN : le
- * sous-écran EDIT utilise 7..12, on restaure à l'entrée EDIT). */
+/* Cursor slots for the port rows (free in OPTIONS_STATE_MAIN: the
+ * EDIT subscreen uses 7..12, we restore when entering EDIT). */
 #define PANEL_ROW0 7
 #define PANEL_ROWS 5
-/* Ligne tuile BG0 de chaque rangée (y = 8 * ligne) : DANS la
- * continuation, sous la fenêtre GBA (y160..199). */
+/* BG0 tile line of each row (y = 8 * line): INSIDE the continuation,
+ * under the GBA window (y160..199). */
 static const s16 sRowTileLine[PANEL_ROWS] = { 20, 21, 22, 23, 24 };
-/* Position main-curseur (x = colonne labels vanilla). */
+/* Main-cursor position (x = vanilla label columns). */
 static const struct Vector16 sRowCoords[PANEL_ROWS] = {
     { 24, 160 }, { 24, 168 }, { 24, 176 }, { 24, 184 }, { 24, 192 },
 };
 
-/* Box : toute la continuation visible (lignes tuiles 20..31 = y160..255
- * — 80 px sous la fenêtre sur l'écran haut, plus la bande de 16 px qui
- * franchit la charnière sur l'écran bas). Couvre le fond rose (BG1 tile
- * 0 hors fenêtre) et donne le bandeau jvppb. */
+/* Box: the whole visible continuation (tile lines 20..31 = y160..255
+ * — 80 px below the window on the top screen, plus the 16 px band that
+ * crosses the hinge on the bottom screen). Covers the pink background
+ * (BG1 tile 0 outside the window) and provides the jvppb banner. */
 #define BOX_FIRST_LINE 20
 #define BOX_LAST_LINE  31
 
-/* Début colonne de la valeur (label = cols 3..11, valeur = cols 12..31).
- * La zone valeur n'a pas besoin de vidage spécifique : PanelBox() vient
- * de repeindre toute la ligne, les glyphes obsolètes disparaissent avec
- * (bug 3.1 — un vidage en tuile 31 laissait transparaître le rose). */
+/* Start of the value column (label = cols 3..11, value = cols 12..31).
+ * The value area needs no specific clearing: PanelBox() has just
+ * repainted the whole line, stale glyphs disappear with it
+ * (bug 3.1 — a clear to tile 31 let the pink show through). */
 
-/* Tuiles port : index de départ (le texte cuit de l'écran occupe
- * 0..191 — 6 MEM_SIZE_OF_TILE_ROW DMA ; max référencé 148). */
+/* Port tiles: start index (the screen's baked text occupies
+ * 0..191 — 6 MEM_SIZE_OF_TILE_ROW DMA; max referenced 148). */
 #define FONT_BASE_TILE 192
-#define FONT_TILE_COUNT 97 /* ASCII 32..127 (96 slots) + case pleine */
-/* Case pleine (idx 2 = couleur du contour du texte) : fond de la box,
- * OPAQUE — contrairement à la tuile vierge 31 du jeu, qui laisse le
- * fond rose de BG1 passer sous la fenêtre. */
+#define FONT_TILE_COUNT 97 /* ASCII 32..127 (96 slots) + full cell */
+/* Full cell (idx 2 = the text outline color): the box background,
+ * OPAQUE — unlike the game's blank tile 31, which lets BG1's pink
+ * background show through under the window. */
 #define BOX_TILE (FONT_BASE_TILE + 96)
 
-/* Destination VRAM : charbase 1 (BG0) au-delà du texte cuit. */
+/* VRAM destination: charbase 1 (BG0) beyond the baked text. */
 #define FONT_VRAM_DST (BG_VRAM_ADDR_OPTIONS_TEXT_TILES + FONT_BASE_TILE * 32)
 
 /* ---------------------------------------------------------------------
- * Fonte — glyphes string-art (JVPPBPort src/text.c, CC0) + '<' '>'.
- * 7 lignes de 5 px ; converties en tuiles 8×8 (idx1=blanc, contour
- * idx2 auto) à la première frame.
+ * Font — string-art glyphs (JVPPBPort src/text.c, CC0) + '<' '>'.
+ * 7 rows of 5 px; converted to 8×8 tiles (idx1=white, automatic
+ * idx2 outline) on the first frame.
  * --------------------------------------------------------------------- */
 struct Glyph {
     char c;
@@ -198,37 +199,37 @@ static const struct Glyph sGlyphs[] = {
 };
 
 static u8 sFontTiles[FONT_TILE_COUNT * 32];
-static u8 sCharToTile[96]; /* ASCII 32..127 -> tuile relative, 0xFF = rien */
+static u8 sCharToTile[96]; /* ASCII 32..127 -> relative tile, 0xFF = none */
 static int sFontBuilt;
 
-/* Convertit les glyphes en tuiles 4bpp 8×8 + contour (idx2 autour des
- * pixels idx1), et remplit la table char->tuile. */
+/* Converts glyphs to 4bpp 8×8 tiles + outline (idx2 around the
+ * idx1 pixels), and fills the char->tile table. */
 static void BuildFont(void) {
     int i, x, y;
-    u8 px[FONT_TILE_COUNT][8][8]; /* index par pixel, 0 = transparent */
+    u8 px[FONT_TILE_COUNT][8][8]; /* per-pixel index, 0 = transparent */
 
     memset(sCharToTile, 0xFF, sizeof(sCharToTile));
     memset(px, 0, sizeof(px));
     for (i = 0; i < (int)(sizeof(sGlyphs) / sizeof(sGlyphs[0])); i++) {
         const struct Glyph *g = &sGlyphs[i];
-        int tile = i; /* tuile relative = index dans la table */
+        int tile = i; /* relative tile = index in the table */
 
         if (g->c >= 'a' && g->c <= 'z')
-            sCharToTile[g->c - 'a' + 'A' - 32] = tile; /* maj forcée */
+            sCharToTile[g->c - 'a' + 'A' - 32] = tile; /* forced uppercase */
         else if ((unsigned)(g->c - 32) < 96)
             sCharToTile[g->c - 32] = tile;
         for (y = 0; y < 7; y++) {
             for (x = 0; g->rows[y][x]; x++) {
                 if (g->rows[y][x] == '#' && x < 8)
-                    px[tile][y + 1][x + 1] = 1; /* marge 1px pour contour */
+                    px[tile][y + 1][x + 1] = 1; /* 1px margin for the outline */
             }
         }
     }
-    /* Contour, puis FOND OPAQUE : une tuile de texte ne doit jamais
-     * rester transparente — sinon, sur la box unie, c'est le backdrop
-     * rose (palette0 idx0) qui transparaît entre les glyphes. On
-     * remplit donc tout le reste avec idx2 (couleur de la box) : le
-     * contour devient invisible, mais le texte reste blanc net. */
+    /* Outline, then OPAQUE BACKGROUND: a text tile must never stay
+     * transparent — otherwise, on the flat box, the pink backdrop
+     * (palette0 idx0) shows through between the glyphs. So we fill
+     * everything else with idx2 (the box color): the outline becomes
+     * invisible, but the text stays crisp white. */
     for (i = 0; i < (int)(sizeof(sGlyphs) / sizeof(sGlyphs[0])); i++) {
         for (y = 0; y < 8; y++) {
             for (x = 0; x < 8; x++) {
@@ -251,11 +252,11 @@ static void BuildFont(void) {
             }
         }
     }
-    /* Case pleine de la box (dernière tuile) : idx 2 = couleur du
-     * contour du texte, donc lisible sur l'art vanilla. */
+    /* Full box cell (last tile): idx 2 = the text outline color, so
+     * readable on the vanilla art. */
     memset(px[FONT_TILE_COUNT - 1], 2, sizeof(px[FONT_TILE_COUNT - 1]));
 
-    /* Paquet 4bpp : deux pixels par octet (nibble bas = gauche). */
+    /* 4bpp packing: two pixels per byte (low nibble = left). */
     for (i = 0; i < FONT_TILE_COUNT; i++) {
         u8 *dst = &sFontTiles[i * 32];
         int row;
@@ -269,9 +270,9 @@ static void BuildFont(void) {
     sFontBuilt = 1;
 }
 
-/* Écrit une chaîne en tuiles port à (col,line) du buffer BG0. Caractère
- * inconnu = case de box (jamais la tuile vierge 31, qui serait
- * transparente sur le rose du backdrop). */
+/* Writes a string in port tiles at (col,line) of the BG0 buffer.
+ * Unknown character = box cell (never blank tile 31, which would be
+ * transparent over the pink backdrop). */
 static void PanelText(int col, int line, const char *s) {
     u16 *cell = &gBG0TilemapBuffer[line * 32 + col];
     for (; *s; s++, cell++) {
@@ -280,18 +281,19 @@ static void PanelText(int col, int line, const char *s) {
     }
 }
 
-/* Valeurs affichées. */
+/* Displayed values. */
 static const char *const sFilterNames[] = { "NET", "LINEAIRE", "GRILLE" };
-/* Modes ECRAN (R2 §1.1 + partie 3 board) : ordre = valeurs PORT_VIEW_*
- * du présentateur. 3 = GBA+ (board : haut caméra GBA, bas écran bonus). */
+/* ECRAN modes (R2 §1.1 + board part 3): order = the presenter's
+ * PORT_VIEW_* values. 3 = GBA+ (board: top GBA camera, bottom bonus
+ * screen). */
 static const char *const sViewNames[] = { "ACTUEL", "PIXEL-PERFECT",
                                           "STRETCHED", "GBA+" };
 static const char *const sOnOff[] = { "OFF", "ON" };
 
-/* Fond de la box : lignes 20..31 pleines, pleine largeur — couvre le
- * fond rose (BG1 hors fenêtre) et survit à la sortie du panneau.
- * C'est aussi le vidage des valeurs (bug 3.1) : la ligne est repeinte
- * entière à chaque frame, plus aucun glyphe obsolète. */
+/* Box background: full lines 20..31, full width — covers the pink
+ * background (BG1 outside the window) and survives the panel exit.
+ * It is also the clearing of values (bug 3.1): the line is repainted
+ * whole each frame, no stale glyph remains. */
 static void PanelBox(void) {
     int line, col;
     for (line = BOX_FIRST_LINE; line <= BOX_LAST_LINE; line++) {
@@ -301,7 +303,7 @@ static void PanelBox(void) {
     }
 }
 
-/* Dessine les 5 rangées + recale la table curseur ; DMA BG0. */
+/* Draws the 5 rows + repositions the cursor table; DMA BG0. */
 static void PanelDraw(void) {
 #ifdef PORT_BASE_EU
     int i;
@@ -332,15 +334,16 @@ static void PanelDraw(void) {
               MEM_SIZE_OF_TILEMAP_256_BY_256);
 }
 
-/* Efface le texte du panneau en gardant la box (entrée EDIT / sous-
- * écrans BGM-SE) : la continuation ne retombe jamais en fond rose. */
+/* Clears the panel text while keeping the box (entering EDIT / BGM-SE
+ * subscreens): the continuation never falls back to the pink
+ * background. */
 static void PanelClear(void) {
     PanelBox();
     DmaCopy16(3, gBG0TilemapBuffer, BG_VRAM_ADDR_OPTIONS_BG0_TILEMAP,
               MEM_SIZE_OF_TILEMAP_256_BY_256);
 }
 
-/* Change une valeur (+1/-1), l'applique, la persiste. */
+/* Changes a value (+1/-1), applies it, persists it. */
 static void PanelCycle(int row, int dir) {
     switch (row) {
     case 0:
@@ -374,24 +377,24 @@ static void PanelCycle(int row, int dir) {
 
 /* ---------------------------------------------------------------------
  * PortOptionsPanel_Frame — hook patches.json (case OPTIONS_STATE_MAIN).
- * 1 = touche consommée (vanilla court-circuité), 0 = vanilla continue.
+ * 1 = key consumed (vanilla short-circuited), 0 = vanilla continues.
  * --------------------------------------------------------------------- */
 int PortOptionsPanel_Frame(void) {
     int cur = gOptionsData.cursorPosition;
 
-    /* Canvas 2 écrans forcé sur tout l'écran Options (R2 §1.2) : le
-     * panneau est donc toujours dessiné, plus de gate sur la vue. */
+    /* 2-screen canvas forced over the whole Options screen (R2 §1.2):
+     * the panel is therefore always drawn, no more gate on the view. */
     PanelDraw();
 
-    /* Sous la box vanilla : DOWN@6 entre dans le panneau (UP@7 -> 6 est
-     * déjà correct dans le flux vanilla). */
+    /* Below the vanilla box: DOWN@6 enters the panel (UP@7 -> 6 is
+     * already correct in the vanilla flow). */
     if (cur == 6 && JOY_NEW(DPAD_DOWN)) {
         m4aSongNumStart(SE_MENU_MOVE);
         gOptionsData.cursorPosition = PANEL_ROW0;
         return 1;
     }
-    /* EDIT vanilla (A@6) : le sous-écran réutilise les slots 7..12 —
-     * restaurer la table, effacer nos cellules, puis séquence vanilla. */
+    /* Vanilla EDIT (A@6): the subscreen reuses slots 7..12 —
+     * restore the table, clear our cells, then the vanilla sequence. */
     if (cur == 6 && JOY_NEW(A_BUTTON)) {
 #ifdef PORT_BASE_EU
         int i;
@@ -407,13 +410,13 @@ int PortOptionsPanel_Frame(void) {
         gOptionsData.stateMain = OPT_STATE_BTNCFG_SEL;
         return 1;
     }
-    /* A sur les rangées vanilla 0..5 : un sous-écran (BGM/SE) va prendre
-     * la main (stateMain != MAIN -> hook plus appelé) — vider le
-     * panneau avant, puis laisser vanilla traiter. */
+    /* A on the vanilla rows 0..5: a subscreen (BGM/SE) is about to
+     * take over (stateMain != MAIN -> hook no longer called) — clear
+     * the panel first, then let vanilla handle it. */
     if (cur < PANEL_ROW0 && cur != 6 && JOY_NEW(A_BUTTON))
         PanelClear();
     if (cur < PANEL_ROW0 || cur >= PANEL_ROW0 + PANEL_ROWS)
-        return 0; /* rangées vanilla : flux vanilla */
+        return 0; /* vanilla rows: vanilla flow */
 
     {
         int row = cur - PANEL_ROW0;
@@ -433,9 +436,10 @@ int PortOptionsPanel_Frame(void) {
             return 1;
         }
         if (JOY_NEW(DPAD_DOWN)) {
-            /* Le flux vanilla est inerte sur les slots 7..10 en STATE_MAIN
-             * (cursorPosition++ borné à <6) : DOWN y est déplacé ici.
-             * UP remonte bien via vanilla (7-->6), B sort via vanilla. */
+            /* The vanilla flow is inert on slots 7..10 in STATE_MAIN
+             * (cursorPosition++ capped at <6): DOWN is moved here.
+             * UP does go back through vanilla (7-->6), B exits through
+             * vanilla. */
             if (row < PANEL_ROWS - 1) {
                 m4aSongNumStart(SE_MENU_MOVE);
                 gOptionsData.cursorPosition++;
@@ -443,5 +447,5 @@ int PortOptionsPanel_Frame(void) {
             return 1;
         }
     }
-    return 0; /* UP/B : flux vanilla (UP 7->6 OK, B sort de l'écran) */
+    return 0; /* UP/B: vanilla flow (UP 7->6 OK, B leaves the screen) */
 }

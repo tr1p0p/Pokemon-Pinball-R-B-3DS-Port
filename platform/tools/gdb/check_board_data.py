@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""check_board_data.py — validateur de la chaîne split BG (couche données).
+"""check_board_data.py — validator for the split BG chain (data layer).
 
-Compare, cellule par cellule, l'affichage attendu (art du jeu + flips de
-l'entry d'origine) avec l'affichage réel (pool[entry] + flips de l'entry
-encodée), pour les 4 bandes/régions. Exit 1 si divergence = la couche
-données produit du bruit (les deux renderers lisent la même entrée, un
-diff PPU-vs-GPU ne peut pas voir ce bug).
+Compares, cell by cell, the expected display (game art + flips of the
+original entry) with the actual display (pool[entry] + flips of the
+encoded entry), for the 4 bands/regions. Exit 1 on divergence = the data
+layer produces noise (both renderers read the same entry, a PPU-vs-GPU
+diff cannot see this bug).
 
-Usage : check_board_data.py [dump_dir=/tmp/opencode/dumps]
+Usage: check_board_data.py [dump_dir=/tmp/opencode/dumps]
 
-Invariants vérifiés au passage :
-  - sOrig3 = motif de wrap ((d+10)%22)*32+c (rows 0..55), 0 au-delà ;
-  - sOrig1 = idx >= 704 partout ;
-  - indices encodés < pool count de la bande ;
-  - palettes (bits 15..12) identiques entrée d'origine <-> encodée.
+Invariants checked along the way:
+  - sOrig3 = wrap pattern ((d+10)%22)*32+c (rows 0..55), 0 beyond;
+  - sOrig1 = idx >= 704 everywhere;
+  - encoded indices < pool count of the band;
+  - palettes (bits 15..12) identical original entry <-> encoded.
 
 Stride sPage[band] = POOL_MAX_TILES * 32 = 1023 * 32 = 0x7FE0.
 """
@@ -59,7 +59,7 @@ def load(d):
 
 
 def expected_art(d, e, row, col):
-    """Art du jeu (Buffer/Alt ou sBg1Src) avec les flips de l'entry d'origine."""
+    """Game art (Buffer/Alt or sBg1Src) with the flips of the original entry."""
     h, v = (e >> 10) & 1, (e >> 11) & 1
     if row < BOARD_ROWS:
         buf = d["bbuf"] if row < 32 else d["balt"]
@@ -119,13 +119,13 @@ def main():
                                 (e0 >> 11) & 1,
                             )
                     act, idx = actual_art(d, band * POOL_STRIDE, e1)
-                    # vérif pool count : idx >= 1023 = hors bornes connues
+                    # pool count check: idx >= 1023 = outside known bounds
                     if idx >= 1023:
                         oob += 1
                     if exp != act:
                         bad += 1
     print(
-        f"cells: {bad}/{total} divergentes | pal diff={pal_bad} | oob={oob}"
+        f"cells: {bad}/{total} diverging | pal diff={pal_bad} | oob={oob}"
     )
     return 1 if (bad or pal_bad or oob or bad3 or bad1) else 0
 

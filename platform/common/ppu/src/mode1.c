@@ -347,15 +347,15 @@ static bool mode1_is_second_target(uint16_t bldcnt, int layer_id) {
 }
 
 static uint32_t mode1_alpha_blend(uint32_t top_abgr, uint32_t bottom_abgr, int eva, int evb) {
-    /* DIVERGENCE TMC (port Pinball) — blend en domaine 8 bits.
-     * La version TMC replaçait le calcul sur 5 bits (>>3 puis >>4 puis <<3),
-     * fidèle GBATEK. Or l'oracle mGBA blend APRÈS expansion 8 bits :
-     * mesures 2026-10-27 (field select, B3) port 120,80,40 vs oracle
-     * 127,86,41 = exactement (a*eva+b*evb)>>4 avec les valeurs étendues
+    /* DIVERGENCE TMC (Pinball port) — blending in the 8-bit domain.
+     * The TMC version redid the computation on 5 bits (>>3 then >>4 then <<3),
+     * faithful to GBATEK. But the mGBA oracle blends AFTER 8-bit expansion:
+     * measurements 2026-10-27 (field select, B3) port 120,80,40 vs oracle
+     * 127,86,41 = exactly (a*eva+b*evb)>>4 with the expanded values
      * ((123*8+131*8)>>4=127 ; (82*8+90*8)>>4=86 ; (41+41)>>1=41).
-     * mGBA fait foi (docs/PIEGES.md : le point de référence est l'émulateur).
-     * eva/evb déjà bornés 0..16 par l'appelant ⇒ somme ≤ 255 après >>4,
-     * pas de clamp nécessaire. */
+     * mGBA is authoritative (docs/PIEGES.md: the reference point is the emulator).
+     * eva/evb already bounded 0..16 by the caller ⇒ sum ≤ 255 after >>4,
+     * no clamp needed. */
     int out_r = (int)((top_abgr >> 0u) & 0xFFu) * eva
               + (int)((bottom_abgr >> 0u) & 0xFFu) * evb;
     int out_g = (int)((top_abgr >> 8u) & 0xFFu) * eva
@@ -554,11 +554,11 @@ uint32_t virtuappu_mode1_rgb555_to_abgr8888(uint16_t color) {
     uint8_t r5 = (uint8_t)(color & 0x1Fu);
     uint8_t g5 = (uint8_t)((color >> 5u) & 0x1Fu);
     uint8_t b5 = (uint8_t)((color >> 10u) & 0x1Fu);
-    /* DIVERGENCE TMC (port Pinball) : expansion 5->8 bits = (v<<3)|(v>>2),
-     * la formule exacte de mGBA (oracle Phase B) — le <<3 seul laisse v>>2
-     * sur chaque canal : tout pixel non nul divergeait (~91% des pixels,
-     * mesures 2026-10-27 delta = v>>2 par canal). La LUT LCD (gamma) reste
-     * disponible via set_color_correction mais n'est PAS la ref mGBA. */
+    /* DIVERGENCE TMC (Pinball port): 5->8 bit expansion = (v<<3)|(v>>2),
+     * mGBA's exact formula (oracle Phase B) — the lone <<3 leaves v>>2 off
+     * on every channel: every non-zero pixel diverged (~91% of pixels,
+     * measurements 2026-10-27 delta = v>>2 per channel). The LCD (gamma) LUT
+     * stays available via set_color_correction but is NOT the mGBA reference. */
     uint8_t r = mode1_color_correction ? mode1_gba_lcd_lut[r5] : (uint8_t)((r5 << 3u) | (r5 >> 2u));
     uint8_t g = mode1_color_correction ? mode1_gba_lcd_lut[g5] : (uint8_t)((g5 << 3u) | (g5 >> 2u));
     uint8_t b = mode1_color_correction ? mode1_gba_lcd_lut[b5] : (uint8_t)((b5 << 3u) | (b5 >> 2u));
@@ -3187,15 +3187,15 @@ void virtuappu_mode1_render_frame(const PPUMemory* ppu) {
      *      through the override. */
     static uint8_t io_snapshots[MODE1_GBA_HEIGHT][MODE1_RENDER_IO_SNAPSHOT_SIZE];
 
-    /* PORT (divergence TMC documentee) : les 7 tableaux qui suivent
-     * etaient des variables LOCALES de cette fonction. En pile cela
-     * represent ~5,1 Ko a MODE1_GBA_HEIGHT=232 (vs 3,5 Ko a 160),
-     * empiles AU-DESSUS de la pile du jeu decompile sur la meme thread,
-     * sans mesure fiable de la profondeur maximale. En statique (.bss),
-     * le cout est nul en risque ici : rendu mono-thread (#pragma omp
-     * ignore sans -fopenmp, pas de branche TMC_3DS), aucune recursion,
-     * et les valeurs sont reecrites pour les lignes [0, frame_height)
-     * avant chaque lecture. */
+    /* PORT (documented TMC divergence): the 7 arrays below were
+     * LOCAL variables of this function. On the stack they
+     * represent ~5.1 KB at MODE1_GBA_HEIGHT=232 (vs 3.5 KB at 160),
+     * pushed ON TOP of the decompiled game's stack on the same thread,
+     * with no reliable measure of the maximum depth. In static (.bss),
+     * the cost is zero with no risk here: single-threaded rendering (#pragma omp
+     * ignored without -fopenmp, no TMC_3DS branch), no recursion,
+     * and the values are rewritten for lines [0, frame_height)
+     * before every read. */
     static uint16_t per_line_dispcnt[MODE1_GBA_HEIGHT];
 
     /* Affine BG2 carries an internal reference point across scanlines (#132).

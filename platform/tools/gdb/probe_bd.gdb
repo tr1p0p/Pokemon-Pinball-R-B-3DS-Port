@@ -1,4 +1,4 @@
-# probe_bd.gdb — état board (post-run B3)
+# probe_bd.gdb — board state (post-run B3)
 target remote 127.0.0.1:34567
 set $gm = 0x008326f8
 printf "mainState=%d subState=%d selectedField=%d\n", (int)*(unsigned char*)($gm+0), (int)*(unsigned char*)($gm+1), (int)*(unsigned char*)($gm+2)

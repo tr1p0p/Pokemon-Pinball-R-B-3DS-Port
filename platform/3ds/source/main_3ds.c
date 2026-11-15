@@ -1,34 +1,34 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Point d'entrée 3DS.
+ * 3DS entry point.
  *
- * Rôle : initialiser la plateforme, puis lancer le jeu. La boucle
- * principale du jeu (AgbMain) est infinie : chaque itération passe par
- * Port_FrameHook(), qui fait tout le travail de plateforme — présentation,
- * horloge, entrées, interruptions GBA simulées (cf. game_loop.c).
+ * Role: initialize the platform, then start the game. The game's main
+ * loop (AgbMain) is infinite: each iteration goes through
+ * Port_FrameHook(), which does all the platform work — presentation,
+ * clock, inputs, simulated GBA interrupts (see game_loop.c).
  *
- * POURQUOI UN SEUL APPEL
- * ----------------------
- * AgbMain() (code décompilé) a une boucle infinie bornée par
- * Port_FrameHook(), inséré en fin d'itération (patch dans
- * platform/common/port/patches.json). Ce point est atteint APRÈS que le
- * jeu a écrit ses registres d'affichage : c'est donc le bon moment pour
- * présenter l'image — et c'est Port_FrameHook() qui le fait, sous la
- * pile du jeu. main() ne reprend la main que sur demande de sortie
- * (menu HOME), par longjmp depuis Port_FrameHook().
+ * WHY A SINGLE CALL
+ * -----------------
+ * AgbMain() (decompiled code) has an infinite loop bounded by
+ * Port_FrameHook(), inserted at the end of each iteration (patch in
+ * platform/common/port/patches.json). This point is reached AFTER the
+ * game has written its display registers: so it is the right moment to
+ * present the frame — and Port_FrameHook() does it, under the game's
+ * stack. main() only regains control on an exit request (HOME menu),
+ * by longjmp from Port_FrameHook().
  *
- * VBlankIntrWait() est une ATTENTE TEMPORELLE (gspWaitForVBlank côté
- * 3DS), pas un rendez-vous avec la présentation. Voir
- * platform/common/port/frame_sync.h pour le raisonnement.
+ * VBlankIntrWait() is a TIMED WAIT (gspWaitForVBlank on the 3DS side),
+ * not a rendezvous with presentation. See
+ * platform/common/port/frame_sync.h for the reasoning.
  *
- * ORDRE D'UNE FRAME (tout dans Port_FrameHook, fin de frame de jeu)
- *   1. Platform_PresentFrame()     — rasterisation du PPU + affichage
- *   2. Platform_IncrementFrameCounter() — avance l'horloge du jeu
- *   3. Platform_PumpServices()     — VBlank 3DS + touches + APT
- *   4. Port_IntrMain_*             — interruptions GBA de la frame
- *                                     suivante (BeginFrame/VBlank/VCount)
+ * ORDER OF A FRAME (all in Port_FrameHook, end of game frame)
+ *   1. Platform_PresentFrame()     — PPU rasterization + display
+ *   2. Platform_IncrementFrameCounter() — advances the game clock
+ *   3. Platform_PumpServices()     — 3DS VBlank + keys + APT
+ *   4. Port_IntrMain_*             — GBA interrupts of the next frame
+ *                                    (BeginFrame/VBlank/VCount)
  */
 
 #include <3ds.h>
@@ -37,7 +37,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "main.h" /* struct SaveData (offsets de validation .sav) */
+#include "main.h" /* struct SaveData (.sav validation offsets) */
 
 #include "port/platform.h"
 #include "port/frame_sync.h"
@@ -45,16 +45,16 @@
 #include "lang_select.h"
 #include "config_3ds.h"
 
-/* SRAM émulé (platform/common/port/gba_ram.c) ; le jeu y accède via le
- * patch SRAM -> gPortSram. Taille explicite = celle de gba_ram.c. */
+/* Emulated SRAM (platform/common/port/gba_ram.c) ; the game reaches it
+ * through the SRAM -> gPortSram patch. Explicit size = same as gba_ram.c. */
 extern u8 gPortSram[0x10000];
 
-/* Signature de sauvegarde du jeu ("POKEPINAGB", data/rom_2.s). */
+/* Game save signature ("POKEPINAGB", data/rom_2.s). */
 extern const u8 gSaveFileSignature[10];
 
-/* Une copie de sauvegarde est-elle valide ? Miroir exact de
- * LoadSaveDataFromSram (save.c) : signature + checksum 16 bits (somme des
- * u16 de la struct, checksum inclus) qui plie à 0xFFFF. */
+/* Is a save copy valid? Exact mirror of
+ * LoadSaveDataFromSram (save.c): signature + 16-bit checksum (sum of the
+ * struct's u16s, checksum included) that wraps to 0xFFFF. */
 static bool16 savCopyIsValid(const u8 *copy) {
     if (memcmp(copy + offsetof(struct SaveData, signature),
                gSaveFileSignature, sizeof(gSaveFileSignature)) != 0)
@@ -62,36 +62,36 @@ static bool16 savCopyIsValid(const u8 *copy) {
     u32 checksum = 0;
     for (size_t off = 0; off < sizeof(struct SaveData); off += 2) {
         u16 word;
-        memcpy(&word, copy + off, sizeof(word)); /* lecture sûre non alignée */
+        memcpy(&word, copy + off, sizeof(word)); /* safe unaligned read */
         checksum += word;
     }
     checksum = (checksum & 0xFFFF) + (checksum >> 16);
     return checksum == 0xFFFF;
 }
 
-/* Charge une sauvegarde utilisateur dans le SRAM émulé AVANT AgbMain.
- * Valide AVANT injection (handoff §3 : jamais d'injection muette).
- * La validation est LAYOUT-AGNOSTIC : offsetof(struct SaveData,
- * signature) et sizeof(struct SaveData) sont calculés par le compilateur
- * selon la base — un build us accepte le format US (@0x268), un build eu
- * accepte le format EU (@0x26C, stride 0x2A0 identique, save.c EU =
- * save.c US + `language = LANGUAGE_UNSET`). L'autre format (ou fichier
- * corrompu) = log + boot normal, SRAM remis à zéro. Le jeu re-valide
- * ensuite lui-même (save.c) et rejette ce qui reste.
- * Emplacement : sdmc:/3ds/pinball.sav (côté émulateur :
+/* Load a user save into the emulated SRAM BEFORE AgbMain.
+ * Validate BEFORE injection (handoff §3: never a silent injection).
+ * The validation is LAYOUT-AGNOSTIC: offsetof(struct SaveData,
+ * signature) and sizeof(struct SaveData) are computed by the compiler
+ * per base — a us build accepts the US format (@0x268), a eu build
+ * accepts the EU format (@0x26C, same stride 0x2A0, save.c EU =
+ * save.c US + `language = LANGUAGE_UNSET`). The other format (or a
+ * corrupt file) = log + normal boot, SRAM zeroed. The game then
+ * re-validates itself (save.c) and rejects whatever remains.
+ * Location: sdmc:/3ds/pinball.sav (emulator side:
  * ~/.local/share/azahar-emu/sdmc/3ds/pinball.sav).
- * shortcut: copie à froid à chaque boot, la persistance réelle des
- * écritures du jeu (gPortSram = RAM seule) reste à faire (P1). */
+ * shortcut: cold copy on every boot, the real persistence of the game's
+ * writes (gPortSram = RAM only) is still to do (P1). */
 static void loadUserSav(void) {
-    archiveMountSdmc(); /* monte sdmc: (ignoré si déjà monté) */
+    archiveMountSdmc(); /* mounts sdmc: (ignored if already mounted) */
     FILE *f = fopen("sdmc:/3ds/pinball.sav", "rb");
     if (f == NULL)
         return;
     size_t n = fread(gPortSram, 1, sizeof(gPortSram), f);
     fclose(f);
 
-    /* Le jeu accepte l'une OU l'autre des 2 copies (save.c, stride 0x2A0) :
-     * même règle ici. */
+    /* The game accepts EITHER of the 2 copies (save.c, stride 0x2A0) :
+     * same rule here. */
     int validCopy = -1;
     for (int copyNum = 0; copyNum < 2; copyNum++) {
         if (savCopyIsValid(gPortSram + 0x4 + copyNum * 0x2A0)) {
@@ -100,57 +100,56 @@ static void loadUserSav(void) {
         }
     }
     if (validCopy < 0) {
-        /* Refus propre : SRAM à zéro = boot normal (menu « no save »).
-         * Diagnostic de format aux DEUX offsets (US @0x268 / EU @0x26C). */
+        /* Clean refusal: SRAM at zero = normal boot (menu "no save").
+         * Format diagnostics at BOTH offsets (US @0x268 / EU @0x26C). */
         int isUs = memcmp(gPortSram + 0x268, gSaveFileSignature,
                           sizeof(gSaveFileSignature)) == 0;
         int isEu = memcmp(gPortSram + 0x26C, gSaveFileSignature,
                           sizeof(gSaveFileSignature)) == 0;
-        printf("sav: %u octets REJETES (%s) — boot sans injection\n",
-               (unsigned)n, isEu ? "format EU" : isUs ? "format US" : "signature ou checksum");
+        printf("sav: %u bytes REJECTED (%s) — boot without injection\n",
+               (unsigned)n, isEu ? "format EU" : isUs ? "format US" : "signature or checksum");
         memset(gPortSram, 0, sizeof(gPortSram));
         return;
     }
-    printf("sav: %u octets charges (format US valide, copie %d)\n",
+    printf("sav: %u bytes loaded (valid US format, copy %d)\n",
            (unsigned)n, validCopy + 1);
 }
 
-/* gPortFrameCounter (l'horloge du jeu) est défini dans platform_3ds.c,
- * qui gère aussi l'attente VBlankIntrWait() et les services APT. */
+/* gPortFrameCounter (the game clock) is defined in platform_3ds.c,
+ * which also handles the VBlankIntrWait() wait and the APT services. */
 
-/* --- Initialisation --------------------------------------------------- */
+/* --- Initialization ------------------------------------------------------ */
 static void initSystem(void) {
-    /* gfxInitDefault() initialise à la fois le service GSP (affichage) et
-     * la console. L'ordre importe : les bibliothèques doivent être
-     * initialisées AVANT toute allocation de ressource (cf. PRATIQUES.md,
-     * règle P2). */
+    /* gfxInitDefault() initializes both the GSP service (display) and
+     * the console. Order matters: libraries must be initialized BEFORE
+     * any resource allocation (see PRATIQUES.md, rule P2). */
     gfxInitDefault();
 
-    /* Service APT : indispensable pour que le jeu puisse être mis en
-     * veille et que le menu HOME fonctionne. aptMainLoop() renvoie faux
-     * quand l'application doit se terminer. */
+    /* APT service: required so the game can be put to sleep and the
+     * HOME menu works. aptMainLoop() returns false when the application
+     * must terminate. */
     aptInit();
 
-    /* Le tactile n'est PAS utilisé (décision D9 : le jeu se joue avec
-     * deux touches, et le tactile de l'écran bas est réservé au
-     * comportement "par défaut" de la 3DS). On n'initialise donc pas le
-     * service de toucher, et on n'active pas non plus l'accéléromètre
-     * ni le gyroscope : le gyroscope est une option (Axe 6) que le
-     * joueur active explicitement. */
+    /* The touchscreen is NOT used (decision D9: the game is played with
+     * two buttons, and the bottom screen's touch surface is reserved for
+     * the 3DS's "default" behavior. So we do not initialize the
+     * touch service, and we do not enable the accelerometer
+     * nor the gyroscope either: the gyroscope is an option (Axis 6) that
+     * the player enables explicitly. */
 }
 
-/* --- Boucle principale ------------------------------------------------ */
+/* --- Main loop ----------------------------------------------------------- */
 static void mainLoop(void) {
-    /* Un SEUL appel : AgbMain() démarre la boucle infinie du jeu.
-     * Chaque itération de SA boucle passe par Port_FrameHook()
-     * (platform/common/port/game_loop.c) qui présente l'image,
-     * synchronise l'horloge, lit les entrées et simule les
-     * interruptions GBA — sous la pile du jeu, donc sans suspension
-     * ni restauration de contexte (l'ancien relais setjmp/longjmp
-     * écrasait la pile du jeu et plantait en PC=0 — voir game_loop.c).
+    /* ONE single call: AgbMain() starts the game's infinite loop.
+     * Each iteration of ITS loop goes through Port_FrameHook()
+     * (platform/common/port/game_loop.c) which presents the frame,
+     * synchronizes the clock, reads inputs and simulates the
+     * GBA interrupts — under the game's stack, so with no suspension
+     * nor context restoration (the old setjmp/longjmp relay
+     * overwrote the game's stack and crashed at PC=0 — see game_loop.c).
      *
-     * Ce appel ne retourne que sur demande de sortie (menu HOME),
-     * par longjmp depuis Port_FrameHook. */
+     * This call only returns on an exit request (HOME menu),
+     * by longjmp from Port_FrameHook. */
     Platform_RunGameFrame();
 }
 
@@ -160,41 +159,41 @@ int main(int argc, char** argv) {
 
     initSystem();
 
-    /* romfs d'abord : l'écran de sélection et le chargeur lisent les packs.
-     * romfsInit peut échouer (build sans packs) : le chargeur le signale
-     * et garde l'anglais embarqué. */
+    /* romfs first: the selection screen and the loader read the packs.
+     * romfsInit can fail (build without packs): the loader reports it
+     * and keeps the built-in English. */
     romfsInit();
 
-    /* Choix de langue (avant intro/jeu, à chaque boot) : curseur initial =
-     * langue système ; EN = repli US natif (la décompilation US prime,
-     * aucun pack lu). */
+    /* Language choice (before intro/game, on every boot): initial cursor =
+     * system language; EN = native US fallback (the US decompilation wins,
+     * no pack read). */
     u8 sysLang = CFG_LANGUAGE_EN;
     if (R_SUCCEEDED(cfguInit())) {
         CFGU_GetSystemLanguage(&sysLang);
         cfguExit();
     }
 #ifdef PORT_BASE_EU
-    /* Base EU (S3) : pas d'écran ni de packs — le jeu a son propre écran
-     * de langue natif (language_select.c, première boot save language=99)
-     * et lit ses données 5 langues directement depuis l'arbre EU. */
+    /* EU base (S3): no screen and no packs — the game has its own native
+     * language screen (language_select.c, first boot save language=99)
+     * and reads its 5-language data straight from the EU tree. */
 #else
     Port_LangDataLoad(LangSelect_Run(Port_LangIndexFromSystem(sysLang)));
 #endif
 
-    /* Sauvegarde utilisateur (optionnelle) : sdmc:/3ds/pinball.sav —
-     * dex complet, high scores, etc. voir loadUserSav() ci-dessus. */
+    /* User save (optional): sdmc:/3ds/pinball.sav —
+     * full dex, high scores, etc. see loadUserSav() above. */
     loadUserSav();
 
-    /* Options 3DS persistantes (R2) : sdmc:/3ds/pinball.cfg — avant
-     * Platform_Init (présentation posée dès la 1re frame). En build
-     * debug, pinball_debug.cfg reste prioritaire (lu plus tard). */
+    /* Persistent 3DS options (R2): sdmc:/3ds/pinball.cfg — before
+     * Platform_Init (presentation settled from the 1st frame). In a
+     * debug build, pinball_debug.cfg stays priority (read later). */
     Config3DS_Load();
 
     Platform_Init();
     mainLoop();
 
     Platform_Shutdown();
-    romfsExit(); /* parité TMC : démonter le romfs même absent */
+    romfsExit(); /* TMC parity: unmount the romfs even if absent */
     gfxExit();
     return 0;
 }

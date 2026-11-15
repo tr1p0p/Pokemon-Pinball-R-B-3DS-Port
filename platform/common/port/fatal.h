@@ -1,10 +1,10 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Erreurs fatales : la couche port n'a pas d'affichage de debug propre, on
- * centralise donc ici l'abandon du jeu. Chaque plateforme fournit son
- * propre portage via port_SetFatalHandler.
+ * Fatal errors: the port layer has no debug display of its own, so game
+ * aborts are centralized here. Each platform installs its own port via
+ * port_SetFatalHandler.
  */
 
 #ifndef PINBALL_PORT_FATAL_H
@@ -14,14 +14,12 @@
 extern "C" {
 #endif
 
-/* Appelée par la couche port lors d'une erreur irrécupérable
- * (adresse mémoire GBA invalide, assertion, ...). N'est jamais censée
- * revenir. */
+/* Called by the port layer on an unrecoverable error (invalid GBA memory
+ * address, assertion, ...). Never supposed to return. */
 void port_FatalError(const char* message);
 
-/* La plateforme installe son propre gestionnaire (affichage à l'écran,
- * journalisation, etc.). Par défaut, le message est écrit sur stderr et
- * le programme s'arrête. */
+/* The platform installs its own handler (on-screen display, logging, etc.).
+ * By default the message is written to stderr and the program stops. */
 typedef void (*PortFatalHandler)(const char* message);
 void port_SetFatalHandler(PortFatalHandler handler);
 

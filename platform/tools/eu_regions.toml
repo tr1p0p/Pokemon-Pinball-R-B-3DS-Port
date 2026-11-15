@@ -1,72 +1,72 @@
-# Régions EU confirmées — session 2026-10-30 (07 §3, méthodes M1 + M3 ancrée).
+# Confirmed EU regions — session 2026-10-30 (07 §3, methods M1 + M3 anchored).
 # sha1-gated via platform/common/port/rom_profiles.toml.
-# extract_lang_packs.py consomme ce fichier; toute divergence = erreur dure.
+# extract_lang_packs.py consumes this file; any divergence = a hard error.
 #
-# Lectures de confiance (contenu/chunks/pools/similitude/rendu):
+# Trusted reads (content/chunks/pools/similarity/render):
 #   dex (structure), glyph sheet, fonts, pals, window/pokedex/end_of_ball,
-#   sprite paires (tranche titre identique par paire), e-reader tables.
-# Hypothèses documentées (à valider au premier rendu intégré):
-#   ordre des banques = ordre de layout = [en, fr, de, it, es] (vrai pour dex,
-#   e-reader, sprites; appliqué aux tilemaps high_score/titlescreen).
-#   sprites: groupe 0-4 = no_saved, groupe 5-9 = saved (ordre des fonctions
-#   loader EU vs US; si inversé -> swap saved/no dans ce fichier).
+#   sprite pairs (identical title slice per pair), e-reader tables.
+# Documented hypotheses (to validate at first integrated render):
+#   bank order = layout order = [en, fr, de, it, es] (true for dex,
+#   e-reader, sprites; applied to the high_score/titlescreen tilemaps).
+#   sprites: group 0-4 = no_saved, group 5-9 = saved (EU vs US loader
+#   function order; if reversed -> swap saved/no in this file).
 
 [eu]
 sha1 = "b8b7881eaa9856b5ada99078ad1053d31cb79827"
 
-# --- dex (structure prouvée, bloc = tête42 + noms60 + cats110 + 5×504) ------
+# --- dex (proven structure, block = head42 + names60 + cats110 + 5×504) ------
 [dex]
 count              = 205
 anchor_desc_en_sp0 = 0x639E4
 block              = 0xAAC
 langs              = ["en", "fr", "de", "it", "es"]
-name_slots         = ["en", "fr", "de"]   # ES/IT réutilisent le slot EN
+name_slots         = ["en", "fr", "de"]   # ES/IT reuse the EN slot
 
-# --- feuille de glyphes EU étendue (commune aux 5 langues) ------------------
+# --- extended EU glyph sheet (shared across the 5 languages) ------------------
 [glyph_sheet]
 eu_start = 0x136D3C
-eu_size  = 20448          # US 16416 + 4032 insérés (somme exacte, aligné tile)
+eu_size  = 20448          # US 16416 + 4032 inserted (exact sum, tile-aligned)
 us_start = 0x90780
 
-# --- tables e-reader: 15 pages × 3 lignes × 25 colonnes, pas 0x8CA ---------
+# --- e-reader tables: 15 pages × 3 rows × 25 columns, stride 0x8CA ---------
 [ereader_text]
 base  = 0x937700
 stride = 0x8CA
 size  = 0x8CA
-# page0 EN identique US; décodées: k=0 EN, 1 FR, 2 DE, 3 IT, 4 ES
+# page0 EN identical to US; decoded: k=0 EN, 1 FR, 2 DE, 3 IT, 4 ES
 
-# --- sprites titlescreen: 2 variantes × 5 langues, pas 0x7020 ---------------
-# groupes 0-4 = no_saved, 5-9 = saved (vérifié au 1er rendu intégré 2026-11-01)
-# ORDRE RÉEL des banques = [de, en, fr, it, es] (mesuré écran + mots partagés
-# ns_i×sv_j : diagonale 10-11 vs 4-6 -> paires (k,k+5) = même langue) :
-# lang_order[i] = index de banque pour la langue i de LANGS [en,fr,de,it,es].
+# --- titlescreen sprites: 2 variants × 5 languages, stride 0x7020 ---------------
+# groups 0-4 = no_saved, 5-9 = saved (verified at 1st integrated render 2026-11-01)
+# ACTUAL bank order = [de, en, fr, it, es] (measured on screen + shared words
+# ns_i×sv_j: diagonal 10-11 vs 4-6 -> pairs (k,k+5) = same language):
+# lang_order[i] = bank index for language i of LANGS [en,fr,de,it,es].
 [titlescreen_sprites]
-no_saved_base = 0x20D6BC   # groupes 0-4
-saved_base    = 0x23075C   # groupes 5-9, même ordre
+no_saved_base = 0x20D6BC   # groups 0-4
+saved_base    = 0x23075C   # groups 5-9, same order
 stride        = 0x7020
 size          = 0x7000
-lang_order    = [1, 2, 0, 3, 4]   # pack [en,fr,de,it,es] -> banque [de,en,fr,it,es]
+lang_order    = [1, 2, 0, 3, 4]   # pack [en,fr,de,it,es] -> bank [de,en,fr,it,es]
 
-# --- tilemaps par langue (ordre de layout = en,fr,de,it,es) ----------------
-[titlescreen_tilemap]      # 5 copies, seules différences = ligne titre r15
+# --- per-language tilemaps (layout order = en,fr,de,it,es) ----------------
+[titlescreen_tilemap]      # 5 copies, only differences = title line r15
 offsets = [0x202CBC, 0x20B6BC, 0x20BEBC, 0x20C6BC, 0x20CEBC]
 size    = 0x800
-# alternative (appariement par littéraux de code, non retenue): en=0x20BEBC
+# alternative (matching by code literals, not retained): en=0x20BEBC
 
-[high_score_tilemap]       # base adjacente à la fonte (mirrors US: tlm puis font)
+[high_score_tilemap]       # base adjacent to the font (mirrors US: tlm then font)
 offsets = [0x13BD5C, 0x14457C, 0x14557C, 0x14657C, 0x14757C]
 size    = 0x1000
 
-# --- assets communs (1 copie EU pour les 5 langues) -------------------------
+# --- common assets (1 EU copy for the 5 languages) -------------------------
 [common]
-# chemin (relatif décomp) = { offset, size, vérif }
+# path (relative to decomp) = { offset, size, check }
 assets = [
   { path = "graphics/pokedex/text_glyphs.4bpp",        eu = 0x136D3C, size = 20448 },
-  { path = "graphics/ereader/text.4bpp",               eu = 0x18781C, size = 0x7C00 }, # fin = voisin intro_pals EU 0x18F65C - .space 0x240 (rom_1.s)
-  { path = "graphics/high_score/text.4bpp",            eu = 0x13CD5C, size = 0x7800 }, # DMA 2×0x3C00 + fermeture layout
+  { path = "graphics/ereader/text.4bpp",               eu = 0x18781C, size = 0x7C00 }, # end = EU intro_pals neighbor 0x18F65C - .space 0x240 (rom_1.s)
+  { path = "graphics/high_score/text.4bpp",            eu = 0x13CD5C, size = 0x7800 }, # DMA 2×0x3C00 + layout closing
   { path = "graphics/high_score/bg.gbapal",            eu = 0x14C19C, size = 512 },
-  { path = "graphics/titlescreen/titlescreen_bg.8bpp", eu = 0x2036BC, size = 0x8000 }, # rendu vérifié
-  { path = "graphics/titlescreen/titlescreen_bg.gbapal", eu = 0x2034BC, size = 512 }, # contigu au bg (ordre US)
+  { path = "graphics/titlescreen/titlescreen_bg.8bpp", eu = 0x2036BC, size = 0x8000 }, # render verified
+  { path = "graphics/titlescreen/titlescreen_bg.gbapal", eu = 0x2034BC, size = 512 }, # contiguous with bg (US order)
   { path = "graphics/pokedex/bg.4bpp",                 eu = 0x11045C, size = 0x1400 },
   { path = "graphics/pokedex/info_window_tilemap.bin", eu = 0x10F45C, size = 0x800 },
   { path = "graphics/field_select/window_tiles.4bpp",  eu = 0x16425C, size = 0x1400 },
@@ -79,84 +79,84 @@ assets = [
   { path = "graphics/slot_options/slot_options_46.4bpp", eu = 0x588A8C, size = 768 },
   { path = "graphics/slot_options/slot_options_47.4bpp", eu = 0x588D8C, size = 768 },
   { path = "graphics/slot_options/slot_options_48.4bpp", eu = 0x58908C, size = 768 },
-  { path = "graphics/slot_options/slot_options_97.4bpp", eu = 0x59238C, size = 640 },  # contigu après 96 (US contigu)
-  { path = "graphics/mon_portraits/207_portrait.4bpp", eu = 0x7217CC, size = 768 },   # delta contrat 0x235460 (contenu changé = anomalie 07 §5)
-  { path = "graphics/stage/sapphire/compressed_numbers.4bpp", eu = 0x7223CC, size = 352 }, # contigu après 210_portrait (US contigu)
+  { path = "graphics/slot_options/slot_options_97.4bpp", eu = 0x59238C, size = 640 },  # contiguous after 96 (US contiguous)
+  { path = "graphics/mon_portraits/207_portrait.4bpp", eu = 0x7217CC, size = 768 },   # contract delta 0x235460 (content changed = anomaly 07 §5)
+  { path = "graphics/stage/sapphire/compressed_numbers.4bpp", eu = 0x7223CC, size = 352 }, # contiguous after 210_portrait (US contiguous)
   { path = "graphics/stage/sapphire/zigzagoon_press_button_indicator.4bpp", eu = 0x7235CC, size = 1024 },
-  { path = "graphics/debug_ascii_font.4bpp",           eu = 0x2F705C, size = 2048 },  # delta contrat 0x150478 (contenu changé)
+  { path = "graphics/debug_ascii_font.4bpp",           eu = 0x2F705C, size = 2048 },  # contract delta 0x150478 (content changed)
 ]
 
-# --- noms d'espèces (gSpeciesInfo.name, src/data.c) ------------------------
-# Hors index d'assets (table de données asm/C, pas une sortie Makefile) —
-# trouvée au 1er rendu intégré 2026-11-01 : les noms affichés sur la board.
-# L'EU re-layoute le champ name[10] en 3 slots (EN, FR, DE) ; IT/ES = EN
-# (convention gen 3, comme les noms dex).
+# --- species names (gSpeciesInfo.name, src/data.c) ------------------------
+# Outside the asset index (an asm/C data table, not a Makefile output) —
+# found at the 1st integrated render 2026-11-01: the names shown on the board.
+# EU re-lays-out the name[10] field into 3 slots (EN, FR, DE); IT/ES = EN
+# (gen 3 convention, like the dex names).
 [species_names]
-us_table  = 0x6A3700    # USA ROM : 205 × 24 o (struct US, name à +7)
+us_table  = 0x6A3700    # USA ROM: 205 × 24 bytes (US struct, name at +7)
 us_stride = 24
-eu_table  = 0x935100    # EU ROM : 205 × 44 o (3 names à +7/+17/+27)
+eu_table  = 0x935100    # EU ROM: 205 × 44 bytes (3 names at +7/+17/+27)
 eu_stride = 44
 count     = 205
 name_off  = 7
-slots     = [0, 1, 2, 0, 0]   # langues [en,fr,de,it,es] -> slot EU
+slots     = [0, 1, 2, 0, 0]   # languages [en,fr,de,it,es] -> EU slot
 
-# --- récap fin de ball (gBonusSummaryTextTemplates, rom_2.s 0x6B0128) -------
-# 5 sections de 0x1A4 (7 phases × 3 lignes × 20 chars) bout à bout.
-# Ordre DÉCODÉ DIRECT (audit M4 2026-11-02) : EN, FR, IT, DE, ES — IT avant
-# DE ici (règle : chaque banque a son ordre). Encodage ASCII game : '_'=0x5F
-# = espace (special-case code line 697), '^'=0x5E = é.
+# --- end-of-ball recap (gBonusSummaryTextTemplates, rom_2.s 0x6B0128) -------
+# 5 sections of 0x1A4 (7 phases × 3 rows × 20 chars) back to back.
+# DIRECTLY DECODED ORDER (M4 audit 2026-11-02): EN, FR, IT, DE, ES — IT before
+# DE here (rule: each bank has its own order). Game ASCII encoding: '_'=0x5F
+# = space (special-case code line 697), '^'=0x5E = e-acute.
 [eob_summary_text]
 offsets = [0x94BFFC, 0x94C1A0, 0x94C344, 0x94C4E8, 0x94C68C]
 size    = 0x1A4
 
-# --- phrase was-caught (gCaughtTextChars, rom_2.s 0x6ACFE0, 10 s16 US) ------
-# Banque EU @0x948CE8, DECODEE DU CODE EU (thumb @0x25D44, litteral 0x948CE8) :
-# le stamp EU lit 11 s16 par langue (cmp #10/ble) depuis le debut de section,
-# debordant sur le padding de la suivante (espaces partages). Sections :
+# --- was-caught phrase (gCaughtTextChars, rom_2.s 0x6ACFE0, 10 s16 US) ------
+# EU bank @0x948CE8, DECODED FROM THE EU CODE (thumb @0x25D44, literal 0x948CE8):
+# the EU stamp reads 11 s16 per language (cmp #10/ble) from the section start,
+# spilling into the next section's padding (shared spaces). Sections:
 # EN "WAS CAUGHT"(10)+sep, FR "EST ATTRAPE"(11) @code11, IT "CATTURATO"(9)
 # @code23, DE "  GEFANGEN"(10) @code32, ES "i   ES TUYO"(13) @code42 —
-# le code 'u'(0x75) - 'A' = 52 = 1ere entree appendue de la fonte = '!'
-# (la categorie d'accents = codes ASCII reutilises 0x75.. via c-'A').
-# offsets = debut de section EN OCTETS, size = 22 o (11 s16) pour tous.
+# the code 'u'(0x75) - 'A' = 52 = 1st entry appended to the font = '!'
+# (the accent category = ASCII codes reused 0x75.. via c-'A').
+# offsets = section start IN BYTES, size = 22 bytes (11 s16) for all.
 [caught_text]
 base    = 0x948CE8
 offsets = [0x948CE8, 0x948CFE, 0x948D28, 0x948D16, 0x948D3C]
 sizes   = [22, 22, 22, 22, 22]
 
-# --- fonte board (gAlphabetTilesGfx, rom_1.s 0x3FF04C, US 0xD00) ------------
-# EU @0x623C6C : octets US bit-identiques + 32 entrées APPENDUES = catégorie
-# accents/caractères spéciaux (leçon glyph_sheet). 84 entrées × 64 o.
+# --- board font (gAlphabetTilesGfx, rom_1.s 0x3FF04C, US 0xD00) ------------
+# EU @0x623C6C: US bytes bit-identical + 32 APPENDED entries = category
+# accents/special characters (glyph_sheet lesson). 84 entries × 64 bytes.
 [alphabet_board]
 eu = 0x623C6C
 size = 5376
 
-# --- bandeau MODE CAPTURE (gMainCatchModeBanner_Gfx, rom_1.s US 0x5223AC) --
-# 5 copies EU au pas 0x4420 (2 frames × 0x21C0, rendues par l'US OAM
-# gMainModeStartBannerSpriteSet via gModeBannerTilemaps[2]), pal unique
-# EU 0x7A440C = bit-exact US (pas de pal par langue). ORDRE DÉCODÉ par rendu
-# des tiles (2026-11-08) : k0 EN = US bit-exact, k1 FR "MODE CAPTURE",
+# --- MODE CAPTURE banner (gMainCatchModeBanner_Gfx, rom_1.s US 0x5223AC) --
+# 5 EU copies at stride 0x4420 (2 frames × 0x21C0, rendered by the US OAM
+# gMainModeStartBannerSpriteSet via gModeBannerTilemaps[2]), single pal
+# EU 0x7A440C = bit-exact US (no per-language pal). ORDER DECODED by rendering
+# the tiles (2026-11-08): k0 EN = US bit-exact, k1 FR "MODE CAPTURE",
 # k2 DE "SCHNAPP' SIE DIR !", k3 IT "MODALITÀ CATTURA", k4 ES "MODO CAZA"
-# → offsets dans l'ordre LANGS. Guard extracteur : banque 0 ≡ US.
+# → offsets in LANGS order. Extractor guard: bank 0 ≡ US.
 [catch_mode_banner]
 offsets = [0x78EF6C, 0x79338C, 0x7977AC, 0x79BBCC, 0x79FFEC]
 size    = 0x4420
 us_gfx  = 0x5223AC
 
-# --- exclus (hors liste 07 §4.1) -------------------------------------------
+# --- excluded (outside list 07 §4.1) -------------------------------------------
 [excluded]
-paths = ["data/unused_rom_tail.bin"]   # queue inutilisée US, pas de contenu linguistique
+paths = ["data/unused_rom_tail.bin"]   # unused US tail, no linguistic content
 
-# --- anomalies à re-vérifier au premier rendu (07 §5) ----------------------
+# --- anomalies to re-verify at first render (07 §5) ----------------------
 [notes]
 anomalies_content_changed = [
-  "mon_portraits/207_portrait (0 chunk hit, delta contrat)",
-  "slot_options_97 (contiguïté US)",
-  "compressed_numbers (contiguïté US)",
-  "debug_ascii_font (delta contrat)",
+  "mon_portraits/207_portrait (0 chunk hit, contract delta)",
+  "slot_options_97 (US contiguity)",
+  "compressed_numbers (US contiguity)",
+  "debug_ascii_font (contract delta)",
 ]
 order_hypotheses = [
-  "banques = ordre layout en,fr,de,it,es : vrai pour dex (EN≡US), e-reader (page EN≡US) et tilemaps titlescreen (titres vérifiés écran 2026-11-01)",
-  "sprites titlescreen : ordre réel [de,en,fr,it,es] (lang_order) — mesuré écran 2026-11-01",
-  "sprites groupe0-4=no_saved / groupe5-9=saved (vérifié écran : menu no_saved affiché depuis les groupes 0-4)",
-  "high_score tilemap : ordre supposé identique aux autres (non vérifié écran — écran high score non atteint sans entrée)",
+  "banks = layout order en,fr,de,it,es: true for dex (EN≡US), e-reader (page EN≡US) and titlescreen tilemaps (titles verified on screen 2026-11-01)",
+  "titlescreen sprites: actual order [de,en,fr,it,es] (lang_order) — measured on screen 2026-11-01",
+  "sprites group0-4=no_saved / group5-9=saved (verified on screen: no_saved menu shown from groups 0-4)",
+  "high_score tilemap: order assumed same as the others (not verified on screen — high score screen not reached without input)",
 ]

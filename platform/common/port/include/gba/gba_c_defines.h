@@ -1,58 +1,58 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * SURCOUCHE GÉNÉRÉE — ne pas modifier à la main.
- * Source : Refs/pokepinballrs/include/gba/gba_c_defines.h
- * Régénérer : python3 platform/tools/gen_port_overlays.py
+ * GENERATED OVERLAY — do not edit by hand.
+ * Source: Refs/pokepinballrs/include/gba/gba_c_defines.h
+ * Regenerate: python3 platform/tools/gen_port_overlays.py
  *
- * Différences par rapport au décomp :
- *  - EWRAM_DATA / IWRAM_DATA ne produisent plus de section dédiée : le
- *    port n'a pas de script de liaison GBA, les variables restent dans
- *    le .bss classique (l'adaptateur mémoire les rend accessibles).
- *  - SOUND_INFO_PTR / INTR_CHECK / INTR_VECTOR sont des adresses IWRAM
- *    GBA. En port natif, l'interruption est gérée par la plateforme ;
- *    on pointe donc vers des emplacements réels de la mémoire I/O.
+ * Differences from the decomp:
+ *  - EWRAM_DATA / IWRAM_DATA no longer produce a dedicated section: the
+ *    port has no GBA linker script, the variables stay in the
+ *    regular .bss (the memory adapter makes them accessible).
+ *  - SOUND_INFO_PTR / INTR_CHECK / INTR_VECTOR are GBA IWRAM
+ *    addresses. On the native port, interrupts are handled by the platform;
+ *    so we point at real locations in the I/O memory.
  */
 
 #ifndef GUARD_GBA_C_DEFINES
 #define GUARD_GBA_C_DEFINES
 
-#ifndef __ASSEMBLER__ /* data .s : pas de C inline (2026-10-30) */
+#ifndef __ASSEMBLER__ /* data .s : no C inline (2026-10-30) */
 #include <stddef.h>
 #include "port/gba_mem.h"
 #endif
 
-/* Sections de données.
+/* Data sections.
  *
- * Le port NE conserve PAS de sections dédiées EWRAM_DATA / IWRAM_DATA.
- * En effet, le port n'a pas de script de liaison GBA : les variables
- * restent dans le .bss classique, et l'adaptateur mémoire (gba_mem.c)
- * les rend accessibles par leur symbole C.
+ * The port does NOT keep dedicated EWRAM_DATA / IWRAM_DATA sections.
+ * Indeed, the port has no GBA linker script: the variables
+ * stay in the regular .bss, and the memory adapter (gba_mem.c)
+ * makes them accessible through their C symbol.
  *
- * Une tentative de section commune "ewram_data" a été faite pour
- * résoudre un problème de fusion de déclarations (voir §Problème
- * ci-dessous), mais GCC refuse la syntaxe multi-sections avec un
- * attribut "used" :
+ * An attempt at a shared "ewram_data" section was made to
+ * solve a declaration merging problem (see §Problem
+ * below), but GCC refuses the multi-section syntax with a
+ * "used" attribute:
  *
  *   error: wrong number of arguments specified for 'section' attribute
  *
- * La solution retenue est donc la plus simple : des no-ops. Le problème
- * de fusion const/non-const est resolu DANS LE CODE DU JEU, par un patch
- * explicite (voir platform/common/port/patches.json, entrée
- * src/main_board_to_be_split.c) : on retire `const` de la déclaration.
- * C'est mieux, car le buffer est réellement modifié via DmaCopy16.
+ * The solution kept is therefore the simplest one: no-ops. The
+ * const/non-const merging problem is resolved IN THE GAME CODE, by an
+ * explicit patch (see platform/common/port/patches.json, entry
+ * src/main_board_to_be_split.c): `const` is removed from the declaration.
+ * This is better, because the buffer really is modified through DmaCopy16.
  *
- * Ces deux macros restent définies parce que le code du jeu les utilise
- * partout : les rendre no-ops suffit à ce qu'il compile tel quel. */
+ * These two macros stay defined because the game code uses them
+ * everywhere: making them no-ops is enough for it to compile as is. */
 #define IWRAM_DATA
 #define EWRAM_DATA
 
 #define ALIGNED(n) __attribute__((aligned(n)))
 
-/* Zone de l'IWRAM GBA (0x03007FF0..0x03007FFF) : le port y réserve
- * l'équivalent du vecteur d'interruption et du contrôle d'interruption,
- * pour que le code décompilé reste compilable tel quel. */
+/* GBA IWRAM area (0x03007FF0..0x03007FFF): the port reserves
+ * there the equivalent of the interrupt vector and of the interrupt
+ * control, so that the decompiled code stays compilable as is. */
 #define SOUND_INFO_PTR (*(struct SoundInfo **)port_IwramPtr(0x7FF0))
 #define INTR_CHECK (*(u16 *)port_IwramPtr(0x7FF8))
 #define INTR_VECTOR (*(void **)port_IwramPtr(0x7FFC))

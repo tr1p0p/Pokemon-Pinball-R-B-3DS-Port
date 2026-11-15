@@ -1,30 +1,30 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * table_photo_3ds.c — lane R3a livrable 4 : photo de la table (option A).
+ * table_photo_3ds.c — lane R3a deliverable 4: table photo (option A).
  *
- * Une target par champ (0/1), créée paresseusement au premier
- * TablePhoto_Capture — pattern TMC Refs/zelda-tmc-3ds/platform/3ds/source/
- * platform_gpu_3ds.c:299-307 : C3D_TexInitVRAM (VRAM, pow2) +
- * C3D_RenderTargetCreateFromTex(..., -1) = pas de depth buffer (le
- * présentateur natif tourne avec C3D_DepthTest(false, GPU_ALWAYS,
- * GPU_WRITE_COLOR) → inutile) et la color de la target sert ensuite de
- * texture à échantillonner (zéro readback CPU).
+ * One target per field (0/1), created lazily on the first
+ * TablePhoto_Capture — TMC pattern Refs/zelda-tmc-3ds/platform/3ds/source/
+ * platform_gpu_3ds.c:299-307: C3D_TexInitVRAM (VRAM, pow2) +
+ * C3D_RenderTargetCreateFromTex(..., -1) = no depth buffer (the native
+ * presenter runs with C3D_DepthTest(false, GPU_ALWAYS,
+ * GPU_WRITE_COLOR) → useless) and the target's color then serves as the
+ * texture to sample (zero CPU readback).
  *
- * Sous-texture d'échantillonnage = formule TMC prouvée sur hardware
- * (platform_gpu_3ds.c:487-493, subtex du rendu intermédiaire) :
- * top = 1.0, bottom = 1 − h/texH, left = 0, right = w/texW — le contenu
- * dessiné à (0,0,w,h) par C2D occupe la bande haute de la texture.
+ * Sampling sub-texture = TMC formula proven on hardware
+ * (platform_gpu_3ds.c:487-493, subtex of the intermediate render):
+ * top = 1.0, bottom = 1 − h/texH, left = 0, right = w/texW — the content
+ * drawn at (0,0,w,h) by C2D occupies the top band of the texture.
  *
- * R3b : la cible fait 512×512 et REÇOIT LA TABLE ENTIÈRE — 2 captures
- * par frame de tick (bande 0 après DrawHudBoard(0,…) avec clear, puis
- * bande 1 après DrawHudBoard(BOARD_SPLIT_Y,…) sans clear), les 2 bandes
- * alignées sur TABLE_PHOTO_OX (sinon décalage de 40 px à la couture :
- * VIEW_TOP_OX ≠ VIEW_BOT_OX volontairement, c'est un écran). La
- * sous-texture ImageOf reste la bande haute 400×240 (contrat R3a de
- * bonus_layout_3ds) ; le contenu complet est décrit par TABLE_PHOTO_*
- * dans le .h.
+ * R3b: the target is 512×512 and RECEIVES THE WHOLE TABLE — 2 captures
+ * per tick frame (band 0 after DrawHudBoard(0,…) with clear, then
+ * band 1 after DrawHudBoard(BOARD_SPLIT_Y,…) without clear), the 2 bands
+ * aligned on TABLE_PHOTO_OX (otherwise a 40 px offset at the seam:
+ * VIEW_TOP_OX ≠ VIEW_BOT_OX on purpose, it is a single screen). The
+ * ImageOf sub-texture stays the top band 400×240 (the R3a contract of
+ * bonus_layout_3ds); the full content is described by TABLE_PHOTO_*
+ * in the .h.
  */
 
 #include <3ds.h>
@@ -33,23 +33,23 @@
 #include "table_photo_3ds.h"
 
 #define PHOTO_FIELDS 2   /* FIELD_RUBY 0 / FIELD_SAPPHIRE 1 (FIELD_BONUS_START 2) */
-#define PHOTO_W 400      /* région utile = largeur écran haut (TABLE_PHOTO_W) */
-#define PHOTO_BAND0_H 240 /* sous-texture ImageOf : la BANDE 0 seule (R3a) */
-#define PHOTO_TEX_W 512  /* pow2 ≥ 400 (C3D_TexInitVRAM impose du pow2) */
-#define PHOTO_TEX_H 512  /* pow2 ≥ 464 : les 2 bandes empilées (R3b) */
+#define PHOTO_W 400      /* useful region = top screen width (TABLE_PHOTO_W) */
+#define PHOTO_BAND0_H 240 /* ImageOf sub-texture: BAND 0 alone (R3a) */
+#define PHOTO_TEX_W 512  /* pow2 ≥ 400 (C3D_TexInitVRAM requires pow2) */
+#define PHOTO_TEX_H 512  /* pow2 ≥ 464: the 2 bands stacked (R3b) */
 
 static C3D_Tex sTex[PHOTO_FIELDS];
 static C3D_RenderTarget *sTarget[PHOTO_FIELDS];
 static Tex3DS_SubTexture sSub[PHOTO_FIELDS];
 static bool sValid[PHOTO_FIELDS];
-static int sLastMainField; /* champ non-bonus dernier capturé (défaut 0) */
+static int sLastMainField; /* last captured non-bonus field (default 0) */
 
 static bool MakeTarget(int field)
 {
     if (!C3D_TexInitVRAM(&sTex[field], PHOTO_TEX_W, PHOTO_TEX_H, GPU_RGBA8))
         return false;
-    /* 1:1 à l'affichage (bande 0 affichée 400×240) → NEAREST ; CLAMP
-     * empêche le voisinage du bord d'aspirer les texels hors contenu. */
+    /* 1:1 at display (band 0 shown 400×240) → NEAREST; CLAMP keeps the
+     * edge neighbourhood from pulling texels outside the content. */
     C3D_TexSetFilter(&sTex[field], GPU_NEAREST, GPU_NEAREST);
     C3D_TexSetWrap(&sTex[field], GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
     sTarget[field] = C3D_RenderTargetCreateFromTex(&sTex[field],
@@ -72,15 +72,15 @@ static bool MakeTarget(int field)
 bool TablePhoto_Capture(int field)
 {
     if (field < 0 || field >= PHOTO_FIELDS)
-        return false; /* garde « jamais en bonus », même prédicat que le dim */
+        return false; /* guard "never in bonus", same predicate as the dim */
     if (!sTarget[field] && !MakeTarget(field))
-        return false; /* VRAM épuisée → repli aplat côté consommateur */
+        return false; /* VRAM exhausted → flat fallback on the consumer side */
     sLastMainField = field;
-    /* Même clear noir que l'écran haut (passage hors table, marges
-     * latérales) : la target est définie même si la passe est sautée. */
+    /* Same black clear as the top screen (passing outside the table, side
+     * margins): the target is defined even if the pass is skipped. */
     C2D_TargetClear(sTarget[field], C2D_Color32(0, 0, 0, 255));
-    /* Ici la cible courante = la photo : l'appelant dessine dedans
-     * IMMÉDIATEMENT puis rebascule lui-même sa cible (contrat, .h). */
+    /* Here the current target = the photo: the caller draws into it
+     * IMMEDIATELY then switches back its own target (contract, .h). */
     C2D_SceneBegin(sTarget[field]);
     sValid[field] = true;
     return true;
@@ -88,16 +88,16 @@ bool TablePhoto_Capture(int field)
 
 bool TablePhoto_CaptureBand1(int field)
 {
-    /* PASSE 1 (R3b) : la bande 1 complète la photo dans la MÊME frame de
-     * tick — même cible, SANS clear (la bande 0 a nettoyé au tick
-     * courant ; un clear ici effacerait son contenu). false = la passe 0
-     * de ce tick n'a pas créé de target (VRAM) → le consommateur garde
-     * son repli, le champ reste à son état précédent. */
+    /* PASS 1 (R3b): band 1 completes the photo in the SAME tick frame —
+     * same target, WITHOUT clear (band 0 cleaned at the current
+     * tick; a clear here would erase its content). false = pass 0 of this
+     * tick did not create a target (VRAM) → the consumer keeps its
+     * fallback, the field stays at its previous state. */
     if (field < 0 || field >= PHOTO_FIELDS)
-        return false; /* garde « jamais en bonus », même prédicat */
+        return false; /* guard "never in bonus", same predicate */
     if (!sTarget[field] || !sValid[field])
         return false;
-    /* Contrat identique à Capture : la cible courante EST la photo. */
+    /* Same contract as Capture: the current target IS the photo. */
     C2D_SceneBegin(sTarget[field]);
     return true;
 }

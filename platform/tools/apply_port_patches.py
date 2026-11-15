@@ -1,32 +1,31 @@
 #!/usr/bin/env python3
 """
-Fusionne le décomp de référence avec les correctifs du port.
+Merges the reference decomp with the port patches.
 
-Le décomp (Refs/pokepinballrs/ US ou Refs/pokepinballrsEU/ EU) est la
-référence bit-exacte : il ne doit JAMAIS être modifié. Le port 3DS/DS
-compile en revanche avec un compilateur moderne (arm-none-eabi-gcc), plus
-strict qu'agbcc sur plusieurs points :
+The decomp (Refs/pokepinballrs/ US or Refs/pokepinballrsEU/ EU) is the
+bit-exact reference: it must NEVER be modified. The 3DS/DS port, on the
+other hand, compiles with a modern compiler (arm-none-eabi-gcc), stricter
+than agbcc on several points:
 
-  1. hi_scores.c   : GetNewHighScoreIndex déclaré `s32` dans functions.h
-                     mais défini `int` dans le .c.
-  2. pokedex.c     : BlitGlyphToTileBuffer déclaré `int` puis défini `s32`.
+  1. hi_scores.c   : GetNewHighScoreIndex declared `s32` in functions.h
+                     but defined `int` in the .c.
+  2. pokedex.c     : BlitGlyphToTileBuffer declared `int` then defined `s32`.
   3. main_board_to_be_split.c :
-                     gHatchedWalkerAnimTileBuffer est `const` ici mais
-                     non-const dans main_board_catch_normal_and_jirachi_modes.c.
-                     GCC refuse alors de fusionner les déclarations dans une
-                     même section.
+                     gHatchedWalkerAnimTileBuffer is `const` here but
+                     non-const in main_board_catch_normal_and_jirachi_modes.c.
+                     GCC then refuses to merge the declarations in the same
+                     section.
 
-Ce script produit un arbre de sources « corrigé » dans build/port/src, à
-partir du décomp + des correctifs décrits dans port/overlay/patches.json.
-Les correctifs sont des substitutions de texte exactes, vérifiées : si le
-texte d'origine ne correspond plus, le script échoue (pas de patch
-silencieux).
+This script produces a "corrected" source tree in build/port/src, from
+the decomp + the patches described in port/overlay/patches.json.
+The patches are exact text substitutions, verified: if the original
+text no longer matches, the script fails (no silent patch).
 
 Usage : python3 platform/tools/apply_port_patches.py <decomp_dir> <out_dir>
             [--base us|eu] [patches_variante.json]
-        (la pile variante — ex. patches_mod_plus.json — est appliquée APRÈS
-        la pile de base, motifs visant le texte déjà patché ; --base choisit
-        la variante "eu" / les sauts "eu" décrits dans patches.json)
+        (the variant stack — e.g. patches_mod_plus.json — is applied AFTER
+        the base stack, patterns targeting the already-patched text; --base picks
+        the "eu" variant / the "eu" skips described in patches.json)
 """
 
 import json
@@ -39,21 +38,21 @@ PATCHES = REPO / "platform/common/port/patches.json"
 
 def main() -> int:
     argv = sys.argv[1:]
-    # --base us|eu : choix de la base de décompilation. En mode eu, chaque
-    # édition peut porter un champ "eu" : {"old","new"} = variante EU
-    # (motifs adaptés à l'arbre EU) ou "skip" = édition purement US
-    # (redirections langue : l'EU gère le multilingue nativement —
+    # --base us|eu: choice of the decompilation base. In eu mode, each
+    # edit may carry an "eu" field: {"old","new"} = EU variant
+    # (patterns adapted to the EU tree) or "skip" = purely US edit
+    # (language redirections: the EU handles multilingual natively —
     # docs arch/07 §0, arch/05 §5).
     base = "us"
     if "--base" in argv:
         k = argv.index("--base")
         if k + 1 >= len(argv):
-            print("ERREUR: --base attendu us|eu", file=sys.stderr)
+            print("ERROR: --base expected us|eu", file=sys.stderr)
             return 2
         base = argv[k + 1]
         del argv[k:k + 2]
         if base not in ("us", "eu"):
-            print(f"ERREUR: --base attendu us|eu, reçu {base!r}", file=sys.stderr)
+            print(f"ERROR: --base expected us|eu, got {base!r}", file=sys.stderr)
             return 2
 
     if len(argv) not in (2, 3):
@@ -64,17 +63,17 @@ def main() -> int:
     out = Path(argv[1]).resolve()
 
     if not PATCHES.exists():
-        print(f"ERREUR: fichier de correctifs introuvable: {PATCHES}", file=sys.stderr)
+        print(f"ERROR: patch file not found: {PATCHES}", file=sys.stderr)
         return 1
 
     patches = json.loads(PATCHES.read_text(encoding="utf-8"))
-    # 3e argument = pile de correctifs VARIANTE (ex. patches_mod_plus.json),
-    # appliquée APRÈS la pile de base : les motifs « mod » visent le texte
-    # déjà patché par la base. Même schéma, même comptage count==1.
+    # 3rd argument = VARIANT patch stack (e.g. patches_mod_plus.json),
+    # applied AFTER the base stack: the "mod" patterns target the text
+    # already patched by the base. Same schema, same count==1 counting.
     if len(argv) == 3:
         extra = Path(argv[2]).resolve()
         if not extra.exists():
-            print(f"ERREUR: correctifs variante introuvables: {extra}", file=sys.stderr)
+            print(f"ERROR: variant patches not found: {extra}", file=sys.stderr)
             return 1
         for rel_path, edits in json.loads(extra.read_text(encoding="utf-8")).items():
             patches.setdefault(rel_path, []).extend(edits)
@@ -82,9 +81,9 @@ def main() -> int:
     skipped = 0
     failed = 0
 
-    # On recopie d'abord l'intégralité des sources et en-têtes du décomp,
-    # afin que le port compile un arbre autonome et ne dépende pas du
-    # répertoire de référence à l'exécution.
+    # We first copy the entirety of the decomp's sources and headers,
+    # so that the port compiles a self-contained tree and does not depend
+    # on the reference directory at runtime.
     for sub in ("src", "include"):
         src_dir = decomp / sub
         for path in src_dir.rglob("*"):
@@ -95,23 +94,23 @@ def main() -> int:
             dest.parent.mkdir(parents=True, exist_ok=True)
             dest.write_bytes(path.read_bytes())
 
-    # SURCOUCHE D'EN-TÊTES
+    # HEADER OVERLAY
     # -------------------
-    # Certains en-têtes du décomp doivent être REMPLACÉS par leur version
-    # port (platform/common/port/include/gba/*.h) : c'est là que sont
-    # redirigés les registres REG_* vers la mémoire I/O logicielle, les
-    # macros DMA vers l'adaptateur logiciel, et les sections
-    # EWRAM_DATA / IWRAM_DATA vers le .bss classique.
+    # Some decomp headers must be REPLACED by their port version
+    # (platform/common/port/include/gba/*.h): that is where the REG_*
+    # registers are redirected to software I/O memory, the DMA macros
+    # to the software adapter, and the EWRAM_DATA / IWRAM_DATA sections
+    # to the classic .bss.
     #
-    # Pourquoi une COPIE et pas un simple -I ?
-    #   Le décomp utilise des includes entre guillemets ("global.h",
-    #   "gba/gba.h"). Or GCC cherche un include entre guillemets
-    #   D'ABORD relativement au dossier du fichier includeur : global.h
-    #   (dans include/) includant "gba/gba.h", c'est
-    #   include/gba/gba.h du décomp qui est trouvé — AVANT toute
-    #   recherche dans les -I. Aucun ordre de -I ne peut donc faire
-    #   gagner la surcouche.
-    #   -> il faut remplacer les fichiers SUR PLACE.
+    # Why a COPY and not a plain -I?
+    #   The decomp uses quoted includes ("global.h",
+    #   "gba/gba.h"). Yet GCC looks up a quoted include
+    #   FIRST relative to the directory of the including file: global.h
+    #   (in include/) including "gba/gba.h" means the decomp's
+    #   include/gba/gba.h is found — BEFORE any
+    #   search in the -I paths. No -I ordering can therefore make
+    #   the overlay win.
+    #   -> the files must be replaced IN PLACE.
     overlay_inc = REPO / "platform/common/port/include"
     overlay_count = 0
     if overlay_inc.is_dir():
@@ -127,7 +126,7 @@ def main() -> int:
     for rel_path, edits in patches.items():
         src = decomp / rel_path
         if not src.exists():
-            print(f"ERREUR: source introuvable: {src}", file=sys.stderr)
+            print(f"ERROR: source not found: {src}", file=sys.stderr)
             return 1
 
         text = src.read_text(encoding="utf-8")
@@ -145,15 +144,15 @@ def main() -> int:
             count = text.count(old)
             if count == 0 or (count != 1 and not e.get("all")):
                 print(
-                    f"ERREUR: {rel_path} (base {base}): motif attendu 1 fois, trouvé {count} fois :\n"
+                    f"ERROR: {rel_path} (base {base}): pattern expected 1 time, found {count} times:\n"
                     f"  {old[:120]!r}",
                     file=sys.stderr,
                 )
                 failed += 1
                 continue
-            # "all": remplacement de toutes les occurrences (parks générés
-            # par gen_parks.py : les mêmes motifs littéraux reviennent par
-            # fichier — convertir TOUS les sites est le but).
+            # "all": replacement of all occurrences (parks generated
+            # by gen_parks.py: the same literal patterns recur per
+            # file — converting EVERY site is the goal).
             text = text.replace(old, new)
             applied += 1
 
@@ -161,8 +160,8 @@ def main() -> int:
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_text(text, encoding="utf-8")
 
-    print(f"Correctifs appliqués : {applied}  sautés (base {base}) : {skipped}  échecs : {failed}")
-    print(f"Sur-couche d'en-têtes installée : {overlay_count} fichiers")
+    print(f"Patches applied: {applied}  skipped (base {base}): {skipped}  failures: {failed}")
+    print(f"Header overlay installed: {overlay_count} files")
     return 1 if failed else 0
 
 

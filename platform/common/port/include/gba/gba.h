@@ -1,15 +1,16 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Surcouche d'en-têtes GBA pour le port natif.
+ * GBA headers overlay for the native port.
  *
- * Ce fichier remplace include/gba/gba.h du décomp (via l'ordre -I du
- * build). Il reprend les mêmes inclusions, mais fournit les versions
- * « port » de io_reg.h, macro.h et gba_c_defines.h, qui redirigent :
- *   - les registres REG_* vers la mémoire I/O logicielle (gIoMem) ;
- *   - les sections EWRAM_DATA / IWRAM_DATA vers le .bss classique ;
- *   - les macros DMA vers l'adaptateur logiciel.
+ * This file replaces include/gba/gba.h from the decomp (via the -I
+ * order of the build). It keeps the same includes, but provides the
+ * "port" versions of io_reg.h, macro.h and gba_c_defines.h, which
+ * redirect:
+ *   - the REG_* registers to the software I/O memory (gIoMem);
+ *   - the EWRAM_DATA / IWRAM_DATA sections to the regular .bss;
+ *   - the DMA macros to the software adapter.
  */
 
 #ifndef PINBALL_PORT_GBA_GBA_H
@@ -24,43 +25,43 @@
 #include "gba/macro.h"
 #include "gba/isagbprint.h"
 
-/* Port_FrameHook — point de suspension de la boucle du jeu.
+/* Port_FrameHook — suspension point of the game loop.
  *
- * Le jeu décompilé a une boucle infinie (AgbMain). Sur le port, cette
- * boucle doit rendre la main à la plateforme entre deux frames, pour
- * que celle-ci puisse rasteriser et présenter l'image.
+ * The decompiled game has an infinite loop (AgbMain). On the port, this
+ * loop must hand control back to the platform between two frames, so
+ * that the platform can rasterize and present the frame.
  *
- * Port_FrameHook() est inséré en fin d'itération de la boucle du jeu
- * (patch voir platform/common/port/patches.json). C'est le SEUL point
- * de sortie, et il se trouve après que le jeu a écrit tous ses
- * registres d'affichage : la présentation peut donc se faire sans
+ * Port_FrameHook() is inserted at the end of the game loop iteration
+ * (patch see platform/common/port/patches.json). It is the ONLY exit
+ * point, and it sits after the game has written all of its
+ * display registers: presentation can therefore happen without
  * danger.
  *
- * Implémentation : platform/common/port/game_loop.c
+ * Implementation: platform/common/port/game_loop.c
  *
- * Ce prototype est déclaré ici parce que gba/gba.h est inclus par
- * tous les fichiers du jeu (via global.h) : c'est le point d'accroche
- * le plus sûr, sans toucher aux headers du décomp.
+ * This prototype is declared here because gba/gba.h is included by
+ * every game file (via global.h): it is the safest hook point,
+ * without touching the decomp headers.
  */
 void Port_FrameHook(void);
 
-/* PortOptionsPanel_Frame — lane R2 step 3 : panneau d'options port
- * intégré à l'écran Options du jeu (écran FIXE en canvas 2 écrans,
- * R2 §1.2). Appelé en tête du case OPTIONS_STATE_MAIN de
+/* PortOptionsPanel_Frame — lane R2 step 3: port options panel
+ * built into the game's Options screen (FIXED screen in the 2-screen
+ * canvas, R2 §1.2). Called at the top of the OPTIONS_STATE_MAIN case of
  * Options_HandleInput() (patch platform/common/port/patches.json).
- * Retourne 1 si la touche a été consommée par le panneau (flux vanilla
- * court-circuité), 0 sinon.
+ * Returns 1 if the key was consumed by the panel (vanilla flow
+ * short-circuited), 0 otherwise.
  *
- * Implémentation : platform/3ds/source/options_panel_3ds.c
+ * Implementation: platform/3ds/source/options_panel_3ds.c
  */
 int PortOptionsPanel_Frame(void);
 
-/* Port_RumblePattern — lane R2 step 5 : hook sur PlayRumble() (patch
- * patches.json → src/gbplayer.c). Traduit le pattern GBP en secousse
- * VISUELLE brève (le 3DS n'a pas de moteur ; table du modèle pc/input.c).
- * No-op quand l'option SECOUSSE est OFF (défaut).
+/* Port_RumblePattern — lane R2 step 5: hook on PlayRumble() (patch
+ * patches.json → src/gbplayer.c). Translates the GBP pattern into a brief
+ * VISUAL shake (the 3DS has no rumble motor; table from pc/input.c).
+ * No-op when the SECOUSSE (shake) option is OFF (default).
  *
- * Implémentation : platform/3ds/source/presenter_3ds.c
+ * Implementation: platform/3ds/source/presenter_3ds.c
  */
 void Port_RumblePattern(int pattern);
 

@@ -1,52 +1,52 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Objets de la mémoire GBA que la décompilation définit dans son script
- * de liaison et non dans le code C.
+ * GBA memory objects that the decompilation defines in its linker
+ * script rather than in the C code.
  *
- * CONTEXTE
- * --------
- * Sur GBA, le script de liaison (ld_script.txt) place les variables
- * "extern" à des adresses fixes :
+ * CONTEXT
+ * -------
+ * On GBA, the linker script (ld_script.txt) places the "extern"
+ * variables at fixed addresses:
  *
- *   - sym_ewram.ld  : 556 symboles, dont gMain, gPinballGameState,
+ *   - sym_ewram.ld  : 556 symbols, including gMain, gPinballGameState,
  *                      gMain_spriteGroups*, gMain_saveData_*...
  *   - sym_bss.ld    : gTempGfxBuffer, gEReaderTextTileBuffer,
  *                      gTextTilemapBuffer, gOamBuffer, IntrMain_Buffer,
  *                      gBG0TilemapBuffer
  *   - sym_common.ld : gSoundInfo, gMPlayInfo_*, gMPlayTrack_*...
  *
- * agbcc émettait ces variables en COMMON (pas de section), si bien que le
- * linker pouvait les placer à une adresse imposée. Avec GCC moderne, une
- * variable déclarée `extern` sans définition est simplement absente : le
- * lien échoue.
+ * agbcc emitted these variables in COMMON (no section), so the
+ * linker could place them at a mandated address. With modern GCC, a
+ * variable declared `extern` without a definition is simply absent: the
+ * link fails.
  *
- * CHOIX DU PORT
- * -------------
- * Aucune adresse GBA brute n'est utilisée par le code C du jeu (vérifié :
- * zéro occurrence de 0x02xxxxx / 0x05xxxxxx / 0x06xxxxxx / 0x07xxxxxx
- * dans src/). Les adresses EWRAM/IWRAM n'ont donc AUCUNE sémantique pour
- * le port : seule la TAILLE et l'ALIGNEMENT des objets comptent.
+ * PORT CHOICE
+ * -----------
+ * No raw GBA address is used by the game's C code (verified:
+ * zero occurrences of 0x02xxxxx / 0x05xxxxxx / 0x06xxxxxx / 0x07xxxxxx
+ * in src/). The EWRAM/IWRAM addresses therefore have NO semantics for
+ * the port: only the SIZE and ALIGNMENT of the objects matter.
  *
- * On peut donc fournir ces objets ici, en C, avec leur taille exacte et
- * le TYPE EXACT déclaré par le jeu — un mismatch de type provoquerait
- * une erreur de compilation dans le code du jeu, ou pire un layout
- * différent.
+ * We can therefore provide these objects here, in C, with their exact size
+ * and the EXACT TYPE declared by the game — a type mismatch would cause
+ * a compilation error in the game code, or worse a
+ * different layout.
  *
- * Deux exceptions :
+ * Two exceptions:
  *
- *   1. gMain_spriteGroups et ses 69 alias doivent valoir
- *      &gMain.spriteGroups[N]. gMain étant un membre de struct Main
- *      (offset 0x2F8 pour le tableau spriteGroups), on ne peut pas les
- *      définir ici : ils sont définis dans le script de liaison du port
- *      (platform/tools/link_port.ld), qui sait calculer
+ *   1. gMain_spriteGroups and its 69 aliases must be
+ *      &gMain.spriteGroups[N]. gMain being a member of struct Main
+ *      (offset 0x2F8 for the spriteGroups array), we cannot define them
+ *      here: they are defined in the port's linker script
+ *      (platform/tools/link_port.ld), which knows how to compute
  *      gMain + 0x2F8 + N * 0xB8.
  *
- *   2. gMPlayTrack_BGM / SE1 / SE2 / SE3 sont référencées par
- *      data/sound_data.s (la macro `music_player`). Elles sont définies
- *      ici pour que le lien aboutisse ; leur contenu sera remplacé par
- *      le lecteur MP2K de l'axe 7.
+ *   2. gMPlayTrack_BGM / SE1 / SE2 / SE3 are referenced by
+ *      data/sound_data.s (the `music_player` macro). They are defined
+ *      here so the link succeeds; their content will be replaced by
+ *      the MP2K player on axis 7.
  */
 
 #include "gba/types.h"
@@ -54,33 +54,33 @@
 #include "main.h"
 #include <stddef.h>
 
-/* --- Invariants de layout (P4, 2026-10-27) ----------------------------
- * data/rom_2.s (macro spriteGroupAddrs) forme les pointeurs de groupes
- * avec un pas LITTÉRAL 0xB8, et le script d'alias
- * (platform/tools/spritegroup_aliases.ld, généré) pose
- * gMain_spriteGroups = gMain + 0x2F8 (US) / 0x2FC (EU). Si GCC déplaçait
- * un champ, les tables asm pointeraient au milieu des groupes voisins →
- * « mix » de sprites (ex. bille affichée comme icône Pokéball).
- * Ces asserts font échouer le build plutôt que de rendre faux. */
-/* Base EU (build.sh -DPORT_BASE_EU, S3 2026-11-09) : struct SaveData EU
- * ajoute `u8 language` → sizeof(SaveData) 0x274 → 0x278 → tous les champs
- * post-saveData de struct Main décalent de +4 (mesuré, probe offsetof). */
+/* --- Layout invariants (P4, 2026-10-27) ----------------------------
+ * data/rom_2.s (macro spriteGroupAddrs) builds the group pointers
+ * with a LITERAL stride of 0xB8, and the alias script
+ * (platform/tools/spritegroup_aliases.ld, generated) sets
+ * gMain_spriteGroups = gMain + 0x2F8 (US) / 0x2FC (EU). If GCC moved a
+ * field, the asm tables would point into the middle of neighboring groups →
+ * sprite "mix" (e.g. ball displayed as a Pokéball icon).
+ * These asserts fail the build rather than render wrongly. */
+/* EU base (build.sh -DPORT_BASE_EU, S3 2026-11-09): struct SaveData EU
+ * adds `u8 language` → sizeof(SaveData) 0x274 → 0x278 → all the fields
+ * after saveData in struct Main shift by +4 (measured, offsetof probe). */
 #ifdef PORT_BASE_EU
 #define PORT_MAIN_SPRITEGROUPS_OFFSET 0x2FC
 #else
 #define PORT_MAIN_SPRITEGROUPS_OFFSET 0x2F8
 #endif
 _Static_assert(sizeof(struct OamDataSimple) == 8,
-               "OamDataSimple doit faire 8 o (stride des tables du jeu)");
+               "OamDataSimple must be 8 o (stride of the game's tables)");
 _Static_assert(offsetof(struct SpriteGroup, oam) == 0x08,
-               "SpriteGroup.oam à 0x08 (note d'offset du décomp)");
+               "SpriteGroup.oam at 0x08 (decomp offset note)");
 _Static_assert(sizeof(struct SpriteGroup) == 0xB8,
-               "stride SpriteGroup = 0xB8 (pas littéral dans data/rom_2.s)");
+               "stride SpriteGroup = 0xB8 (literal step in data/rom_2.s)");
 _Static_assert(offsetof(struct Main, spriteGroups) == PORT_MAIN_SPRITEGROUPS_OFFSET,
                "offset spriteGroups != PORT_MAIN_SPRITEGROUPS_OFFSET (alias gMain_spriteGroups_N)");
 
 /* --- IWRAM (0x03000000) ------------------------------------------------
- * Tailles issues de sym_bss.ld :
+ * Sizes taken from sym_bss.ld:
  *   gTempGfxBuffer          . += 0x1800
  *   gEReaderTextTileBuffer  . += 0x0B00
  *   gTextTilemapBuffer      . += 0x2D00
@@ -89,71 +89,71 @@ _Static_assert(offsetof(struct Main, spriteGroups) == PORT_MAIN_SPRITEGROUPS_OFF
  *   gBG0TilemapBuffer       . += 0x1000
  */
 
-/* `extern IWRAM_DATA u16 gTempGfxBuffer[];` — taille flexible. On fixe
- * la taille du sym_bss.ld (0x1800 octets). */
+/* `extern IWRAM_DATA u16 gTempGfxBuffer[];` — flexible size. We fix the
+ * sym_bss.ld size (0x1800 bytes). */
 u16 gTempGfxBuffer[0x1800 / 2];
 
 /* `extern IWRAM_DATA u8 gEReaderTextTileBuffer[3][0x800];` */
 u8 gEReaderTextTileBuffer[3][0x800];
 
-/* `extern IWRAM_DATA u16 gTextTilemapBuffer[];` — 0x2D00 octets. */
+/* `extern IWRAM_DATA u16 gTextTilemapBuffer[];` — 0x2D00 bytes. */
 u16 gTextTilemapBuffer[0x2D00 / 2];
 
 /* `extern IWRAM_DATA struct OamData gOamBuffer[128];`
  *
- * PORT A4 : avec le culling caméra supprimé, LoadSpriteSets charge les
- * ~84 SpriteSets du field = ~364 entrées. Le DMA VBlank ne copie que
- * OAM_SIZE (128 entrées) vers gOamMem, et le restage par bande
- * (board_split.c) repacke lui-même ≤ 128 par passe — ce tampon n'a plus
- * la contrainte matérielle GBA. */
+ * PORT A4: with camera culling removed, LoadSpriteSets loads the
+ * ~84 SpriteSets of the field = ~364 entries. The VBlank DMA only copies
+ * OAM_SIZE (128 entries) to gOamMem, and the per-band restaging
+ * (board_split.c) repacks ≤ 128 itself per pass — this buffer no longer has
+ * the GBA hardware constraint. */
 #define GBA_OAM_BUFFER_SLOTS 512
 struct OamData gOamBuffer[GBA_OAM_BUFFER_SLOTS];
 
-/* `extern IWRAM_DATA u32 IntrMain_Buffer[0x200];` — 0x800 octets. */
+/* `extern IWRAM_DATA u32 IntrMain_Buffer[0x200];` — 0x800 bytes. */
 u32 IntrMain_Buffer[0x200];
 
-/* `extern IWRAM_DATA u16 gBG0TilemapBuffer[32 * 0x40];` — 0x1000 octets. */
+/* `extern IWRAM_DATA u16 gBG0TilemapBuffer[32 * 0x40];` — 0x1000 bytes. */
 u16 gBG0TilemapBuffer[32 * 0x40];
 
 /* --- EWRAM (0x02000000) ----------------------------------------------- */
 
 /* `extern EWRAM_DATA s16 gMain_saveData_customButtonConfig[][2];`
- * sym_ewram.ld : `. += 0x14` -> 5 entrees de 2 s16. */
+ * sym_ewram.ld : `. += 0x14` -> 5 entries of 2 s16. */
 s16 gMain_saveData_customButtonConfig[5][2];
 
 /* --- COMMON (m4a) -----------------------------------------------------
- * Tailles issues de sym_common.ld et sym_ewram.ld.
+ * Sizes taken from sym_common.ld and sym_ewram.ld.
  *
- * Ces blocs ne servent qu'a faire aboutir le lien tant que l'axe 7
- * (son via le DSP 3DS) n'est pas traite. Ils seront alors remplaces
- * par le lecteur MP2K.
+ * These blocks only serve to make the link succeed as long as axis 7
+ * (sound via the 3DS DSP) is not handled. They will then be replaced
+ * by the MP2K player.
  */
 
 /* sym_ewram.ld : gDpcmSampleBuffer . += 0x1000 */
 u8 gDpcmSampleBuffer[0x1000];
 
 /* music_player gMPlayInfo_BGM, gMPlayTrack_BGM, ... (data/sound_data.s)
- * Tailles : BGM 0x320, SE1 0x0F0, SE2 0x0F0, SE3 0x0A0. */
+ * Sizes: BGM 0x320, SE1 0x0F0, SE2 0x0F0, SE3 0x0A0. */
 u8 gMPlayTrack_BGM[0x320];
 u8 gMPlayTrack_SE1[0x0F0];
 u8 gMPlayTrack_SE2[0x0F0];
 u8 gMPlayTrack_SE3[0x0A0];
 
-/* sym_common.ld : gMPlayInfo_SE3 . += 0x40, aligné sur 16. */
+/* sym_common.ld : gMPlayInfo_SE3 . += 0x40, aligned on 16. */
 u8 gMPlayInfo_SE3[0x40] __attribute__((aligned(16)));
 
-/* --- SRAM GBA (0x0E000000) ---------------------------------------------
- * La SRAM physique n'est pas mappable en natif sur 3DS. agb_sram.h
- * (patch patches.json) fait : #define SRAM ((u32)gPortSram) — toutes les
- * lectures/écritures de sauvegarde (save.c, save_and_restore_game.c,
- * titlescreen.c) atterrissent donc ici.
- * 64 Ko = taille max d'une cartouche GBA (Pinball n'utilise que ~0x800).
- * Actuellement non persistant (RAM seule) : les sauvegardes vivent le
- * temps de la session — persistance = axe 8 (packaging, archives FS). */
+/* --- GBA SRAM (0x0E000000) ---------------------------------------------
+ * The physical SRAM is not mappable natively on 3DS. agb_sram.h
+ * (patch patches.json) does: #define SRAM ((u32)gPortSram) — all the
+ * save reads/writes (save.c, save_and_restore_game.c,
+ * titlescreen.c) therefore land here.
+ * 64 KB = max size of a GBA cartridge (Pinball only uses ~0x800).
+ * Currently not persistent (RAM only): saves live for the
+ * duration of the session — persistence = axis 8 (packaging, FS archives). */
 u8 gPortSram[0x10000];
 
-/* Garde d'écriture save (lane D) : != 0 → aucun flush de sdmc:/3ds/
- * pinball.sav. Posée par trainer.c au warp training (« rien n'est sauvegardé
- * en mode training ») ; le flush R7 doit tester ce drapeau avant d'écrire
+/* Save write guard (lane D): != 0 → no flush of sdmc:/3ds/
+ * pinball.sav. Set by trainer.c at the training warp ("nothing is saved
+ * in training mode"); the R7 flush must test this flag before writing
  * (arch/11, lane R7 — P1). */
 int gPortSramGuard = 0;

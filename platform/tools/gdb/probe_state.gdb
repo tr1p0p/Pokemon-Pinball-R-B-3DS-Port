@@ -1,11 +1,11 @@
-# probe_state.gdb — état du jeu SANS toucher à rien (lecture seule).
-# Usage : timeout 30 arm-none-eabi-gdb -batch -x probe_state.gdb build/pinball_port.elf
+# probe_state.gdb — game state WITHOUT touching anything (read-only).
+# Usage: timeout 30 arm-none-eabi-gdb -batch -x probe_state.gdb build/pinball_port.elf
 target remote 127.0.0.1:34567
-# gMain @0x008326f8 (ELF nm), gCurrentPinballGame (pointeur) @0x0080f4dc
+# gMain @0x008326f8 (ELF nm), gCurrentPinballGame (pointer) @0x0080f4dc
 set $gm = 0x008326f8
 set $g = *(unsigned int*)0x0080f4dc
 printf "mainState=%d subState=%d selectedField=%d\n", (int)*(unsigned char*)($gm+0), (int)*(unsigned char*)($gm+1), (int)*(unsigned char*)($gm+2)
-# field select data : offsets à confirmer (0x24 ballSpeed etc.) — dump brut 32 o
+# field select data: offsets to confirm (0x24 ballSpeed etc.) — raw 32-byte dump
 printf "gFieldSelectData[0..15] ="
 set $i = 0
 while $i < 16

@@ -1,66 +1,67 @@
 /*
- * gpu_render_3ds.h — moteur de rendu NATIF Pica200 (Axe R).
- * Voir gpu_render_3ds.c : remplace la rasterisation CPU (VirtuaPPU) par un
- * compositeur GPU direct modèle emerald-3ds (3ds_video.c).
+ * gpu_render_3ds.h — native Pica200 render engine (Axe R).
+ * See gpu_render_3ds.c : replaces CPU rasterization (VirtuaPPU) with a
+ * direct GPU compositor, emerald-3ds model (3ds_video.c).
  */
 #ifndef GPU_RENDER_3DS_H
 #define GPU_RENDER_3DS_H
 
 #include <stdbool.h>
 
-/* Atlas + caches. À appeler après C2D_Prepare(). false = fallback PPU. */
+/* Atlas + caches. Call after C2D_Prepare(). false = PPU fallback. */
 bool GpuRender_Init(void);
 void GpuRender_Exit(void);
 
-/* Appelé une fois par frame (après C3D_FrameBegin, avant le premier
- * DrawScene) : réinitialise l'atlas plein. SYNCDRAW garantit que la frame
- * GPU précédente est consommée → les slots sont réutilisables. */
+/* Called once per frame (after C3D_FrameBegin, before the first
+ * DrawScene) : resets the full atlas. SYNCDRAW guarantees the previous
+ * GPU frame has been consumed → the slots are reusable. */
 void GpuRender_BeginFrame(void);
 
 /*
- * Dessine la scène GBA dans la cible C2D courante, en coordonnées de la
- * canvas (width × height), transformée par l'échelle (sx, sy) puis la
- * translation écran (ox, oy). page = 0/1 : espace de noms des slots
- * d'atlas (le split réécrit gVram par bande entre deux DrawScene, même
- * adresse = contenu différent).
+ * Draws the GBA scene into the current C2D target, in canvas
+ * coordinates (width × height), transformed by the scale (sx, sy) then
+ * the screen translation (ox, oy). page = 0/1 : namespace for the
+ * atlas slots (the split rewrites gVram per band between two
+ * DrawScene, same address = different content).
  *
- * worldY0 : fenêtre monde pour les OBJ (Axe S). >= 0 = les sprites sont
- * lus directement dans les structures jeu (spriteGroups + gOamBuffer) et
- * filtrés sur [worldY0, worldY0+height) — c'est le chemin split board
- * (0 = bande haute, BOARD_SPLIT_Y = bande basse). Ils sont décalés de
- * `cameraBaseX` (+ delta X) : leur valeur vient de `world −
- * cameraXOffset` (cameraXOffset inclut cameraBaseX = pan fenêtre GBA,
- * 0..16), alors que la table est peinte à scroll 0 sur les 32 colonnes
- * → canvas = monde pur (modèle jvppbport). < 0 = legacy OAM GBA
- * (gOamMem, scènes non-split, écran = monde, aucun delta).
+ * worldY0 : world window for OBJ (Axe S). >= 0 = sprites are read
+ * directly from game structs (spriteGroups + gOamBuffer) and
+ * filtered on [worldY0, worldY0+height) — this is the split board
+ * path (0 = top band, BOARD_SPLIT_Y = bottom band). They are shifted
+ * by `cameraBaseX` (+ X delta) : their value comes from `world −
+ * cameraXOffset` (cameraXOffset includes cameraBaseX = GBA window pan,
+ * 0..16), while the table is painted at scroll 0 on the 32 columns
+ * → canvas = pure world (jvppbport model). < 0 = legacy GBA OAM
+ * (gOamMem, non-split scenes, screen = world, no delta).
  *
- * largeur 256 = table complète (BOARD_WIDTH 240 reste le monde de jeu) ;
- * 240 = fenêtre GBA (scènes non-split).
+ * width 256 = full table (BOARD_WIDTH 240 remains the play world) ;
+ * 240 = GBA window (non-split scenes).
  */
 void GpuRender_DrawScene(int worldY0, int height, int width, float sx,
                          float sy, float ox, float oy, int page);
-/* HUD natif (P1) : score (map BG0 rows 62-63) + timer (rows 11-12)
- * lus dans la map BG0 et redessinés à leur place TABLE (modèle
- * jvppbport TakeHudPixels/DrawHud, voir le bloc dans le .c). Appelé
- * APRÈS le DrawScene de chaque bande avec sa fenêtre [worldY0,
- * worldY0+height) et sa transform (sx,sy,ox,oy) — le timer tombe en
- * bande haute, le score en bande basse. */
+/* Native HUD (P1) : score (map BG0 rows 62-63) + timer (rows 11-12)
+ * read in the BG0 map and redrawn at their TABLE position (jvppbport
+ * TakeHudPixels/DrawHud model, see the block in the .c). Called
+ * AFTER each band's DrawScene with its window [worldY0,
+ * worldY0+height) and its transform (sx,sy,ox,oy) — the timer lands in
+ * the top band, the score in the bottom band. */
 void GpuRender_DrawHudBoard(int worldY0, int height, float sx, float sy,
                             float ox, float oy, int page);
 
-/* Cuisson BG (R1, bg_cook_3ds.c) : miroir palette RGBA5551 déjà converti
- * par updatePalette() + version des banques BG (sPalVersion[32] —
- * l'invalidation palette de la cuisson). */
+/* BG baking (R1, bg_cook_3ds.c) : RGBA5551 palette mirror already
+ * converted by updatePalette() + version of the BG banks (sPalVersion[32]
+ * — the palette invalidation for the baking). */
 const uint16_t* GpuRender_TexPal(void);
 uint32_t GpuRender_BgPalVersion(void);
 
-/* Probes GPU (GDB :34567 ; affichés par l'option SHOWFPS) : la scène
- * dernière (cellules << 16 | visibles) et les quads rejetés du buffer
- * citro2d (H2 budget). */
+/* GPU probes (GDB :34567 ; shown by the SHOWFPS option) : the last
+ * scene (cells << 16 | visible) and the quads rejected by the
+ * citro2d buffer (H2 budget). */
 extern volatile uint32_t gPortGpuStats;
 extern volatile uint32_t gPortGpuDrops;
-/* R3c : 0 = DrawScene ne peint pas le fond backdrop (le présentateur a
- * déjà composé sa couche et ne veut que les OBJ). Défaut 1 = vanilla. */
+/* R3c : 0 = DrawScene does not paint the backdrop background (the
+ * presenter already composed its layer and only wants the OBJs).
+ * Default 1 = vanilla. */
 extern volatile int gPortSceneBackdrop;
 
 #endif /* GPU_RENDER_3DS_H */

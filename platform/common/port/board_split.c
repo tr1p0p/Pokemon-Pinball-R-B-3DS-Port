@@ -1,37 +1,37 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * A4 — découpe de la board en 2 bandes (voir docs/a4_vram_budget.md).
+ * A4 — splitting the board into 2 bands (see docs/a4_vram_budget.md).
  *
- * Le jeu tourne inchangé (caméra GBA active ; culling remplacé par
- * « tout le field visible » via patches.json). Ce module reconstruit par
- * passe ce que le PPU doit afficher :
+ * The game runs unchanged (GBA camera active; culling replaced by
+ * "everything in the field visible" via patches.json). This module rebuilds,
+ * pass by pass, what the PPU must display:
  *
- *   port_BoardSplit_Fill(band)       pools de tuiles dédupliquées (BG3+BG1)
- *                                    + maps ré-encodées en indices
- *                                    linéaires -> gVram, puis fusion des
- *                                    écritures ombre (lumières) ;
- *   port_BoardSplit_RestageOam(band) gOamBuffer (monde) -> gOamMem compacté
- *                                    avec Y locaux à la bande ;
+ *   port_BoardSplit_Fill(band)       deduplicated tile pools (BG3+BG1)
+ *                                    + maps re-encoded to linear
+ *                                    indices -> gVram, then merge of the
+ *                                    shadow (light) writes;
+ *   port_BoardSplit_RestageOam(band) gOamBuffer (world) -> compacted gOamMem
+ *                                    with Y local to the band;
  *
- * Sources (preuves : docs/a4_vram_budget.md, a4_budget_vram.py) :
- *   - art statique : gBoardBGTileBuffer (lignes 0..31) / ...Alt (32..63),
- *     1 ligne = 1024 o = 32 tuiles ; BG1 : lignes 22..31 (gVram 0xD800) ;
- *   - art de la case (d,c) = ligne_ram[d][c] ; flips du map entry
- *     conservés (flip compensatoire après canonicalisation) ;
- *   - budget mesuré : 25 120 o (bande haute) / 17 376 o (bande basse)
- *     pour 32 768 o de blocs char 2-3 — marge large.
+ * Sources (evidence: docs/a4_vram_budget.md, a4_budget_vram.py):
+ *   - static art: gBoardBGTileBuffer (lines 0..31) / ...Alt (32..63),
+ *     1 line = 1024 B = 32 tiles; BG1: lines 22..31 (gVram 0xD800);
+ *   - cell art (d,c) = line_ram[d][c]; map entry flips
+ *     preserved (compensating flip after canonicalization);
+ *   - measured budget: 25,120 B (top band) / 17,376 B (bottom band)
+ *     for 32,768 B of char blocks 2-3 — wide margin.
  *
- * PIÈGES :
- *   - originals de map/art lus AVANT écrasement (snapshots) : le jeu ne
- *     réécrit ces zones qu'au chargement du field, ce qui arme le dirty ;
- *   - écrire gVram EN DIRECT (jamais via gba_MemCopy) : l'adaptateur
- *     remettrait le dirty sur nos propres écritures ;
- *   - matrices affines : renumérotées dans des slots libres après
- *     packing (sinon un sprite packé recouvre la matrice) ;
- *   - streaming anneau %22 neutralisé (patch UpdateScrollingBackgroundTiles)
- *     et écritures dynamiques routées vers l'ombre (gba_mem.c).
+ * PITFALLS:
+ *   - map/art originals read BEFORE overwriting (snapshots): the game only
+ *     rewrites these zones when loading the field, which arms the dirty;
+ *   - write gVram LIVE (never via gba_MemCopy): the adapter
+ *     would set the dirty again on our own writes;
+ *   - affine matrices: renumbered into free slots after
+ *     packing (otherwise a packed sprite overwrites the matrix);
+ *   - ring streaming %22 neutralized (patch UpdateScrollingBackgroundTiles)
+ *     and dynamic writes routed to the shadow (gba_mem.c).
  */
 #include "board_split.h"
 
@@ -42,11 +42,11 @@
 #include "main.h" /* gMain, gOamBuffer (512 slots, patch A4) */
 #include "gba_mem.h"
 
-/* Comme dans all_board_process0_sprite_init.c : déclaration locale,
- * pas dans un en-tête. */
+/* As in all_board_process0_sprite_init.c: local declaration,
+ * not in a header. */
 extern const struct SpriteSetTableEntry gFieldSpriteSets[];
 
-/* Symboles RAM du jeu (EWRAM, [32 * 0x400] octets). */
+/* Game RAM symbols (EWRAM, [32 * 0x400] bytes). */
 extern u8 gBoardBGTileBuffer[32 * 0x400];
 extern u8 gBoardBGTileBufferAlt[32 * 0x400];
 
@@ -54,29 +54,29 @@ extern u8 gBoardBGTileBufferAlt[32 * 0x400];
 #define MAP_U16 2048            /* 32 cols x 64 rows */
 #define LINE_BYTES 1024
 
-/* Zones gVram (offsets depuis 0x06000000). */
+/* gVram regions (offsets from 0x06000000). */
 #define VRAM_BG3_MAP 0x0000u    /* screenbase 0 */
-#define VRAM_BG0_MAP 0x2000u    /* screenbase 4 (HUD — hors dirty) */
+#define VRAM_BG0_MAP 0x2000u    /* screenbase 4 (HUD — outside dirty) */
 #define VRAM_BG1_MAP 0x3000u    /* screenbase 6 */
-#define VRAM_POOL 0x8000u       /* blocs char 2-3 : pools par passe */
-#define VRAM_BG1_SRC 0xD800u    /* tuiles BG1 lignes 22..31 (source) */
+#define VRAM_POOL 0x8000u       /* char blocks 2-3: pools per pass */
+#define VRAM_BG1_SRC 0xD800u    /* BG1 tiles lines 22..31 (source) */
 
-/* 1023 = plafond utile : l'entry de map porte l'idx sur 10 bits et 1023
- * slots laissent TOUJOURS au moins 1 bucket libre dans sHt[1024] (100 %
- * de charge = probing infini). Mesuré 785 max + slots ombre. */
+/* 1023 = useful ceiling: the map entry carries the idx on 10 bits and 1023
+ * slots ALWAYS leave at least 1 bucket free in sHt[1024] (100 %
+ * load = infinite probing). Measured 785 max + shadow slots. */
 #define POOL_MAX_TILES 1023
 #define OAM_SLOTS 128
 
-/* Clé-ombre : BG_ADDR_FOR_BOARD_WRAP patché = 0x06020000 + d*1024 + x*32
- * (d = rangée de map = y_Board + 1). Routée ici par gba_mem.c. */
+/* Shadow key: patched BG_ADDR_FOR_BOARD_WRAP = 0x06020000 + d*1024 + x*32
+ * (d = map row = y_Board + 1). Routed here by gba_mem.c. */
 #define SHADOW_KEY_BASE 0x06020000u
-#define SHADOW_BYTES (BOARD_ROWS * LINE_BYTES)   /* 56 Ko */
+#define SHADOW_BYTES (BOARD_ROWS * LINE_BYTES)   /* 56 KB */
 
-/* --- état -------------------------------------------------------------- */
+/* --- state -------------------------------------------------------------- */
 
 static int sActive;
-static unsigned sPoolsDirty = 3;       /* bit par bande */
-static int sOrigValid;                 /* snapshots : 0=capturer, -1=verifier, 1=ok */
+static unsigned sPoolsDirty = 3;       /* bit per band */
+static int sOrigValid;                 /* snapshots: 0=capture, -1=verify, 1=ok */
 
 static u8 sPage[BOARD_BAND_COUNT][POOL_MAX_TILES * 32];
 static u16 sPoolCount[BOARD_BAND_COUNT];
@@ -86,17 +86,17 @@ static u16 sMap3[BOARD_BAND_COUNT][MAP_U16];
 static u16 sMap1[BOARD_BAND_COUNT][MAP_U16];
 static u8 sBg1Src[10 * LINE_BYTES];
 static u8 sShadow[SHADOW_BYTES];
-static int sCurBand;             /* bande en construction (Reencode) */
-static int sLastFillBand = -1;   /* derniere bande remplie (verif gVram) */
-static u64 sBg1ArtDirty[5];      /* bits 0..319 : tuiles art BG1 modifiées */
-static int ZoneMapsPristine(int zone); /* garde re-capture (déf. plus bas) */
+static int sCurBand;             /* band being built (Reencode) */
+static int sLastFillBand = -1;   /* last band filled (gVram check) */
+static u64 sBg1ArtDirty[5];      /* bits 0..319: modified BG1 art tiles */
+static int ZoneMapsPristine(int zone); /* re-capture guard (defined below) */
 
-/* Sources BG1 en ROM (liées dans l'ELF, cf. data/board_data/*.inc). */
+/* BG1 sources in ROM (linked into the ELF, cf. data/board_data/*.inc). */
 extern const u8 gRubyBoardBG1Tiles[];
 extern const u8 gSapphireBoardBG1Tiles[];
 
-/* Ancres par entree OAM (voir board_split.h) — ecrites par les loops de
- * draw du jeu, lues par buildObjWindow (natif) et RestageOam (PPU). */
+/* Per-OAM-entry anchors (see board_split.h) — written by the game's draw
+ * loops, read by buildObjWindow (native) and RestageOam (PPU). */
 int16_t gPortEntryBaseX[512];
 int16_t gPortEntryBaseY[512];
 
@@ -105,54 +105,54 @@ void port_ClearEntryAnchors(void) {
     memset(gPortEntryBaseY, 0x7F, sizeof(gPortEntryBaseY));
 }
 
-/* Diagnostics lus via GDB (perf_probe) : OAM packé par bande, rebuilds. */
+/* Diagnostics read via GDB (perf_probe): OAM packed per band, rebuilds. */
 volatile unsigned gPortOamBandCount[BOARD_BAND_COUNT];
 volatile unsigned gPortSplitRebuilds;
-/* Filets (session 2026-10-29) : pool saturé (cellules dégradées en tuile
- * zéro) + tentatives de re-capture depuis nos propres maps encodées
- * (racine du « bruit BG » — refusées par ZoneMapsPristine). */
+/* Safety nets (session 2026-10-29): pool saturated (cells degraded to tile
+ * zero) + re-capture attempts from our own encoded maps
+ * (root of the "BG noise" — refused by ZoneMapsPristine). */
 volatile unsigned gPortSplitPoolOom;
 volatile unsigned gPortSplitRecaptures;
 volatile unsigned gPortSplitPoolCount[BOARD_BAND_COUNT];
 
-/* --- API de contrôle --------------------------------------------------- */
+/* --- control API -------------------------------------------------------- */
 
 void port_BoardSplit_Set(int active) {
     if (active && !sActive) {
         sPoolsDirty = 3;
-        sOrigValid = -1;               /* verifier gVram au prochain build */
-        /* Ombre jamais purgee entre deux boards : des cellules de la board
-         * precedente survivaient dans la fusion (= faux 'decalage 8 px' au
-         * voisinage de la grotte). Chargement de field = re-ecriture totale
-         * des couches dynamiques par le jeu, comme le reload VRAM GBA. */
+        sOrigValid = -1;               /* verify gVram on next build */
+        /* Shadow never purged between two boards: cells from the previous
+         * board survived in the merge (= fake '8 px shift' near
+         * the cave). Field loading = full rewrite of the dynamic
+         * layers by the game, like the GBA VRAM reload. */
         memset(sShadow, 0, sizeof(sShadow));
     }
     if (!active) {
-        sOrigValid = -1;               /* inactif : re-verifier au re-activation */
+        sOrigValid = -1;               /* inactive: re-check on re-activation */
     }
     sActive = active;
 }
 
 int port_BoardSplit_Active(void) {
-    /* La découpe n'a de sens QUE sur un écran de board : l'état de jeu fait
-     * foi. Les écrans menu (intro/titre/scores) qui suivent une board ne
-     * repassent jamais par SetupDisplayRegistersForField — sans ce gate, le
-     * split restait actif, leurs écritures VRAM (tilemap BG2 du high score
-     * @0x0000) étaient routées dans le store et l'écran s'affichait en
-     * garbage dès son affichage (corruption post-partie). */
+    /* The split only makes sense on a board screen: the game state is
+     * authoritative. Menu screens (intro/title/scores) that follow a board
+     * never go through SetupDisplayRegistersForField — without this gate, the
+     * split stayed active, their VRAM writes (BG2 high score tilemap
+     * @0x0000) were routed into the store and the screen showed
+     * garbage as soon as it appeared (post-game corruption). */
     return sActive && (gMain.mainState == STATE_GAME_MAIN
                        || gMain.mainState == STATE_GAME_IDLE);
 }
 
-/* Marqueurs : JAMAIS de re-capture ici (bug paye — la re-capture lisait
- * le pool deja encode = "couche qui clignote"). Capture unique a la
- * premiere construction ; les ecritures post-capture du jeu vont dans le
+/* Markers: NEVER re-capture here (paid bug — the re-capture read
+ * the already-encoded pool = "flickering layer"). Single capture on the
+ * first build; the game's post-capture writes go into the
  * store via port_BoardSplit_RouteVram (gba_mem.c). */
 void port_BoardSplit_MarkPoolsDirty(void) { sPoolsDirty = 3; }
 void port_BoardSplit_MarkArtDirty(void) { sPoolsDirty = 3; }
 
 void port_BoardSplit_NoteShadowWrite(uint32_t key) {
-    (void)key;   /* la fusion ombre se rejoue a chaque fill (pas de gate) */
+    (void)key;   /* the shadow merge replays on every fill (no gate) */
 }
 
 int port_BoardSplit_IsShadowKey(uint32_t addr) {
@@ -163,12 +163,12 @@ uint8_t* port_BoardSplit_ShadowPtr(uint32_t key) {
     return &sShadow[key - SHADOW_KEY_BASE];
 }
 
-/* Route des ecritures/lectures jeu vers le store RAM (post-capture) :
- * zones map BG3 (0x0000..0x1000), map BG1 (0x3000..0x4000), art BG1
- * (0xD800..0x10000). L'anneau BG3 (0x8000..0xD800) n'est jamais lu par
- * BuildBand -> ni route ni dirty. NULL = chemin normal gVram. */
+/* Routes game writes/reads to the RAM store (post-capture):
+ * BG3 map zone (0x0000..0x1000), BG1 map (0x3000..0x4000), BG1 art
+ * (0xD800..0x10000). The BG3 ring (0x8000..0xD800) is never read by
+ * BuildBand -> neither routed nor dirty. NULL = normal gVram path. */
 #ifndef GBA_VRAM_START
-#define GBA_VRAM_START 0x06000000u   /* miroir local (gba_mem.c ne l'exporte pas) */
+#define GBA_VRAM_START 0x06000000u   /* local mirror (gba_mem.c does not export it) */
 #endif
 uint8_t* port_BoardSplit_RouteVram(uint32_t addr) {
     if (!port_BoardSplit_Active() || sOrigValid <= 0) return NULL;
@@ -184,22 +184,22 @@ uint8_t* port_BoardSplit_RouteVram(uint32_t addr) {
     return NULL;
 }
 
-/* Marquage d'ÉCRITURE (appelé par gba_mem.c côté Dest UNIQUEMENT — une
- * lecture ne doit jamais armer de rebuild : bug 10 FPS payé). Précision
- * par rangée de map -> par bande (le rebuild complet = ~50 ms). */
+/* WRITE marking (called by gba_mem.c on the Dest side ONLY — a
+ * read must never arm a rebuild: paid 10 FPS bug). Precision
+ * per map row -> per band (a full rebuild = ~50 ms). */
 void port_BoardSplit_MarkWriteAt(uint32_t addr) {
     uint32_t off;
     if (addr < GBA_VRAM_START) { sPoolsDirty = 3; return; }
     off = addr - GBA_VRAM_START;
     if (off < 0x1000u || (off >= 0x3000u && off < 0x4000u)) {
         uint32_t base = (off < 0x1000u) ? off : off - 0x3000u;
-        uint32_t row = base >> 6;              /* 64 o par rangée de map */
+        uint32_t row = base >> 6;              /* 64 B per map row */
         sPoolsDirty |= 1u << ((row < (BOARD_SPLIT_Y / 8)) ? 0 : 1);
     } else if (off >= 0xD800u && off < 0x10000u) {
-        /* Art BG1 : les anims (slingshot/progress) font un DmaCopy16
-         * chaque frame — traitement CIBLÉ (ApplyBg1Art), surtout pas un
-         * rebuild complet (mesure : 6490 rebuilds = 10 FPS). Fenêtre de
-         * 10 tuiles (≥ 0x200) pour couvrir les copies de 0x20..0xC0. */
+        /* BG1 art: the anims (slingshot/progress) do a DmaCopy16
+         * every frame — TARGETED handling (ApplyBg1Art), definitely not a
+         * full rebuild (measurement: 6490 rebuilds = 10 FPS). Window of
+         * 10 tiles (≥ 0x200) to cover copies of 0x20..0xC0. */
         uint32_t t = (off - 0xD800u) >> 5;
         int k;
         for (k = 0; k < 10 && t + (uint32_t)k < 320u; k++) {
@@ -209,14 +209,14 @@ void port_BoardSplit_MarkWriteAt(uint32_t addr) {
     }
 }
 
-/* --- canonicalisation des tuiles (groupe {t, h, v, hv}) ---------------- */
+/* --- tile canonicalization (group {t, h, v, hv}) ------------------------ */
 
-/* Flips GBA RÉELS : le renderer applique le miroir pixel (pix0 = nibble
- * BAS de l'octet 0). BUG PAYÉ (2026-10-29) : les versions « nibble seul »
- * (flipH) et « renverse les 16 premiers octets » (flipV) formaient un
- * groupe de canonisation auto-cohérent MAIS qui n'était pas le groupe
- * GBA → pool + entries cohérents entre eux, faux à l'affichage
- * (55 % des cellules = « bruit BG massif » sur PPU et natif). */
+/* REAL GBA flips: the renderer applies the pixel mirror (pix0 = LOW
+ * nibble of byte 0). PAID BUG (2026-10-29): the "nibble only"
+ * (flipH) and "reverses the first 16 bytes" (flipV) versions formed a
+ * self-consistent canonicalization group BUT it was not the GBA
+ * group → pool + entries consistent with each other, wrong on screen
+ * (55% of cells = "massive BG noise" on PPU and native). */
 static void flipH(u8* t) {
     for (int r = 0; r < 8; r++) {
         u8* p = t + r * 4;
@@ -251,7 +251,7 @@ static void canonOf(const u8* t, u8* out) {
     (void)best;
 }
 
-/* Flips (h,v) tels que apply_f(rep) == t. */
+/* Flips (h,v) such that apply_f(rep) == t. */
 static void flipsToGet(const u8* rep, const u8* t, int* h, int* v) {
     u8 w[32];
     *h = 0; *v = 0;
@@ -261,12 +261,12 @@ static void flipsToGet(const u8* rep, const u8* t, int* h, int* v) {
     *h = 1; *v = 1; memcpy(w, rep, 32); flipH(w); flipV(w);
 }
 
-/* --- pool (hachage ouverture linéaire) --------------------------------- */
+/* --- pool (linear-probe hashing) --------------------------------------- */
 
-/* 0xFFFF = OOM. JAMAIS 0 : le slot 0 est la tuile transparente réservée
- * (BuildBand) — y retomber affichait la tuile 0 en boucle (« tuiles 8×8
- * parasites en régions »). La saturation est testée AVANT le probing :
- * sinon, à 100 % de charge, la boucle ne trouve plus jamais bucket vide. */
+/* 0xFFFF = OOM. NEVER 0: slot 0 is the reserved transparent tile
+ * (BuildBand) — landing back there displayed tile 0 in a loop ("stray 8×8
+ * tiles in regions"). Saturation is tested BEFORE probing:
+ * otherwise, at 100% load, the loop never finds an empty bucket again. */
 static u16 PoolFindOrAdd(int band, const u8* tile) {
     u16 h = 0;
     for (int i = 0; i < 32; i++) h = (u16)(h * 3 + tile[i]);
@@ -294,7 +294,7 @@ static u16 PoolFindOrAdd(int band, const u8* tile) {
     }
 }
 
-/* Ré-encode un entry (idx+flips+pal) : art source déjà pixel-final. */
+/* Re-encodes an entry (idx+flips+pal): source art already pixel-final. */
 static u16 Reencode(u16 entry, const u8* art, u8* work) {
     u8 rep[32];
     int h, v;
@@ -306,21 +306,21 @@ static u16 Reencode(u16 entry, const u8* art, u8* work) {
         u16 slot = PoolFindOrAdd(sCurBand, rep);
         if (slot == 0xFFFF) {
             gPortSplitPoolOom++;
-            slot = 0;           /* cellule -> tuile zéro : invisible, jamais du garbage */
+            slot = 0;           /* cell -> tile zero: invisible, never garbage */
         }
         flipsToGet(rep, work, &h, &v);
         return (u16)((entry & 0xF000u) | slot | ((u16)h << 10) | ((u16)v << 11));
     }
 }
 
-/* --- construction par bande -------------------------------------------- */
+/* --- per-band build ----------------------------------------------------- */
 
-/* gVram est un HYBRIDE : lignes 0..28 du BG3/BG1 = dernière écriture de
- * la bande 0, lignes 29..63 = bande 1 (chacune recopie sa plage). Une
- * compare full-map donnait un faux mismatch -> re-capture du pool ->
- * terrain en tuiles mélangées (bug payé). */
+/* gVram is a HYBRID: lines 0..28 of BG3/BG1 = last write of
+ * band 0, lines 29..63 = band 1 (each copies its own range). A
+ * full-map compare gave a false mismatch -> pool re-capture ->
+ * terrain with mixed tiles (paid bug). */
 static int StoreMatchesGvram(void) {
-    const size_t sp = (size_t)(BOARD_SPLIT_Y / 8) * 64u;   /* 29 lignées */
+    const size_t sp = (size_t)(BOARD_SPLIT_Y / 8) * 64u;   /* 29 rows */
     const size_t total = (size_t)MAP_U16 * 2u;
     if (memcmp(&gVram[VRAM_BG3_MAP], sMap3[0], sp) != 0) return 0;
     if (memcmp(&gVram[VRAM_BG3_MAP] + sp, ((const u8*)sMap3[1]) + sp,
@@ -331,14 +331,14 @@ static int StoreMatchesGvram(void) {
     return 1;
 }
 
-/* Re-encode CIBLÉ des cellules BG1 qui pointent les tuiles d'art
- * modifiées (anim écrites en direct dans sBg1Src par la route) : quelques
- * cellules, pas les 1792 d'un rebuild.
- * INVERSION (perf 2026-10-29) : la boucle d'origine était
- * O(tuiles sales × cellules) par fill — depuis l'ouverture des gates
- * indicateurs (~150 DMA d'art/frame au lieu de ~7) cela coûtait
- * ~25 ms/frame (FPS 30 → 20). O(cellules) équivalent : chaque cellule a
- * au plus un t (idx-704), le résultat est identique. */
+/* TARGETED re-encode of the BG1 cells pointing at modified
+ * art tiles (anim written live into sBg1Src by the route): a few
+ * cells, not the 1792 of a rebuild.
+ * INVERSION (perf 2026-10-29): the original loop was
+ * O(dirty tiles × cells) per fill — since the indicator gates were
+ * opened (~150 art DMA/frame instead of ~7) it cost
+ * ~25 ms/frame (FPS 30 → 20). Equivalent O(cells): each cell has
+ * at most one t (idx-704), the result is identical. */
 static void ApplyBg1Art(int band) {
     const u16 lo = (band == BOARD_BAND_TOP) ? 0 : (BOARD_SPLIT_Y / 8);
     const u16 hi = (band == BOARD_BAND_TOP) ? (BOARD_SPLIT_Y / 8) : BOARD_ROWS;
@@ -367,10 +367,10 @@ static void BuildBand(int band) {
     u16 d, c;
 
     if (sOrigValid < 0) {
-        /* Inactif depuis le dernier fill : gVram peut porter une nouvelle
-         * charge de terrain — OU le store est resté frais grâce à la route
-         * (les écritures vont au store, gVram ne bouge pas). Comparaison
-         * par PLAGES (cf. StoreMatchesGvram). */
+        /* Inactive since the last fill: gVram may carry a new
+         * terrain load — OR the store stayed fresh thanks to the route
+         * (writes go to the store, gVram does not move). Comparison
+         * by RANGES (cf. StoreMatchesGvram). */
         if (sLastFillBand >= 0 && StoreMatchesGvram()) {
             sOrigValid = 1;
         } else {
@@ -378,11 +378,11 @@ static void BuildBand(int band) {
         }
     }
     if (!sOrigValid) {
-        /* Re-capture PAR ZONE, protégée par l'invariant : l'ancien code
-         * recapturait les 2 zones en bloc dès qu'UNE DIFFÉRAIT — l'autre
-         * reprenait gVram = nos maps encodées → sOrig poisonné → bruit
-         * BG en régions. Si une zone n'est pas pristine, on garde le
-         * store (il porte les vraies écritures jeu routées ici). */
+        /* Re-capture PER ZONE, protected by the invariant: the old code
+         * re-captured both zones as soon as ONE DIFFERED — the other
+         * picked up gVram = our encoded maps → sOrig poisoned → BG
+         * noise in regions. If a zone is not pristine, we keep the
+         * store (it holds the real game writes routed here). */
         if (ZoneMapsPristine(0)) {
             memcpy(sOrig3, &gVram[VRAM_BG3_MAP], MAP_U16 * 2);
         } else {
@@ -395,9 +395,9 @@ static void BuildBand(int band) {
         }
         sOrigValid = 1;
     }
-    {   /* BG1 : capture depuis LE ROM, jamais gVram — des le premier fill,
-         * le pool couvre 0xD800 (re-capture gVram = rails/rails du haut
-         * corrompus = "bout de cadre glitché"). */
+    {   /* BG1: capture from THE ROM, never gVram — from the first fill on,
+         * the pool covers 0xD800 (gVram re-capture = corrupted top rails
+         * = "glitched frame edge"). */
         static int sBg1Field = -1;
         int f = gMain.selectedField;
         if (f != sBg1Field) {
@@ -416,14 +416,14 @@ static void BuildBand(int band) {
     sPoolCount[band] = 0;
     memset(sHt[band], 0, sizeof(sHt[band]));
     memset(sPage[band], 0, sizeof(sPage[band]));
-    /* Slot 0 réservé = tuile zéro (transparente) : filet OOM, hash d'une
-     * tuile nulle = 0 → sHt[0] = slot+1 = 1. */
+    /* Reserved slot 0 = zero tile (transparent): OOM safety net, hash of a
+     * null tile = 0 → sHt[0] = slot+1 = 1. */
     sPoolCount[band] = 1;
     sHt[band][0] = 1;
 
     sCurBand = band;
 
-    /* BG3 (plateau) : art = ligne_ram[d][c], flips = entry. */
+    /* BG3 (playfield): art = line_ram[d][c], flips = entry. */
     for (d = lo; d < hi; d++) {
         const u8* line = (d < 32) ? &gBoardBGTileBuffer[d * LINE_BYTES]
                                   : &gBoardBGTileBufferAlt[(d - 32) * LINE_BYTES];
@@ -432,7 +432,7 @@ static void BuildBand(int band) {
             sMap3[band][d * 32 + c] = Reencode(entry, &line[c * 32], work);
         }
     }
-    /* Rangées hors bande : conserver l'original (jamais lues). */
+    /* Rows outside the band: keep the original (never read). */
     for (d = 0; d < BOARD_ROWS; d++) {
         if (d >= lo && d < hi) continue;
         sMap3[band][d * 32 + 0] = sOrig3[d * 32 + 0];
@@ -441,12 +441,12 @@ static void BuildBand(int band) {
         }
     }
 
-    /* BG1 (barrières/rails) : art = snapshot lignes 22..31, par idx. */
+    /* BG1 (barriers/rails): art = snapshot lines 22..31, by idx. */
     for (d = lo; d < hi; d++) {
         for (c = 0; c < 32; c++) {
             u16 entry = sOrig1[d * 32 + c];
             u16 idx = entry & 0x3FF;
-            if (idx < 704) {                 /* case vide : conserver */
+            if (idx < 704) {                 /* empty cell: keep */
                 sMap1[band][d * 32 + c] = entry;
                 continue;
             }
@@ -460,16 +460,16 @@ static void BuildBand(int band) {
     }
 }
 
-/* --- remplissage gVram par passe --------------------------------------- */
+/* --- gVram fill per pass ------------------------------------------------ */
 
-/* gVram porte-t-il les tilemaps DU JEU (et pas nos maps encodées) ?
- * Invariants mesurés sur ruby ET sapphire (data/board_data + binaires
- * graphics/stage/<field>/{bg3,bg1}_tilemap.bin) :
- *   BG3 : idx == ((d+10)%22)*32 + c sur les 56 rangées board, 0 au-delà ;
- *   BG1 : idx >= 704 partout (704 = tuile zéro transparente).
- * Une entry « slot de pool » (= notre propre écriture) ferait échouer
- * l'invariant : re-capturer depuis là = sOrig = pool encodé → art
- * désindexé en régions = le « bruit BG ». Refusée : on garde le store. */
+/* Does gVram hold THE GAME's tilemaps (and not our encoded maps)?
+ * Invariants measured on ruby AND sapphire (data/board_data + binaries
+ * graphics/stage/<field>/{bg3,bg1}_tilemap.bin):
+ *   BG3: idx == ((d+10)%22)*32 + c on the 56 board rows, 0 beyond;
+ *   BG1: idx >= 704 everywhere (704 = transparent zero tile).
+ * A "pool slot" entry (= our own write) would fail the
+ * invariant: re-capturing from there = sOrig = encoded pool → art
+ * de-indexed in regions = the "BG noise". Refused: we keep the store. */
 static int ZoneMapsPristine(int zone) {
     const u16* map = (const u16*)&gVram[zone ? VRAM_BG1_MAP : VRAM_BG3_MAP];
     int d, c;
@@ -495,7 +495,7 @@ void port_BoardSplit_Fill(int band) {
         ? (size_t)hi * 64u : (size_t)MAP_U16 * 2u;
     int row;
 
-    /* Anims BG1 (slingshot/progress) écrites chaque frame -> ciblé. */
+    /* BG1 anims (slingshot/progress) written every frame -> targeted. */
     ApplyBg1Art(band);
 
     if (sPoolsDirty & (1u << band)) {
@@ -504,9 +504,9 @@ void port_BoardSplit_Fill(int band) {
         gPortSplitRebuilds++;
     }
 
-    /* Pool + plage de map TOUJOURS recopiés : le pool VRAM est partagé
-     * entre bandes (layouts différents) ; la copie map se limite aux
-     * lignes de cette bande (une map full écrasait l'autre bande). */
+    /* Pool + map range ALWAYS copied: the VRAM pool is shared
+     * between bands (different layouts); the map copy is limited to the
+     * lines of this band (a full map overwrote the other band). */
     memcpy(&gVram[VRAM_POOL], sPage[band], (size_t)sPoolCount[band] * 32);
     memcpy(&gVram[VRAM_BG3_MAP] + mapOff, ((const u8*)sMap3[band]) + mapOff,
            mapEnd - mapOff);
@@ -514,10 +514,10 @@ void port_BoardSplit_Fill(int band) {
            mapEnd - mapOff);
     sLastFillBand = band;
 
-    /* Fusion des écritures ombre (lumières/pieges) : cellule -> slot pool,
-     * sur TOUTES les cellules non vides a chaque fill — elle doit rejouer
-     * apres chaque rebuild (le memcpy ci-dessus ecrase les cellules deja
-     * fusionnées), donc aucun gate par bits ici. */
+    /* Merge of shadow writes (lights/traps): cell -> pool slot,
+     * over ALL non-empty cells on every fill — it must replay
+     * after every rebuild (the memcpy above overwrites the already
+     * merged cells), hence no bit gate here. */
     for (row = lo; row < hi; row++) {
         u16 c;
         for (c = 0; c < 32; c++) {
@@ -530,52 +530,52 @@ void port_BoardSplit_Fill(int band) {
                 u16 slot = PoolFindOrAdd(band, cell);
                 u16* mapE = &((u16*)&gVram[VRAM_BG3_MAP])[row * 32 + c];
                 if (slot == 0xFFFF) {
-                    /* Saturation : laisser la cellule terrain (jamais
-                     * réécrire le slot 0 = filet des OOM). */
+                    /* Saturation: leave the terrain cell (never
+                     * rewrite slot 0 = the OOM safety net). */
                     gPortSplitPoolOom++;
                     continue;
                 }
                 memcpy(&gVram[VRAM_POOL + slot * 32], cell, 32);
                 *mapE = (u16)((*mapE & 0xF000u) | slot);
-                /* Miroir dans sMap3 : la verif d'inactivité compare gVram
-                 * aux dernieres ecritures — sans ceci, une fusion ombre =
-                 * faux mismatch = re-capture du pool. */
+                /* Mirror in sMap3: the inactivity check compares gVram
+                 * against the last writes — without this, a shadow merge =
+                 * false mismatch = pool re-capture. */
                 sMap3[band][row * 32 + c] = *mapE;
             }
         }
     }
     gPortSplitPoolCount[band] = sPoolCount[band];
 
-    /* Les 2 bandes ont appliqué les bits (fill = bande 0 puis 1). */
+    /* Both bands applied the bits (fill = band 0 then 1). */
     if (band != BOARD_BAND_TOP) {
         int b;
         for (b = 0; b < 5; b++) sBg1ArtDirty[b] = 0;
     }
 }
 
-/* --- OAM monde -> OAM local par bande ----------------------------------
+/* --- world OAM -> per-band local OAM ----------------------------------
  *
- * gOamBuffer contient les entrées chargées par LoadSpriteSets (jusqu'à
- * ~364 avec le culling supprimé) en Y monde (baseY = monde ; caméra
- * neutre = 0 sur les champs, patchs A4). Chaque passe repack ses
- * entrées dans gOamMem (128 slots) avec
- * y_local = yOffset + baseY − origine_bande. Les entrées hors
- * bande sont simplement absentes (pré-remplissage mode 2 = désactivé).
+ * gOamBuffer holds the entries loaded by LoadSpriteSets (up to
+ * ~364 with culling removed) in world Y (baseY = world; camera
+ * neutralized to 0 on the fields, A4 patches). Each pass repacks its
+ * entries into gOamMem (128 slots) with
+ * y_local = yOffset + baseY − band origin. Entries outside the
+ * band are simply absent (mode 2 pre-fill = disabled).
  *
- * Matrices affines : le champ matrix (attr1 bits 9..13) indexe 32 o dans
- * le pool d'entrée — les matrices sont recopiées dans la zone RÉSERVÉE
- * entrées 96..127 (8 matrices) et le champ est renuméroté.
+ * Affine matrices: the matrix field (attr1 bits 9..13) indexes 32 B in
+ * the entry pool — the matrices are copied into the RESERVED
+ * area, entries 96..127 (8 matrices), and the field is renumbered.
  */
 
-/* --- Drain : la bille quitte la table (modèle jvppbport DrainFall) -----
+/* --- Drain: the ball leaves the table (model jvppbport DrainFall) -----
  *
- * Le jeu gare la bille au drain (ballDrainY = 448) pendant ~80 frames
- * avant la fin de partie. Sur GBA, la caméra masquait la zone ; ici la
- * bille resterait figée sur le bord bas de l'écran. Comme jvppbport
- * (staticview.c DrainFall) : chute accélérée ajoutée au Y d'affichage —
- * la bille sort par le bas de la bande (clip) pendant le délai.
- * Remise à zéro dès que la bille remonte ou en ball saver.
- * Avance 1×/frame de jeu : appelable des 2 renderers, N fois par frame. */
+ * The game parks the ball at the drain (ballDrainY = 448) for ~80 frames
+ * before the end of a game. On GBA, the camera hid that area; here the
+ * ball would stay frozen at the bottom edge of the screen. As in jvppbport
+ * (staticview.c DrainFall): accelerated fall added to the display Y —
+ * the ball exits through the bottom of the band (clip) during the delay.
+ * Reset as soon as the ball comes back up or on ball saver.
+ * Advances 1×/game frame: callable from both renderers, N times per frame. */
 int port_BoardSplit_DrainFall(void) {
     static int fall, speed;   /* 1/16 px */
     static uint32_t sFrame = 0xFFFFFFFFu;
@@ -595,10 +595,10 @@ int port_BoardSplit_DrainFall(void) {
     return fall / 16;
 }
 
-/* Valeur congruent à `value` (mod `period`) la plus proche de `near`
- * (jvppbport staticview.c Nearest) — la reconstruction signée naïve
- * casse sur les offsets de pièces hors de leur page u8 (grotte à
- * offsets négatifs, bases non alignées). */
+/* Value congruent to `value` (mod `period`) closest to `near`
+ * (jvppbport staticview.c Nearest) — the naive signed reconstruction
+ * breaks on piece offsets outside their u8 page (cave with
+ * negative offsets, unaligned bases). */
 static int NearestMod(int value, int near, int period) {
     int diff = (value - near) % period;
 
@@ -614,33 +614,33 @@ void port_BoardSplit_RestageOam(int band) {
     const int drainFall = port_BoardSplit_DrainFall();
     const int height = (band == BOARD_BAND_TOP) ? BOARD_BAND_TOP_HEIGHT
                                                 : BOARD_BAND_BOTTOM_HEIGHT;
-    /* Blocs matrice réservés 24..31 = entrées 96..127 (lit aussi le GPU).
-     * shortcut: un sprite traversant la couture Y=232 (straddle Pinball-NS)
-     * n'est staggé que dans une bande -> coupé net ; à traiter si le
-     * ball-save le montre. */
-    const int matBase = 24;   /* bloc matrice 24..31 = entrées 96..127 */
-    const int matMax = 8;     /* blocs disponibles 24..31 */
+    /* Reserved matrix blocks 24..31 = entries 96..127 (also read by the GPU).
+     * shortcut: a sprite straddling the Y=232 seam (straddle Pinball-NS)
+     * gets staged into one band only -> cleanly cut; to handle if
+     * ball-save shows it. */
+    const int matBase = 24;   /* matrix block 24..31 = entries 96..127 */
+    const int matMax = 8;     /* available blocks 24..31 */
     u8 covered[512];
     u8 matSeen[32];
     struct { u16 id; s16 wy; } keep[OAM_SLOTS];
     int kept = 0, matCount = 0, i, j, m, pass;
 
-    /* Pré-remplir : les 128 slots partent désactivés (attr0 mode 2). */
+    /* Pre-fill: the 128 slots start disabled (attr0 mode 2). */
     for (i = 0; i < OAM_SLOTS * 4; i++) gOamMem[i] = 0;
     for (i = 0; i < OAM_SLOTS; i++) gOamMem[i * 4] = 0x0200;
     memset(covered, 0, sizeof(covered));
     memset(matSeen, 0, sizeof(matSeen));
 
-    /* Phase 1 : collecte des sprites de la bande + matrices distinctes.
-     * yOffset est stocké 0..255 par LoadSpriteSets (octet GBA brut) mais
-     * le template peut être négatif (ancrage central) : sans sign-extension
-     * ces sprites décollent de +256 px en monde absolu (hors bande = invisibles). */
-    /* Deux passes : d'abord les groupes à baseY≠0 (entités board ancrées
-     * en monde absolu — bumpers, bille, flippers…), puis baseY=0 (statics
-     * haut d'écran). Avec la caméra neutralisée, cameraYViewport est figé :
-     * toutes les portes d'UpdateFrameProcess0 restent ouvertes → 364
-     * groupes actifs, ~239 candidats en bande 0 > 128 slots — les bumpers
-     * (i=62/84) étaient éjectés en fin d'index derrière les statiques. */
+    /* Phase 1: collect the band's sprites + distinct matrices.
+     * yOffset is stored 0..255 by LoadSpriteSets (raw GBA byte) but
+     * the template can be negative (centered anchor): without sign-extension
+     * these sprites jump +256 px in absolute world (outside band = invisible). */
+    /* Two passes: first the baseY≠0 groups (board entities anchored
+     * in absolute world — bumpers, ball, flippers…), then baseY=0 (statics
+     * at the top of the screen). With the camera neutralized, cameraYViewport is frozen:
+     * all of UpdateFrameProcess0's gates stay open → 364
+     * active groups, ~239 candidates in band 0 > 128 slots — the bumpers
+     * (i=62/84) were ejected at the end of the index behind the statics. */
     for (pass = 0; pass < 2; pass++) {
     for (i = 0; i < (int)gFieldSpriteSets[gMain.selectedField].numSpriteSets; i++) {
         struct SpriteGroup* grp = &gMain.spriteGroups[i];
@@ -654,21 +654,21 @@ void port_BoardSplit_RestageOam(int band) {
             const u16* src;
             if (id >= 512) continue;
             covered[id] = 1;
-            {   /* ancre par entree : piece à base propre (bumpers) → la
-                 * valeur OAM écrite + la base de la pièce ; sinon template. */
+            {   /* per-entry anchor: piece with a clean base (bumpers) → the
+                 * written OAM value + the piece's base; otherwise template. */
                 int anch = gPortEntryBaseY[id];
                 wy = (anch != PORT_ANCHOR_NONE)
                    ? NearestMod((int)(gOamBuffer[id].y & 0xFF), anch, 256)
                    : NearestMod((int)(s16)(s8)(grp->oam[j].yOffset & 0xFF), grp->baseY, 256);
             }
             if (grp == gMain.fieldSpriteGroups[FIELD_SG_BALL])
-                wy += drainFall;   /* chute hors table (jvppbport) */
+                wy += drainFall;   /* fall off the table (jvppbport) */
             if (wy < origin || wy >= origin + height) continue;
             if (kept >= OAM_SLOTS) break;
             src = (const u16*)&gOamBuffer[id];
-            /* Sprite « garé » (convention GBA : x≥256 → wrap négatif,
-             * hors écran) : ne pas consommer de slot — le cap 96
-             * saturait avant les groupes tardifs (bumpers i≈62/84). */
+            /* "Parked" sprite (GBA convention: x≥256 → negative wrap,
+             * off-screen): do not consume a slot — the cap of 96
+             * saturated before the late groups (bumpers i≈62/84). */
             {
                 static const u8 sObjW[3][4] = {
                     {8, 16, 32, 64}, {16, 32, 32, 64}, {8, 8, 16, 32} };
@@ -688,9 +688,9 @@ void port_BoardSplit_RestageOam(int band) {
     } /* pass */
     for (m = 0; m < 32; m++)
         if (matSeen[m] && matCount < matMax) matCount++;
-    /* Cap dynamique : on ne réserve que les blocs matrices réellement
-     * utilisés (les 96 fixes éjectaient la fin des listes — bumpers,
-     * bille — en saturant la bande 0). */
+    /* Dynamic cap: we only reserve the matrix blocks actually
+     * used (the fixed 96 ejected the ends of the lists — bumpers,
+     * ball — by saturating band 0). */
     {
         const int spriteCap = OAM_SLOTS - matCount * 4;
         int slot = 0;
@@ -699,7 +699,7 @@ void port_BoardSplit_RestageOam(int band) {
         u16 matNew[32];
         memset(matNew, 0xFF, sizeof(matNew));
 
-        /* Phase 2 : copie dans les slots + renumérotation des matrices. */
+        /* Phase 2: copy into slots + matrix renumbering. */
         for (i = 0; i < kept && slot < spriteCap; i++) {
             u16 id = keep[i].id;
             const u16* src = (const u16*)&gOamBuffer[id];
@@ -713,9 +713,9 @@ void port_BoardSplit_RestageOam(int band) {
             }
             slot++;
         }
-        /* Matrices : zone réservée = blocs 24..31 (entrées 96..127).
-         * nm doit rester ≤ 31, sinon nm<<9 déborde dans les bits taille
-         * (14-15) d'attr1 (bug payé : sprites affines en 64x64 bruités). */
+        /* Matrices: reserved area = blocks 24..31 (entries 96..127).
+         * nm must stay ≤ 31, else nm<<9 overflows into the size bits
+         * (14-15) of attr1 (paid bug: noisy 64x64 affine sprites). */
         {
             int matAlloc = 0;
             for (i = 0; i < affineCount; i++) {
@@ -739,7 +739,7 @@ void port_BoardSplit_RestageOam(int band) {
             if (matAlloc > matCount) matCount = matAlloc;
         }
 
-        /* Diag : entrées consommées (sprites + 4 par matrice) sur 128. */
+        /* Diag: entries consumed (sprites + 4 per matrix) out of 128. */
         gPortOamBandCount[band] = (unsigned)(slot + matCount * 4);
     }
 }

@@ -1,26 +1,26 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Décompression LZ77 (format BIOS GBA) — voir gba_bios.c pour le reste
- * des appels BIOS.
+ * LZ77 decompression (GBA BIOS format) — see gba_bios.c for the rest
+ * of the BIOS calls.
  *
- * Format d'un bloc compressé :
- *   octet 0 : 0x10 (type LZ77)
- *   octets 1-3 : taille décompressée (24 bits, little endian)
- *   puis des groupes : 1 octet de drapeaux (MSB = premier) suivi de 8
- *   éléments, chacun soit :
- *     - littéral (1 octet), si le drapeau est à 0 ;
- *     - couple (distance, longueur) sur 2 octets, si le drapeau est à 1 :
- *         longueur = (octet >> 4) + 3      (3..18)
- *         distance = ((octet & 0xF) << 8 | octet suivant) + 1
+ * Format of a compressed block:
+ *   byte 0 : 0x10 (LZ77 type)
+ *   bytes 1-3 : decompressed size (24 bits, little endian)
+ *   then groups: 1 flag byte (MSB first) followed by 8
+ *   items, each either:
+ *     - literal (1 byte), if the flag is 0;
+ *     - pair (distance, length) on 2 bytes, if the flag is 1:
+ *         length = (byte >> 4) + 3      (3..18)
+ *         distance = ((byte & 0xF) << 8 | next byte) + 1
  *
- * FIDÉLITÉ AU BIOS : le BIOS GBA tronque la longueur d'un bloc qui
- * dépasserait la taille de destination (au lieu d'échouer), ce qui est
- * essentiel ici : les tilesets Ruby/Sapphire du jeu overflowent
- * volontairement (cf. tools/gbagfx/lz.c : « Some Ruby/Sapphire tilesets
- * overflow »). On reproduit donc ce comportement au lieu de renvoyer
- * une erreur.
+ * FIDELITY TO THE BIOS: the GBA BIOS truncates the length of a block that
+ * would exceed the destination size (instead of failing), which is
+ * essential here: the game's Ruby/Sapphire tilesets deliberately
+ * overflow (see tools/gbagfx/lz.c : « Some Ruby/Sapphire tilesets
+ * overflow »). So we reproduce this behavior instead of returning
+ * an error.
  */
 
 #include "port/gba_bios.h"
@@ -54,7 +54,7 @@ void LZ77UnCompWram(const void* src, void* dest) {
                 blockDistance = (u32)((in[srcPos] & 0xF) << 8 | in[srcPos + 1]) + 1u;
                 srcPos += 2;
 
-                /* Tronquage comme sur le BIOS. */
+                /* Truncation, as on the BIOS. */
                 if (destPos + blockSize > destSize) {
                     blockSize = destSize - destPos;
                 }
@@ -76,11 +76,11 @@ void LZ77UnCompWram(const void* src, void* dest) {
     }
 }
 
-/* La variante VRAM écrit en 16 bits : le BIOS Hardware refuse les
- * écritures 8 bits en VRAM. Le port n'a pas de VRAM matérielle
- * (gVram est un tableau d'octets aligné), le même code fonctionne donc,
- * à condition que le contenu soit manageable en little endian. On
- * réutilise LZ77UnCompWram. */
+/* The VRAM variant writes in 16 bits: the hardware BIOS refuses
+ * 8-bit writes to VRAM. The port has no physical VRAM
+ * (gVram is an aligned byte array), so the same code works,
+ * provided the content is manageable in little endian. We
+ * reuse LZ77UnCompWram. */
 void LZ77UnCompVram(const void* src, void* dest) {
     LZ77UnCompWram(src, dest);
 }

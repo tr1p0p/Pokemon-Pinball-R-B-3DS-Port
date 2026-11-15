@@ -1,26 +1,26 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Politique de présentation : comment une bande de board (240 x 232 px)
- * est affichée sur un écran 3DS (400x240 en haut, 320x240 en bas).
+ * Presentation policy: how a board band (240 x 232 px)
+ * is displayed on a 3DS screen (400x240 on top, 320x240 on the bottom).
  *
- * Cette politique est une FONCTION PURE : mêmes entrées ⇒ même sortie,
- * sans dépendance au SDK. Elle est donc testable sur l'hôte, exactement
- * comme `top_view_3ds.c` chez zelda-tmc-3ds.
+ * This policy is a PURE FUNCTION: same inputs ⇒ same output, with no
+ * SDK dependency. It is therefore testable on the host, exactly
+ * like `top_view_3ds.c` in zelda-tmc-3ds.
  *
- * CONTEXTE — la tension à trancher
+ * CONTEXT — the tension to resolve
  * --------------------------------
- * Une bande fait 232 px de haut ; les écrans 3DS en font 240. On peut donc
- * theoretically afficher une bande entière à l'échelle 1, mais pas à ×2
- * (464 px). Le mode ×2 est un ZOOM : il montre une sous-partie de la
- * bande.
+ * A band is 232 px tall; 3DS screens are 240. We can therefore display
+ * a whole band at scale 1, but not at ×2 (464 px). The ×2 mode is a
+ * ZOOM: it shows a sub-part of the band.
  *
- * Ce n'est pas un défaut mais un choix de gameplay :
- *   - FIT / PIXEL_1X : le joueur voit TOUTE la bande ; c'est le mode par
- *     défaut, le plus proche du comportement lisible.
- *   - XBRZ2_CROP : rendu pixel-art net, mais on ne voit qu'une fenêtre
- *     (120 px sources de haut). Le recadrage peut suivre la bille.
+ * This is not a defect but a gameplay choice:
+ *   - FIT / PIXEL_1X: the player sees THE WHOLE band; it is the default
+ *     mode, closest to the readable behavior.
+ *   - XBRZ2_CROP: crisp pixel-art rendering, but only a window of the
+ *     band is visible (120 source px tall). The cropping can follow
+ *     the ball.
  */
 
 #ifndef PINBALL_PORT_VIEW_POLICY_H
@@ -30,31 +30,31 @@
 extern "C" {
 #endif
 
-/* Modes de présentation. */
+/* Presentation modes. */
 typedef enum {
-    /* La bande est mise à l'échelle (non entier) pour remplir l'écran.
-     * Toute la bande est visible. */
+    /* The band is scaled (non-integer) to fill the screen.
+     * The whole band is visible. */
     PINBALL_VIEW_FIT = 0,
 
-    /* 1:1 centré, bandes noires autour. Toute la bande est visible,
-     * pixels nets. */
+    /* 1:1 centered, black bars around. The whole band is visible,
+     * crisp pixels. */
     PINBALL_VIEW_PIXEL_1X = 1,
 
-    /* ×2 pixel-art (xBRZ) puis recadrage : rendu net, mais seule une
-     * fenêtre de la bande est visible. */
+    /* ×2 pixel-art (xBRZ) then cropping: crisp rendering, but only one
+     * window of the band is visible. */
     PINBALL_VIEW_XBRZ2_CROP = 2,
 
     PINBALL_VIEW_MODE_COUNT
 } PinballViewMode;
 
-/* Filtre de l'agrandissement. */
+/* Upscaling filter. */
 typedef enum {
     PINBALL_FILTER_NEAREST = 0,
     PINBALL_FILTER_LINEAR = 1,
     PINBALL_FILTER_MODE_COUNT
 } PinballFilterMode;
 
-/* Rectangles en pixels sources et en pixels de destination. */
+/* Rectangles in source pixels and destination pixels. */
 typedef struct {
     int x;
     int y;
@@ -62,30 +62,30 @@ typedef struct {
     int h;
 } PinballRect;
 
-/* Le plan de présentation complet. */
+/* The full presentation plan. */
 typedef struct {
-    /* Zone de la source (framebuffer PPU) à prélever. */
+    /* Source region (PPU framebuffer) to sample. */
     PinballRect source;
 
-    /* Zone de la destination (écran) où la poser. */
+    /* Destination region (screen) to place it into. */
     PinballRect dest;
 
-    /* Facteur d'agrandissement effectif (source -> dest). */
+    /* Effective upscaling factor (source -> dest). */
     int scaleNum;
     int scaleDen;
 
-    /* Filtre à appliquer. */
+    /* Filter to apply. */
     PinballFilterMode filter;
 
-    /* Vrai si le mode demande un upscale xBRZ ×2 préalable. */
+    /* True if the mode requires a prior xBRZ ×2 upscale. */
     int needsXbrz2;
 
-    /* Vrai si la source est entièrement visible (donc pas de recadrage
-     * vertical nécessaire). */
+    /* True if the source is fully visible (hence no vertical
+     * cropping needed). */
     int showsWholeBand;
 } PinballViewPlan;
 
-/* Dimensions de la source (la bande) et de la cible (l'écran). */
+/* Dimensions of the source (the band) and of the target (the screen). */
 typedef struct {
     int srcWidth;
     int srcHeight;
@@ -93,21 +93,21 @@ typedef struct {
     int dstHeight;
     PinballViewMode mode;
     PinballFilterMode filter;
-    /* Pour XBRZ2_CROP : position de la fenêtre dans la source, en pixels
-     * sources. Si srcHeight est 232 et que la fenêtre fait 120, ce
+    /* For XBRZ2_CROP: position of the window within the source, in source
+     * pixels. If srcHeight is 232 and the window is 120, this
      * scrollY ∈ [0, 112]. */
     int cropScrollY;
 } PinballViewRequest;
 
-/* Construit le plan de présentation. Renvoie 0 en cas de paramètres
- * invalides (et remplit `out` avec un plan neutre). */
+/* Builds the presentation plan. Returns 0 on invalid parameters
+ * (and fills `out` with a neutral plan). */
 int PinballView_BuildPlan(const PinballViewRequest* req, PinballViewPlan* out);
 
-/* Nom lisible du mode (pour le menu d'options et les logs). */
+/* Readable mode name (for the options menu and the logs). */
 const char* PinballView_ModeName(PinballViewMode mode);
 
-/* Est-ce que ce mode autorise un recadrage vertical piloté (par la
- * position de la bille) ? */
+/* Does this mode allow a driven vertical crop (by the
+ * position of the ball)? */
 int PinballView_ModeAllowsScroll(PinballViewMode mode);
 
 #ifdef __cplusplus

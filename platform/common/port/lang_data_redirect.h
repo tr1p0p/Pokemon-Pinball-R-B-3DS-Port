@@ -1,14 +1,14 @@
-/* lang_data_redirect.h — redirection des symboles de données linguistiques
- * vers les buffers lang_data.
+/* lang_data_redirect.h — redirection of the linguistic data symbols
+ * toward the lang_data buffers.
  *
- * Inclus EN PREMIER (avant global.h) par les fichiers consommateurs du
- * décomp, via les inserts de patches.json. Chaque macro renomme le symbole
- * .incbin du décomp vers le buffer RAM équivalent : les expressions des
- * consommateurs ne changent pas, seule la cible des lectures bouge.
+ * Included FIRST (before global.h) by the decomp consumer files, via
+ * the inserts of patches.json. Each macro renames the decomp .incbin
+ * symbol to the equivalent RAM buffer: the consumers' expressions do
+ * not change, only the target of the reads moves.
  *
- * Les définitions des buffers et le chargeur sont dans lang_data.c.
- * NE PAS inclure ce fichier dans lang_data.c : les sources de repli y
- * référencent les noms US d'origine.
+ * The buffer definitions and the loader are in lang_data.c.
+ * Do NOT include this file in lang_data.c: the fallback sources there
+ * reference the original US names.
  */
 #ifndef PORT_LANG_DATA_REDIRECT_H
 #define PORT_LANG_DATA_REDIRECT_H
@@ -33,12 +33,12 @@
 #define gFieldSelectWindow_Gfx          gLangFieldSelectWindowGfx
 #define gFieldSelectFrameShadowTilemap  gLangFieldSelectFrameShadowTm
 #define gBonusFieldSelectBg1_Tilemap    gLangBonusFieldSelectBg1Tm
-/* divers (all_board_mode_change_and_debug_menu.c, main_board_catch_tile_logic.c,
+/* misc (all_board_mode_change_and_debug_menu.c, main_board_catch_tile_logic.c,
  * sapphire_pond_and_zigzagoon.c) */
 #define gEobBonusSummaryCharTiles       gLangEobChars
 #define gCatchTile_BurstStart_Pal       gLangCatchTileBurstPal
 #define gZigzagoonShockWallIndicator_Gfx gLangZigzagoonIndicator
-/* board : récap fin de ball, phrase was-caught, fonte board accentuée
+/* board : end-of-ball summary, was-caught phrase, accented board font
  * (all_board_mode_change_and_debug_menu.c, main_board_to_be_split.c,
  * save_and_restore_game.c) */
 #define gBonusSummaryTextTemplates      gLangEobSummaryText

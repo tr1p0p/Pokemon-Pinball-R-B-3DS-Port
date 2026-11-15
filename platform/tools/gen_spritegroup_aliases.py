@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
-"""Génère platform/tools/spritegroup_aliases.ld à partir de la table
-d'offsets du décompilation.
+"""Generates platform/tools/spritegroup_aliases.ld from the offset table
+of the decompilation.
 
-Le décompilation place 62 symboles `gMain_spriteGroups*` en EWRAM via son
-script de liaison. Or `gMain` est un membre de `struct Main` : son
-adresse n'est connue qu'à l'édition de liens. On ne peut donc pas les
-définir en C ; on les définit dans un fragment de linker script, comme
-expression sur le symbole C `gMain`.
+The decompilation places 62 `gMain_spriteGroups*` symbols in EWRAM via its
+linker script. But `gMain` is a member of `struct Main`: its address is
+only known at link time. So they cannot be defined in C; we define them in
+a linker script fragment, as an expression over the C symbol `gMain`.
 
-La source de vérité est la table d'offsets en commentaire dans
+The source of truth is the offset table commented in
 `Refs/pokepinballrs/include/main.h` :
 
     /*0x2F8*/ struct SpriteGroup spriteGroups[NUM_SPRITE_GROUPS];
@@ -18,14 +17,14 @@ La source de vérité est la table d'offsets en commentaire dans
        ...
     */
 
-On la relit, on la compare à `sym_ewram.txt` (qui contient les adresses
-GBA réelles), et on produit le fragment.
+We re-read it, compare it to `sym_ewram.txt` (which contains the real GBA
+addresses), and produce the fragment.
 
-Les deux alias `_oam` (groupes 52 et 65) pointent sur le tableau `oam`
-du groupe, donc à +0x8, et non sur le début du groupe. Ils sont traités
-à part et vérifiés.
+The two `_oam` aliases (groups 52 and 65) point at the `oam` array of the
+group, i.e. at +0x8, not at the start of the group. They are handled
+separately and verified.
 
-Utilisation :
+Usage:
     python3 platform/tools/gen_spritegroup_aliases.py
 """
 
@@ -39,14 +38,14 @@ REPO = Path(__file__).resolve().parents[2]
 DECOMP = REPO / "Refs" / "pokepinballrs"
 OUT = REPO / "platform" / "tools" / "spritegroup_aliases.ld"
 
-# Offset du tableau spriteGroups dans struct Main.
+# Offset of the spriteGroups array in struct Main.
 SPRITEGROUPS_OFFSET = 0x2F8
 
-# --base eu (S3, 2026-11-09) : arbre EU + offset EU. La table commentée de
-# l'EU main.h est PÉRIMÉE (valeurs US non renumérotées) : le contrôle de
-# table est sauté, la vérité vient de sym_ewram.txt EU (gMain_spriteGroups
-# - gMain = 0x2FC, mesuré avec le probe offsetof — SaveData EU +4 = u8
-# language dans struct SaveData).
+# --base eu (S3, 2026-11-09): EU tree + EU offset. The commented table of
+# the EU main.h is OUTDATED (US values not renumbered): the table check
+# is skipped, the truth comes from sym_ewram.txt EU (gMain_spriteGroups
+# - gMain = 0x2FC, measured with the offsetof probe — SaveData EU +4 = u8
+# language in struct SaveData).
 BASE = "us"
 if "--base" in sys.argv:
     _b = sys.argv[sys.argv.index("--base") + 1]
@@ -58,32 +57,32 @@ if "--base" in sys.argv:
     elif _b == "us":
         pass
     else:
-        raise SystemExit(f"--base attendu us|eu, reçu {_b!r}")
-# Taille d'un struct SpriteGroup (22 * 8 + en-tete 8).
+        raise SystemExit(f"--base expects us|eu, got {_b!r}")
+# Size of a struct SpriteGroup (22 * 8 + 8-byte header).
 SPRITEGROUP_SIZE = 0xB8
 
-# Offset du tableau `oam` dans un struct SpriteGroup.
+# Offset of the `oam` array in a struct SpriteGroup.
 OAM_OFFSET = 0x8
 
-# Alias dont la cible est le tableau `oam` du groupe, pas le groupe.
+# Aliases whose target is the group's `oam` array, not the group.
 OAM_ALIASES = {52: 0x31B8 - 0x31B0, 65: 0x31B8 - 0x31B0}
 
 
 def read_offsets_from_decomp() -> dict[str, int]:
-    """Lit la table d'offsets en commentaire dans include/main.h."""
+    """Reads the offset table commented in include/main.h."""
     header = (DECOMP / "include" / "main.h").read_text(encoding="utf-8")
-    # On cherche la table hexadécimale qui suit le commentaire
+    # We look for the hex table following the comment
     # "spriteGroups is 100 groups of size B8".
     marker = "spriteGroups is 100 groups of size B8"
     idx = header.find(marker)
     if idx < 0:
-        raise SystemExit("table des offsets introuvable dans include/main.h")
+        raise SystemExit("offset table not found in include/main.h")
     tail = header[idx:idx + 2000]
 
     offsets: dict[str, int] = {}
-    # Chaque ligne est "   XX   2F8,  3B0,  468, ..." : le nombre de
-    # gauche est l'index de la premiere ligne de la table, en DECIMAL
-    # (00 = groupes 0..9, 10 = groupes 10..19, ... 80 = groupes 80..89).
+    # Each line is "   XX   2F8,  3B0,  468, ..." : the number on the
+    # left is the index of the first row of the table, in DECIMAL
+    # (00 = groups 0..9, 10 = groups 10..19, ... 80 = groups 80..89).
     row_re = re.compile(r"^\s*([0-9]{2})\s+((?:[0-9A-F]{3,4},\s*)+[0-9A-F]{3,4})")
     for line in tail.splitlines():
         m = row_re.match(line)
@@ -98,7 +97,7 @@ def read_offsets_from_decomp() -> dict[str, int]:
 
 
 def read_sym_ewram() -> dict[str, tuple[int, int]]:
-    """Lit sym_ewram.txt : nom -> (adresse GBA, taille)."""
+    """Reads sym_ewram.txt: name -> (GBA address, size)."""
     result: dict[str, tuple[int, int]] = {}
     cur: str | None = None
     for line in (DECOMP / "sym_ewram.txt").read_text(encoding="utf-8").splitlines():
@@ -119,20 +118,20 @@ def main() -> int:
     offsets = read_offsets_from_decomp()
     syms = read_sym_ewram()
 
-    # gMain sert de reference pour verifier les adresses GBA.
+    # gMain serves as reference to verify the GBA addresses.
     gmain_addr = syms["gMain"][0]
     sg_base_addr = syms["gMain_spriteGroups"][0]
     if sg_base_addr - gmain_addr != SPRITEGROUPS_OFFSET:
         print(
             f"ERREUR: gMain_spriteGroups - gMain = 0x{sg_base_addr - gmain_addr:X}, "
-            f"attendu 0x{SPRITEGROUPS_OFFSET:X}",
+            f"expected 0x{SPRITEGROUPS_OFFSET:X}",
             file=sys.stderr,
         )
         return 1
 
-    # Verification : la table en commentaire doit correspondre a la
-    # formule 0x2F8 + N * 0xB8. (Saute en base EU : la table de l'EU
-    # main.h est restée aux valeurs US — annotations non renumérotées.)
+    # Verification: the commented table must match the
+    # formula 0x2F8 + N * 0xB8. (Skipped in EU base: the EU main.h
+    # table still holds the US values — annotations not renumbered.)
     if BASE != "eu":
         bad = [
             (g, off)
@@ -141,14 +140,14 @@ def main() -> int:
         ]
         if bad:
             print(
-                "ERREUR: la table d'offsets du décompilation n'est pas regularly "
-                f"espacsee : {bad[:5]}",
+                "ERREUR: the decompilation offset table is not regularly "
+                f"spaced: {bad[:5]}",
                 file=sys.stderr,
             )
             return 1
 
-    # Verification croisee avec sym_ewram.txt pour les alias reellement
-    # definis par le script de liaison du decompilation.
+    # Cross-check with sym_ewram.txt for the aliases actually
+    # defined by the decompilation linker script.
     errors = 0
     for name, (addr, size) in syms.items():
         m = re.match(r"^gMain_spriteGroups(?:_(\d+))?(_oam)?$", name)
@@ -161,8 +160,8 @@ def main() -> int:
         actual = addr - gmain_addr
         if actual != expected:
             print(
-                f"ERREUR: {name} est a l'offset 0x{actual:X} de gMain, "
-                f"attendu 0x{expected:X}",
+                f"ERREUR: {name} is at offset 0x{actual:X} from gMain, "
+                f"expected 0x{expected:X}",
                 file=sys.stderr,
             )
             errors += 1
@@ -170,10 +169,10 @@ def main() -> int:
     if errors:
         return 1
 
-    # Generation du fragment. L'en-tete du fichier existant (qui explique
-    # pourquoi ces alias existent) est preserve : on ne regenere que la
-    # liste des affectations. Fichier EU inexistant → on reprend l'en-tete
-    # du fragment US (même explication) + une note de base.
+    # Fragment generation. The header of the existing file (which explains
+    # why these aliases exist) is preserved: only the assignment list is
+    # regenerated. Missing EU file -> we reuse the header of the US
+    # fragment (same explanation) + a base note.
     header = ""
     template = OUT if OUT.exists() else (
         REPO / "platform" / "tools" / "spritegroup_aliases.ld")
@@ -185,9 +184,9 @@ def main() -> int:
             header = existing[:idx].rstrip() + "\n\n"
             if BASE == "eu" and not OUT.exists():
                 header += (
-                    "/* Variante BASE EU (S3, 2026-11-09) : struct SaveData EU\n"
-                    " * ajoute `u8 language` (+4 octets) → spriteGroups à 0x2FC.\n"
-                    " * MÊME principe, offset EU — généré par --base eu. */\n\n"
+                    "/* BASE EU variant (S3, 2026-11-09): EU struct SaveData\n"
+                    " * adds `u8 language` (+4 bytes) → spriteGroups at 0x2FC.\n"
+                    " * SAME principle, EU offset — generated by --base eu. */\n\n"
                 )
 
     lines: list[str] = []
@@ -207,7 +206,7 @@ def main() -> int:
     OUT.write_text(header + "\n".join(lines) + "\n", encoding="utf-8")
     print(
         f"OK: {len(lines)} alias gMain_spriteGroups* -> {OUT} "
-        f"(table du décompilation vérifiée sur {len(offsets)} groupes)"
+        f"(decompilation table verified on {len(offsets)} groups)"
     )
     return 0
 

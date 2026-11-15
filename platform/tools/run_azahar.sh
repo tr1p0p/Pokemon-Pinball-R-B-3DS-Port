@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Lance Azahar avec le stub GDB et attend la connexion.
-# Usage : run_azahar.sh <chemin/vers/app.3dsx> [port]
+# Launches Azahar with the GDB stub and waits for the connection.
+# Usage : run_azahar.sh <path/to/app.3dsx> [port]
 #
-# ATTENTION : le binaire correct est $HOME/Apps/azahar.appimage (13 oct,
-# 103 Mo) — il corrige plusieurs bugs du stub GDB. NE PAS utiliser
-# $HOME/Apps/azahar.AppImage (20 juil, 101 Mo) : il a un GDB défaillant.
+# WARNING: the correct binary is $HOME/Apps/azahar.appimage (13 oct,
+# 103 MB) — it fixes several GDB stub bugs. DO NOT use
+# $HOME/Apps/azahar.AppImage (20 juil, 101 MB): its GDB is broken.
 set -u
 APP="${1:-/home/tripop/Dev/Pokemon-pinball-ds/build/3ds/pinball.3dsx}"
 PORT="${2:-34567}"
@@ -17,12 +17,21 @@ if [ ! -x "$AZAHAR" ]; then
 fi
 
 cd "$(dirname "$APP")" || exit 1
-# Environnement GUI : le shell harnais a un env depouille (pas de
-# DISPLAY / XDG_RUNTIME_DIR / WAYLAND_DISPLAY — echecs Qt du 27/10 :
+# GUI environment: the harness shell has a stripped env (no
+# DISPLAY / XDG_RUNTIME_DIR / WAYLAND_DISPLAY — Qt failures on 27/10:
 # « could not connect to display » + « wl_display No such file »).
-# On pose les defauts de la session GNOME/Wayland : plugin wayland
-# natif (la session est Wayland), xcb possible via AZAHAR_QT_PLATFORM=xcb.
+# We set the Wayland session defaults (GNOME or sway): native wayland
+# plugin, xcb possible via AZAHAR_QT_PLATFORM=xcb. WAYLAND_DISPLAY is
+# discovered from the real socket when unset — sway often lands on
+# wayland-1, a blind wayland-0 default breaks there.
 XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+if [ -z "${WAYLAND_DISPLAY:-}" ]; then
+    for _wl in "$XDG_RUNTIME_DIR"/wayland-*; do
+        [ -S "$_wl" ] || continue
+        WAYLAND_DISPLAY="$(basename "$_wl")"
+        break
+    done
+fi
 WAYLAND_DISPLAY="${WAYLAND_DISPLAY:-wayland-0}"
 export XDG_RUNTIME_DIR WAYLAND_DISPLAY
 setsid env QT_QPA_PLATFORM="${AZAHAR_QT_PLATFORM:-wayland}" \

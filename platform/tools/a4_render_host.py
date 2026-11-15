@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""A4 — rendu hôte des 2 bandes avec la MÊME logique que BuildBand
-(board_split.c) : prouve si la construction pool/maps est juste, isolée
-de l'intégration (snapshots gVram, ordre de chargement, VOFS).
+"""A4 — host rendering of the 2 bands with the SAME logic as BuildBand
+(board_split.c): proves whether the pool/map construction is right, isolated
+from integration (gVram snapshots, load order, VOFS).
 
-Entrées = ROM réelle (mêmes fichiers que a4_budget_vram.py) :
-  - maps ROM (originals)  - art bgtop/bgbottom/bg1
-Sortie  : /tmp/opencode/b3/band0.png, band1.png (240x232 / 240x216).
+Inputs = real ROM (same files as a4_budget_vram.py) :
+  - ROM maps (originals)  - bgtop/bgbottom/bg1 art
+Output  : /tmp/opencode/b3/band0.png, band1.png (240x232 / 240x216).
 
-Si ces images sont nettes → bug d'intégration (snapshots/ordre/registres).
-Si elles sont bruitées → bug dans la logique de ré-encodage elle-même.
+If these images are clean → integration bug (snapshots/order/registers).
+If they are noisy → bug in the re-encoding logic itself.
 """
 import os
 import struct
@@ -62,7 +62,7 @@ def main():
     pal = load(os.path.join(GFX, "ruby_board.gbapal"))
 
     def pal_of(i):
-        # gbapal : palette de fond GBA (16 palettes x 16 couleurs), BGR555.
+        # gbapal: GBA background palette (16 palettes x 16 colors), BGR555.
         out = [(0, 0, 0, 0)]
         for c in range(1, 16):
             v = struct.unpack_from("<H", pal, i * 32 + c * 2)[0]
@@ -88,7 +88,7 @@ def main():
             for c in range(32):
                 e3 = struct.unpack_from("<H", map3, (d * 32 + c) * 2)[0]
                 art = art_line(d)[c * 32 : (c + 1) * 32]
-                # même chose que Reencode : flips d'entrée sur l'art source
+                # same as Reencode: input flips on the source art
                 a = bytearray(art)
                 if e3 & (1 << 10):
                     for i in range(32):
@@ -107,7 +107,7 @@ def main():
                         col = t[y][x]
                         if col:
                             px[c * 8 + x, wy] = col
-                # BG1 par-dessus (prio 1) : idx >= 704
+                # BG1 on top (prio 1): idx >= 704
                 e1 = struct.unpack_from("<H", map1, (d * 32 + c) * 2)[0]
                 idx = e1 & 0x3FF
                 if idx >= 704:
@@ -137,7 +137,7 @@ def main():
     b1 = render(1, 216)
     b0.save(os.path.join(out, "band0.png"))
     b1.save(os.path.join(out, "band1.png"))
-    # assemblage des deux = board complet attendu
+    # assembly of both = expected full board
     full = Image.new("RGBA", (240, 448), (0, 0, 0, 255))
     full.paste(b0, (0, 0))
     full.paste(b1, (0, 232))

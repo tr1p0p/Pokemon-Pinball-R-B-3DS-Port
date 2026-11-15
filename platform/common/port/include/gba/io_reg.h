@@ -1,35 +1,35 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * SURCOUCHE GÉNÉRÉE — ne pas modifier à la main.
- * Source : Refs/pokepinballrs/include/gba/io_reg.h
- * Régénérer : python3 platform/tools/gen_port_io_reg.py
+ * GENERATED OVERLAY — do not edit by hand.
+ * Source: Refs/pokepinballrs/include/gba/io_reg.h
+ * Regenerate: python3 platform/tools/gen_port_io_reg.py
  *
- * Les accesseurs REG_* sont redirigés vers la mémoire I/O logicielle
- * gIoMem (voir platform/common/port/gba_mem.c).
+ * The REG_* accessors are redirected to the software I/O memory
+ * gIoMem (see platform/common/port/gba_mem.c).
  *
- * Les adresses REG_ADDR_* sont AUSSI redirigées vers gIoMem, et non
- * laissées à 0x04000000. En effet, le décompilation utilise REG_ADDR_*
- * comme pointeur brut dans trois fichiers :
+ * The REG_ADDR_* addresses are ALSO redirected to gIoMem, and not
+ * left at 0x04000000. Indeed, the decomp uses REG_ADDR_*
+ * as a raw pointer in three files:
  *
  *   - src/m4a.c     : `*(vu8 *)REG_ADDR_VCOUNT`, `(vu8 *)REG_ADDR_NR10`...
  *   - src/link.c   : `*(vu32 *)REG_ADDR_SIOCNT`, `*((u64 *)REG_ADDR_SIOMULTI0)`
  *   - src/gbplayer.c : `(vu32 *)REG_ADDR_DMA3`
  *
- * Sur 3DS, 0x04000000 n'est pas mappable par l'application (c'est la
- * plage des registres du systeme). Il faut donc que ces pointeurs
- * bruts pointent dans gIoMem, qui est la memoire I/O simulee.
+ * On 3DS, 0x04000000 is not mappable by the application (it is the
+ * system register range). So these raw pointers
+ * must point into gIoMem, which is the simulated I/O memory.
  *
- * Consequence : REG_ADDR_X et REG_X designent le meme octet. C'est
- * coherent, et c'est exactement le comportement de la GBA ou tous les
- * registres sont dans une fenetre contigue.
+ * Consequence: REG_ADDR_X and REG_X designate the same byte. This is
+ * consistent, and it is exactly the GBA behavior, where all the
+ * registers sit in one contiguous window.
  */
 
 #ifndef GUARD_GBA_IO_REG_H
 #define GUARD_GBA_IO_REG_H
 
-#ifndef __ASSEMBLER__ /* data .s : pas de C inline (2026-10-30) */
+#ifndef __ASSEMBLER__ /* data .s : no C inline (2026-10-30) */
 #include "port/gba_mem.h"
 #endif
 #define REG_BASE 0x4000000 // I/O register base address

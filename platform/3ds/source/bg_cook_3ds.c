@@ -1,49 +1,48 @@
 /*
- * bg_cook_3ds.c — cuisson BG par bande (lane R1, arch/11 §3, jalon 0.6).
+ * bg_cook_3ds.c — BG baking per band (lane R1, arch/11 §3, milestone 0.6).
  *
- * PROBLÈME : le chemin natif dessine 1 quad 8×8 par tuile (~1700 quads/
- * bande). Chaque quad est mis à l'échelle fractionnaire k=240/232 ≈ 1,0345
- * avec des UV aux bords sans inset demi-texel → coutures visibles entre
- * quads (« grillage » beta N3DS, H1) + coût CPU côté présentation (H2).
+ * PROBLEM : the native path draws 1 8×8 quad per tile (~1700 quads/
+ * band). Each quad is fractionally scaled k=240/232 ≈ 1.0345
+ * with UVs at the edges without half-texel inset → visible seams between
+ * quads (« grid » N3DS beta, H1) + CPU cost on the presentation side (H2).
  *
- * SOLUTION : composer chaque couche BG dans UNE texture 256×256 RGBA5551
- * (linear heap, ordre Morton comme l'atlas) et l'afficher par 1 à 4 quads.
- * Une seule quad = zéro arête interne = couture impossible (argument
- * emerald-3ds : rendu offscreen 1:1 puis scale une fois par couche).
+ * SOLUTION : compose each BG layer into ONE 256×256 RGBA5551 texture
+ * (linear heap, Morton order like the atlas) and display it in 1 to 4
+ * quads. A single quad = no internal edge = no seam possible (emerald-3ds
+ * argument : 1:1 offscreen rendering then scale once per layer).
  *
- * Sémantiques GBA reproduites à l'identique de drawBg() (mêmes entrées
- * gVram, même addressing textMapOffset, même flips/palette/clip) :
- * l'A/B gPortCooked 0↔1 doit être pixel-identique hors artefact de
- * couture. Le chemin par-tuile reste le repli complet.
+ * GBA semantics reproduced identically from drawBg() (same gVram
+ * inputs, same textMapOffset addressing, same flips/palette/clip) :
+ * the A/B gPortCooked 0↔1 must be pixel-identical apart from seam
+ * artifacts. The per-tile path remains the full fallback.
  *
- * SALETÉ PAR LIGNE (modèle rowKey de Refs/pokepinballrsEU/pc/ppu.c) :
- *   clé = FNV(BGCNT + entrées de la rangée de tilemap + octets des tuiles
- *   référencées + version BG de la palette) taguée par l'indice de rangée ;
- *   seule une rangée dont la clé change est re-cuite. Relire le contenu à
- *   chaque frame couvre TOUTES les écritures VRAM (routées par
- *   gba_ResolveCopyDest/RouteVram ou directes) sans accrocher de hook :
- *   la couche ne peut pas être périmée par un chemin d'écriture raté.
- *   Garde Q6 : Spheal/Kyogre réécrivent BG3 par frame → les rangées BG3
- *   sales se recoivent chaque frame (coût accepté, mesuré via
+ * DIRTINESS PER LINE (rowKey model from Refs/pokepinballrsEU/pc/ppu.c) :
+ *   key = FNV(BGCNT + tilemap row entries + bytes of the referenced
+ *   tiles + BG palette version) tagged with the row index ;
+ *   only a row whose key changes is re-baked. Re-reading the content each
+ *   frame covers ALL VRAM writes (routed by
+ *   gba_ResolveCopyDest/RouteVram or direct) without hooking anything :
+ *   the layer cannot go stale through a missed write path.
+ *   Q6 guard : Spheal/Kyogre rewrite BG3 per frame → the dirty BG3
+ *   rows are re-cooked every frame (accepted cost, measured via
  *   gPortCookMade/gPortCookChecked).
  *
- * SCROLL = offset texel ENTIER (le scroll GBA est en pixels entiers) :
- * la texture stocke les lignes à adresse absolue (ligne texel = ligne GBA
- * & 255), le wobble tiltY fait entrer/sortir des rangées de la fenêtre
- * par leur clé — aucun re-cooking de défilement. Le wrap des UV est
- * résolu par découpage en segments (quads aux bords), sans dépendre du
- * mode REPEAT du sampler.
+ * SCROLL = INTEGER texel offset (GBA scroll is in whole pixels) :
+ * the texture stores rows at absolute address (texel row = GBA row
+ * & 255), the tiltY wobble brings window rows in/out by their key —
+ * no scroll re-cooking. UV wrap is resolved by cutting into segments
+ * (edge quads), without depending on the sampler's REPEAT mode.
  *
- * VUES : 2 bandes split (board ruby/sapphire) + 1 vue legacy (fenêtre
- * GBA 240×160 : intro/menus ET boards bonus — port_BoardSplit_Set(0)
- * hors ruby/sapphire, c'est LE chemin où le grillage se voit sur
- * hardware). La vue legacy cuite lit les mêmes registres gIoMem au même
- * moment que drawBg() → sémantique strictement identique, y compris le
- * BG0 à VOFS jeu (le VCountIntr mid-frame ne concerne que STATE_GAME_MAIN
- * et le split coupe BG0 de toute façon). Mosaic/blend restent non gérés
- * côté natif, exactement comme le chemin par-tuile (regate connu 04 §3).
+ * VIEWS : 2 split bands (board ruby/sapphire) + 1 legacy view (GBA
+ * window 240×160 : intro/menus AND bonus boards — port_BoardSplit_Set(0)
+ * outside ruby/sapphire, this is THE path where the grid shows on
+ * hardware). The baked legacy view reads the same gIoMem registers at
+ * the same time as drawBg() → strictly identical semantics, including
+ * BG0 at game VOFS (the mid-frame VCountIntr only concerns STATE_GAME_MAIN
+ * and the split cuts BG0 anyway). Mosaic/blend stay unhandled on
+ * the native side, exactly like the per-tile path (known issue 04 §3).
  *
- * Limites (repli par-tuile, cf. header) : map 512 de large, canvas > 256.
+ * Limits (per-tile fallback, see header) : 512-wide map, canvas > 256.
  */
 
 #include <3ds.h>
@@ -56,14 +55,14 @@
 #include "port/board_split.h"
 #include "port/gba_mem.h" /* gIoMem, gVram */
 
-#define COOK_TEXSIZE 256   /* 256 colonnes × 256 lignes de map (mod 256) */
+#define COOK_TEXSIZE 256   /* 256 map columns × 256 rows (mod 256) */
 #define COOK_BG_COUNT 4    /* BG0..BG3 */
-#define COOK_VIEW_BANDS 2  /* vues 0/1 : bandes split (board) */
-#define COOK_VIEW_LEGACY 2 /* vue 2 : fenêtre GBA 240 (menus + bonus) */
+#define COOK_VIEW_BANDS 2  /* views 0/1 : split bands (board) */
+#define COOK_VIEW_LEGACY 2 /* view 2 : GBA window 240 (menus + bonus) */
 #define COOK_VIEW_COUNT 3
-#define COOK_ROWS 32       /* COOK_TEXSIZE/8 : index de clé = rangée & 31 */
+#define COOK_ROWS 32       /* COOK_TEXSIZE/8 : key index = row & 31 */
 
-/* Toggle + compteurs probes (GDB :34567). */
+/* Toggle + probe counters (GDB :34567). */
 volatile int gPortCooked = 1;
 volatile uint32_t gPortCookChecked;
 volatile uint32_t gPortCookMade;
@@ -71,8 +70,8 @@ volatile uint32_t gPortCookQuads;
 volatile uint32_t gPortCookDrops;
 
 typedef struct {
-    uint16_t tag;    /* indice de rangée GBA (0..63), 0xFFFF = vide */
-    uint32_t hash;   /* cle FNV de la rangee (entrees + tuiles + pal) */
+    uint16_t tag;    /* GBA row index (0..63), 0xFFFF = empty */
+    uint32_t hash;   /* FNV key of the row (entries + tiles + pal) */
 } CookRowKey;
 
 typedef struct {
@@ -84,14 +83,14 @@ static CookLayer sLayers[COOK_VIEW_COUNT][COOK_BG_COUNT];
 static int sReady;
 static uint8_t sMorton[64];
 
-/* --- adresses (copies pures des helpers de gpu_render_3ds.c) ------------ */
+/* --- addresses (pure copies of the gpu_render_3ds.c helpers) ------------ */
 
 static uint16_t rd16(const void* base, uint32_t off) {
     return *(const uint16_t*)((const uint8_t*)base + off);
 }
 
-/* Offset (octets) d'une case de map texte — identique à textMapOffset()
- * de gpu_render_3ds.c (mise en page GBA : screenblocks 0x400). */
+/* Byte offset of a text map cell — same as textMapOffset() of
+ * gpu_render_3ds.c (GBA layout : screenblocks 0x400). */
 static uint32_t textMapOffset(unsigned x, unsigned y, unsigned size) {
     unsigned width = (size & 1) ? 64 : 32;
     unsigned height = (size & 2) ? 64 : 32;
@@ -101,13 +100,13 @@ static uint32_t textMapOffset(unsigned x, unsigned y, unsigned size) {
             + (y & 31) * 32 + (x & 31)) * 2;
 }
 
-/* Adresse d'entrée de map pour la colonne `col` — identique au fetch de
- * drawBg() (block 32 colonnes, décalage 2048 o au-delà). */
+/* Map entry address for column `col` — same as the fetch in
+ * drawBg() (32-column block, 2048-byte offset beyond). */
 static uint32_t mapEntryOff(unsigned rowBase, unsigned col) {
     return rowBase + (col & 31) * 2u + (col >> 5) * 2048u;
 }
 
-/* --- cle FNV-1a d'une rangee de map ------------------------------------ */
+/* --- FNV-1a key of a map row ------------------------------------------- */
 
 #define FNV_INIT 2166136261u
 #define FNV_PRIME 16777619u
@@ -118,7 +117,7 @@ static uint32_t fnvWord(uint32_t h, uint32_t w) {
 
 static uint32_t rowHash(int bg, unsigned r, uint16_t control, uint32_t palVer) {
     unsigned size = control >> 14;
-    unsigned mapCols = (size & 1) ? 64u : 32u; /* le jeu = 256 de large */
+    unsigned mapCols = (size & 1) ? 64u : 32u; /* the game = 256 wide */
     unsigned map = ((control >> 8) & 31u) * 0x800u;
     unsigned chars = ((control >> 2) & 3u) * 0x4000u;
     int c256 = control & 128;
@@ -127,8 +126,8 @@ static uint32_t rowHash(int bg, unsigned r, uint16_t control, uint32_t palVer) {
     uint32_t h = FNV_INIT;
     unsigned c;
 
-    /* BGCNT (charbase/screenbase/size/c256) + version de palette BG :
-     * un changement d'implantation ou de palette re-cooit la rangee. */
+    /* BGCNT (charbase/screenbase/size/c256) + BG palette version :
+     * a layout or palette change re-bakes the row. */
     h = fnvWord(h, control);
     h = fnvWord(h, palVer);
     for (c = 0; c < mapCols; c++) {
@@ -136,9 +135,9 @@ static uint32_t rowHash(int bg, unsigned r, uint16_t control, uint32_t palVer) {
         unsigned addr = chars + (entry & 1023u) * bytes;
         h = fnvWord(h, entry);
         if (addr + bytes <= 0x10000u) {
-            /* Octets de la tuile referencee : les ecritures d'art du jeu
-             * (lumières, anims, ring) changent la rangee meme si la map
-             * est stable. Lecture 32/64 o alignees (chars 0x4000, index*32). */
+            /* Bytes of the referenced tile : the game's art writes
+             * (lights, anims, ring) change the row even if the map
+             * is stable. Aligned 32/64-byte reads (chars 0x4000, index*32). */
             const uint32_t* w = (const uint32_t*)(gVram + addr);
             unsigned n = bytes / 4u, i;
             for (i = 0; i < n; i++) h = fnvWord(h, w[i]);
@@ -147,7 +146,7 @@ static uint32_t rowHash(int bg, unsigned r, uint16_t control, uint32_t palVer) {
     return h;
 }
 
-/* --- cuisson d'une rangee (8 lignes texel × 256 colonnes) --------------- */
+/* --- baking one row (8 texel lines × 256 columns) ----------------------- */
 
 static void cookRow(CookLayer* ly, int bg, unsigned r, uint16_t control) {
     unsigned size = control >> 14;
@@ -161,9 +160,9 @@ static void cookRow(CookLayer* ly, int bg, unsigned r, uint16_t control) {
     unsigned bx, k, px;
 
     (void)bg;
-    /* 32 blocs 8×8 par rangée : decode GBA direct (4/8 bpp, flips,
-     * palette) — pixel d'indice 0 = transparent (0 = alpha 0 en
-     * RGBA5551, comme l'atlas). */
+    /* 32 8×8 blocks per row : direct GBA decode (4/8 bpp, flips,
+     * palette) — index 0 pixel = transparent (0 = alpha 0 in
+     * RGBA5551, like the atlas). */
     for (bx = 0; bx < 32; bx++) {
         unsigned entry = rd16(gVram, mapEntryOff(rowBase, bx));
         unsigned addr = chars + (entry & 1023u) * bytes;
@@ -192,7 +191,7 @@ static void cookRow(CookLayer* ly, int bg, unsigned r, uint16_t control) {
     }
 }
 
-/* --- preparation : ne recoit que les rangees dont la cle change -------- */
+/* --- preparation : only re-cooks rows whose key changes --------------- */
 
 static void cookPrepare(int bg, int view, int height) {
     CookLayer* ly = &sLayers[view][bg];
@@ -200,8 +199,8 @@ static void cookPrepare(int bg, int view, int height) {
     unsigned size = control >> 14;
     unsigned mapRows = (size & 2) ? 64u : 32u;
     int scrollY = rd16(gIoMem, 0x12 + (unsigned)bg * 4) & 511;
-    unsigned nLines = (unsigned)height + 8u; /* +8 : marge anti-gap sous
-                                             * l'echelle k = 240/232 */
+    unsigned nLines = (unsigned)height + 8u; /* +8 : anti-gap margin under
+                                             * the k = 240/232 scale */
     uint32_t palVer = GpuRender_BgPalVersion();
     unsigned prev = 0xFFFFFFFFu;
     unsigned i;
@@ -211,13 +210,13 @@ static void cookPrepare(int bg, int view, int height) {
         unsigned r = (line >> 3) % mapRows;
         CookRowKey* k;
         uint32_t h;
-        if (r == prev) continue;   /* meme rangee : une cle par rangee */
+        if (r == prev) continue;   /* same row : one key per row */
         prev = r;
         k = &ly->key[r & (COOK_ROWS - 1u)];
         gPortCookChecked++;
         h = rowHash(bg, r, control, palVer);
-        /* Fenetre < 32 rangees : deux rangees de meme index different de
-         * 32 — le tag rangee detecte l'arrivee d'une autre rangee. */
+        /* Window < 32 rows : two rows with the same index differ by
+         * 32 — the row tag detects the arrival of another row. */
         if (k->tag == (uint16_t)r && k->hash == h) continue;
         cookRow(ly, bg, r, control);
         k->tag = (uint16_t)r;
@@ -226,7 +225,7 @@ static void cookPrepare(int bg, int view, int height) {
     }
 }
 
-/* --- dessin : fenetres UV decoupees en segments (wrap sans REPEAT) ------ */
+/* --- drawing : UV windows cut into segments (wrap without REPEAT) ------ */
 
 int BgCook_Render(int bg, int worldY0, int height, int width,
                   float sx, float sy, float ox, float oy) {
@@ -239,9 +238,9 @@ int BgCook_Render(int bg, int worldY0, int height, int width,
     if (bg < 0 || bg >= COOK_BG_COUNT) return 0;
     if (width <= 0 || width > COOK_TEXSIZE) return 0;
     control = rd16(gIoMem, 0x08 + (unsigned)bg * 2);
-    if (control & 0x4000u) return 0;           /* map 512 de large */
+    if (control & 0x4000u) return 0;           /* 512-wide map */
 
-    /* Vue : bandes split (0/1) ou fenêtre GBA legacy (2). */
+    /* View : split bands (0/1) or legacy GBA window (2). */
     if (worldY0 < 0)
         view = COOK_VIEW_LEGACY;
     else
@@ -249,10 +248,10 @@ int BgCook_Render(int bg, int worldY0, int height, int width,
     ly = &sLayers[view][bg];
     cookPrepare(bg, view, height);
 
-    /* R2 step 4 — filtre de sampling PAR TEXTURE (les couches cuites
-     * seulement ; l'atlas des polices/sprites reste NEAREST ailleurs,
-     * le texte doit rester net). NET = défaut = rendu inchangé. La
-     * grille LCD (filtre 2) est un overlay côté présentateur. */
+    /* R2 step 4 — sampling filter PER TEXTURE (baked layers
+     * only ; the font/sprite atlas stays NEAREST elsewhere,
+     * text must stay sharp. NEAREST = default = unchanged rendering. The
+     * LCD grid (filter 2) is a presenter-side overlay. */
     {
         GPU_TEXTURE_FILTER_PARAM f =
             (gPortConfig.filter != 0) ? GPU_LINEAR : GPU_NEAREST;
@@ -263,13 +262,13 @@ int BgCook_Render(int bg, int worldY0, int height, int width,
     scrollY = rd16(gIoMem, 0x12 + (unsigned)bg * 4) & 511;
 
     H = height + 8;
-    t0 = scrollY & (COOK_TEXSIZE - 1);  /* 1re ligne texel de la fenetre */
-    u0 = scrollX & (COOK_TEXSIZE - 1);  /* 1re colonne texel (map 256) */
+    t0 = scrollY & (COOK_TEXSIZE - 1);  /* first texel row of the window */
+    u0 = scrollX & (COOK_TEXSIZE - 1);  /* first texel column (256 map) */
 
-    /* Y : [t0, min(t0+H,256)) sur ecran [0, rowsA) ; si wrap, [0, t0+H-256)
-     * sur ecran [rowsA, H). X : [u0, min(u0+W,256)) sur [0, colsA) ; si
-     * wrap, [0, u0+W-256) sur [colsA, W). Les bords voisins sont calcules
-     * par la meme expression flottante = couture exactement jointive. */
+    /* Y : [t0, min(t0+H,256)) on screen [0, rowsA) ; if wrap, [0, t0+H-256)
+     * on screen [rowsA, H). X : [u0, min(u0+W,256)) on [0, colsA) ; if
+     * wrap, [0, u0+W-256) on [colsA, W). Adjacent edges are computed by
+     * the same floating expression = exactly joined seam. */
     nys = (t0 + H <= COOK_TEXSIZE) ? 1 : 2;
     nxs = (u0 + width <= COOK_TEXSIZE) ? 1 : 2;
 
@@ -297,8 +296,8 @@ int BgCook_Render(int bg, int worldY0, int height, int width,
                 xb = u0 + width - COOK_TEXSIZE;
                 ex = COOK_TEXSIZE - u0;
             }
-            /* Subtex orientee normalement (top > bottom, comme l'atlas) :
-             * ligne texel = (1 - v) * 256. */
+            /* Subtex oriented normally (top > bottom, like the atlas) :
+             * texel row = (1 - v) * 256. */
             sub = (Tex3DS_SubTexture){
                 (u16)(xb - xa), (u16)(yb - ya),
                 (float)xa / (float)COOK_TEXSIZE,
@@ -317,7 +316,7 @@ int BgCook_Render(int bg, int worldY0, int height, int width,
     return 1;
 }
 
-/* --- cycle de vie ------------------------------------------------------- */
+/* --- life cycle --------------------------------------------------------- */
 
 bool BgCook_Init(void) {
     unsigned v, bg, i;
@@ -331,7 +330,7 @@ bool BgCook_Init(void) {
             CookLayer* ly = &sLayers[v][bg];
             if (!C3D_TexInit(&ly->tex, COOK_TEXSIZE, COOK_TEXSIZE,
                              GPU_RGBA5551)) {
-                printf("BG_COOK: TexInit KO (vue %u bg %u) — repli par-tuile\n",
+                printf("BG_COOK: TexInit KO (view %u bg %u) — per-tile fallback\n",
                        v, bg);
                 fflush(stdout);
                 BgCook_Exit();
@@ -339,7 +338,7 @@ bool BgCook_Init(void) {
             }
             C3D_TexSetFilter(&ly->tex, GPU_NEAREST, GPU_NEAREST);
             C3D_TexSetWrap(&ly->tex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
-            memset(ly->key, 0xFF, sizeof(ly->key)); /* tag 0xFFFF = vide */
+            memset(ly->key, 0xFF, sizeof(ly->key)); /* tag 0xFFFF = empty */
         }
     }
     sReady = 1;

@@ -1,29 +1,30 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * table_photo_3ds.h — lane R3a livrable 4 : photo de la table (option A)
- * ; correction R3b : la photo contient les DEUX bandes = la table
- * entière (portrait), pas seulement la bande 0.
+ * table_photo_3ds.h — lane R3a deliverable 4: table photo (option A)
+ * ; R3b fix: the photo contains BOTH bands = the whole table
+ * (portrait), not only band 0.
  *
- * Modèle : JVPPBPort layouts.c MakeBonusImage lit gPortTablePictures
- * (sur PC : captures hors ligne, PORT_TABLE 256×448 = la table entière)
- * — ici il n'existe AUCUN buffer CPU à copier (composition directe en
- * quads GPU). La photo est donc une C3D_RenderTarget en VRAM, repeinte
- * par le présentateur depuis la branche split (le seul endroit où
- * ruby/sapphire est rendu), 2 passes par tick (bande 0 puis bande 1,
- * alignées sur un oxPhoto unique) et JAMAIS en bonus ; sa color sert de
- * photo.
+ * Model: JVPPBPort layouts.c MakeBonusImage reads gPortTablePictures
+ * (on PC: offline captures, PORT_TABLE 256×448 = the whole table)
+ * — here there is NO CPU buffer to copy (direct composition in GPU
+ * quads). The photo is therefore a C3D_RenderTarget in VRAM, repainted
+ * by the presenter from the split branch (the only place where
+ * ruby/sapphire is rendered), 2 passes per tick (band 0 then band 1,
+ * aligned on a single oxPhoto) and NEVER in bonus; its color serves as
+ * the photo.
  *
- * Deux consommateurs :
- *   - le fond atténué du board bonus (bonus_layout_3ds, livrable 4) :
- *     ImageOf renvoie la BANDE HAUTE 400×240 — le contrat R3a, qui
- *     l'affiche 1:1 dans l'écran haut, reste pixel-identique ;
- *   - les 2 miniatures du field select (R3b) : le contenu complet se
- *     reconstruit à partir des constantes TABLE_PHOTO_* ci-dessous.
- * Les photos vivent PAR CHAMP (0 = ruby, 1 = sapphire) — API :
- * 0 photo = repli « pas de photo » documenté (ex. warp debug direct en
- * bonus : aucun board split joué → fond d'aplat).
+ * Two consumers:
+ *   - the dimmed background of the bonus board (bonus_layout_3ds,
+ *     deliverable 4): ImageOf returns the TOP BAND 400×240 — the R3a
+ *     contract, which displays it 1:1 on the top screen, stays
+ *     pixel-identical;
+ *   - the 2 field select thumbnails (R3b): the full content is
+ *     rebuilt from the TABLE_PHOTO_* constants below.
+ * Photos live PER FIELD (0 = ruby, 1 = sapphire) — API:
+ * 0 photo = documented "no photo" fallback (e.g. warp debug straight into
+ * bonus: no board split played → flat background).
  */
 #ifndef TABLE_PHOTO_3DS_H
 #define TABLE_PHOTO_3DS_H
@@ -33,60 +34,61 @@
 #include <citro3d.h>
 #include <citro2d.h>
 
-/* --- Géométrie de la photo (source unique pour présentateur + miniatures)
+/* --- Photo geometry (single source for presenter + thumbnails)
  *
- * Cible : texture VRAM pow2 512×512 (C3D_TexInitVRAM impose du pow2) ;
- * région utile TABLE_PHOTO_W × TABLE_PHOTO_H = 400 × 464 :
- *   bande 0 en y 0    (hauteur 232 · VIEW_K = 240),
- *   bande 1 en y 240  (hauteur 216 · VIEW_K = 222.4) → 462.4 ≤ 464.
- * CONTENU = la table entière, les 2 bandes ALIGNÉES (oxPhoto unique) :
+ * Target: pow2 VRAM texture 512×512 (C3D_TexInitVRAM requires pow2);
+ * useful region TABLE_PHOTO_W × TABLE_PHOTO_H = 400 × 464:
+ *   band 0 at y 0    (height 232 · VIEW_K = 240),
+ *   band 1 at y 240  (height 216 · VIEW_K = 222.4) → 462.4 ≤ 464.
+ * CONTENT = the whole table, the 2 bands ALIGNED (single oxPhoto):
  *   CW = TABLE_W 256 · VIEW_K 240/232 = 264.83,
  *   CH = (232 + 216) · VIEW_K = 462.41,
- *   OX = (400 − CW)/2 = 67.59 — et NON VIEW_BOT_OX : les 2 écrans sont
- *   centrés sur le boîtier (ox différents AU-ÉCRAN, 67.6 / 27.6), mais
- *   la photo doit former UNE table continue à la couture. */
+ *   OX = (400 − CW)/2 = 67.59 — and NOT VIEW_BOT_OX: the 2 screens are
+ *   centred on the shell (different ox ON-SCREEN, 67.6 / 27.6), but
+ *   the photo must form ONE continuous table at the seam. */
 #define TABLE_PHOTO_TEX_W 512
 #define TABLE_PHOTO_TEX_H 512
-#define TABLE_PHOTO_W 400                       /* largeur de la cible */
-#define TABLE_PHOTO_H 464                       /* hauteur utile (2 bandes) */
+#define TABLE_PHOTO_W 400                       /* target width */
+#define TABLE_PHOTO_H 464                       /* useful height (2 bands) */
 #define TABLE_PHOTO_CW (256.0f * 240.0f / 232.0f)          /* 264.83 */
 #define TABLE_PHOTO_CH ((232.0f + 216.0f) * 240.0f / 232.0f) /* 462.41 */
 #define TABLE_PHOTO_OX (((float)TABLE_PHOTO_W - TABLE_PHOTO_CW) * 0.5f) /* 67.59 */
 #define TABLE_PHOTO_OY1 (232.0f * 240.0f / 232.0f)         /* 240.0 */
 
-/* Capture paresseuse (la target du champ est créée au 1er appel, en
- * VRAM) — PASSE 0 (bande 0) : fait le C2D_TargetClear de la cible.
- * CONTRAT : à la sortie, la cible courante EST la photo —
- * l'appelant dessine immédiatement dedans (sa 2e passe de bande 0) puis
- * doit rebasculer sa propre cible (C2D_SceneBegin) : l'ordre compte, la
- * suite du frame repart de la bonne cible.
- * Rejet : field hors 0..1 (champ bonus) ⇒ false. C'est la garde
- * structurelle « jamais de rafraîchissement en bonus », même prédicat
- * que le dim côté bonus_layout (une cible hors 0..1 n'existe pas). */
+/* Lazy capture (the field's target is created on the 1st call, in
+ * VRAM) — PASS 0 (band 0): performs the C2D_TargetClear of the target.
+ * CONTRACT: on exit, the current target IS the photo —
+ * the caller draws into it immediately (its 2nd band 0 pass) then
+ * must switch back its own target (C2D_SceneBegin): the order matters, the
+ * rest of the frame starts from the right target.
+ * Rejection: field outside 0..1 (bonus field) ⇒ false. It is the
+ * structural guard "never any refresh in bonus", same predicate
+ * as the dim on the bonus_layout side (a target outside 0..1 does not
+ * exist). */
 bool TablePhoto_Capture(int field);
 
-/* PASSE 1 (bande 1, R3b) : MÊME cible, SANS clear (la bande 0 a nettoyé
- * au tick courant, écriture de la moitié basse à y TABLE_PHOTO_OY1).
- * Même contrat de cible. false = rien à faire : champ hors 0..1, ou
- * target absente (la passe 0 de CE tick a échoué/été sautée). */
+/* PASS 1 (band 1, R3b): SAME target, WITHOUT clear (band 0 cleaned at the
+ * current tick, writing the lower half at y TABLE_PHOTO_OY1).
+ * Same target contract. false = nothing to do: field outside 0..1, or
+ * missing target (pass 0 of THIS tick failed/was skipped). */
 bool TablePhoto_CaptureBand1(int field);
 
-/* false = pas encore de photo pour ce champ (repli propre : l'appelant
- * conserve son fond d'aplat). */
+/* false = no photo yet for this field (clean fallback: the caller keeps
+ * its flat background). */
 bool TablePhoto_Get(int field, C3D_RenderTarget **out);
 
-/* Dernier champ non-bonus capturé (0 ou 1) : le bonus lit la photo de
- * la table d'où la bille vient, alors que gMain.selectedField vaut déjà
- * un champ bonus. */
+/* Last captured non-bonus field (0 or 1): the bonus reads the photo of
+ * the table the ball comes from, while gMain.selectedField already holds
+ * a bonus field. */
 int TablePhoto_LastMainField(void);
 
-/* C3D_RenderTarget ne porte PAS la C3D_Tex (struct citro3d = frameBuf
- * seul, cf. c3d/renderqueue.h) : l'image à échantillonner se dérive
- * ici, à partir de la cible renvoyée par Get.
- * ATTENTION (R3b) : la sous-texture renvoyée reste la BANDE HAUTE
- * 400×240 — le contrat consommé par bonus_layout_3ds (1:1 écran haut,
- * inchangé). Le contenu complet (TABLE_PHOTO_OX/CW/CH) se reconstruit
- * côté consommateur (field_select_layout_3ds) sur img.tex. */
+/* C3D_RenderTarget does NOT carry the C3D_Tex (citro3d struct = frameBuf
+ * only, cf. c3d/renderqueue.h): the image to sample is derived
+ * here, from the target returned by Get.
+ * WARNING (R3b): the returned sub-texture remains the TOP BAND
+ * 400×240 — the contract consumed by bonus_layout_3ds (1:1 top screen,
+ * unchanged). The full content (TABLE_PHOTO_OX/CW/CH) is rebuilt on the
+ * consumer side (field_select_layout_3ds) on img.tex. */
 bool TablePhoto_ImageOf(const C3D_RenderTarget *target, C2D_Image *out);
 
 #endif /* TABLE_PHOTO_3DS_H */

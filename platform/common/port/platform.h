@@ -1,29 +1,29 @@
 /*
- * Pokémon Pinball RS — port 3DS/DS
+ * Pokémon Pinball RS — 3DS/DS port
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
- * Interface entre le jeu (code décompilé GBA) et la plateforme hôte
- * (3DS ou DS).
+ * Interface between the game (decompiled GBA code) and the host platform
+ * (3DS or DS).
  *
- * Le jeu ne sait pas qu'il tourne sur une 3DS : il lit REG_KEYINPUT,
- * attend VBlankIntrWait(), ecrit dans la mémoire GBA simulée. Ce header
- * définit ce que la plateforme doit fournir.
+ * The game does not know it runs on a 3DS: it reads REG_KEYINPUT,
+ * waits for VBlankIntrWait(), writes into the simulated GBA memory. This header
+ * defines what the platform must provide.
  *
- * La séparation est stricte :
- *   - platform/common/port/  : couche portable (mémoire GBA, DMA, BIOS,
- *                              frame sync) — partagée 3DS et DS ;
- *   - platform/3ds/source/   : implémentation 3DS de cette interface ;
- *   - platform/ds/source/    : implémentation DS.
+ * The separation is strict:
+ *   - platform/common/port/  : portable layer (GBA memory, DMA, BIOS,
+ *                              frame sync) — shared by 3DS and DS ;
+ *   - platform/3ds/source/   : 3DS implementation of this interface ;
+ *   - platform/ds/source/    : DS implementation.
  *
- * ORDRE D'UNE FRAME : tout se joue dans Port_FrameHook(), appelé par
- * la boucle du jeu (AgbMain) à la fin de chaque frame :
+ * ORDER OF A FRAME: everything happens in Port_FrameHook(), called by
+ * the game loop (AgbMain) at the end of each frame:
  *
- *   1. Platform_PresentFrame()          — rasterisation + affichage
- *   2. Platform_IncrementFrameCounter() — libère VBlankIntrWait() du jeu
- *   3. Platform_PumpServices()          — VBlank 3DS, entrées, APT
- *   4. Port_IntrMain_BeginFrame/CallVBlank/CallVCount — interruptions
- *      GBA simulées pour la frame suivante
- * Puis retour NORMAL dans la boucle du jeu. Cf. game_loop.c.
+ *   1. Platform_PresentFrame()          — rasterization + display
+ *   2. Platform_IncrementFrameCounter() — releases the game's VBlankIntrWait()
+ *   3. Platform_PumpServices()          — 3DS VBlank, inputs, APT
+ *   4. Port_IntrMain_BeginFrame/CallVBlank/CallVCount — simulated GBA
+ *      interrupts for the next frame
+ * Then normal return into the game loop. See game_loop.c.
  */
 
 #ifndef PINBALL_PORT_PLATFORM_H
@@ -33,94 +33,94 @@
 extern "C" {
 #endif
 
-/* --- Boucle de jeu ---------------------------------------------------- */
+/* --- Game loop -------------------------------------------------------- */
 
-/* Port_FrameHook — appelée par la boucle du jeu (AgbMain) à la fin de
- * chaque frame, après que le jeu a écrit ses registres d'affichage.
- * C'est le SEUL point où la plateforme travaille entre deux frames :
- * elle présente l'image, avance l'horloge, lit les entrées et simule
- * les interruptions GBA, puis retourne NORMALEMENT dans le jeu.
+/* Port_FrameHook — called by the game loop (AgbMain) at the end of
+ * each frame, after the game has written its display registers.
+ * This is the ONLY point where the platform works between two frames:
+ * it presents the image, advances the clock, reads the inputs and simulates
+ * the GBA interrupts, then normally returns into the game.
  *
- * Implémentation : platform/common/port/game_loop.c.
+ * Implementation: platform/common/port/game_loop.c.
  *
- * Ce prototype est visible du code du jeu grâce à la surcouche
- * platform/common/port/include/gba/gba.h, incluse par tous les .c via
+ * This prototype is visible to the game code thanks to the wrapper
+ * platform/common/port/include/gba/gba.h, included by every .c via
  * global.h. */
 void Port_FrameHook(void);
 
-/* Fait tourner le jeu jusqu'à sa demande de sortie.
+/* Runs the game until it asks to exit.
  *
- * La boucle du jeu (AgbMain) est infinie et bornée par
- * Port_FrameHook(), qui exécute le travail de plateforme à chaque
- * itération. Ce appel entre donc une seule fois dans AgbMain() et ne
- * retourne que sur demande de sortie (menu HOME), par longjmp — voir
+ * The game loop (AgbMain) is infinite and bounded by
+ * Port_FrameHook(), which executes the platform work at each
+ * iteration. This call therefore enters AgbMain() only once and
+ * returns only on exit request (HOME menu), via longjmp — see
  * game_loop.c.
  *
- * Implémentation : platform/common/port/game_loop.c
+ * Implementation: platform/common/port/game_loop.c
  */
 void Platform_RunGameFrame(void);
 
-/* --- Cycle de vie ---------------------------------------------------- */
+/* --- Life cycle ------------------------------------------------------- */
 
-/* Initialise la plateforme : mémoire GBA, lecture des entrées, PPU.
- * À appeler une fois, avant le lancement du jeu. */
+/* Initializes the platform: GBA memory, input reading, PPU.
+ * To call once, before starting the game. */
 void Platform_Init(void);
 
-/* Libère les ressources. */
+/* Releases the resources. */
 void Platform_Shutdown(void);
 
-/* Synchronise la frame et lit les entrées. Appelé par Port_FrameHook()
- * à la fin de chaque frame de jeu :
- *   1. gspWaitForVBlank()  — synchronisation avec l'écran, sauf si le
- *      jeu a déjà attendu cette frame via VBlankIntrWait() (un seul
- *      blocage VBlank par frame — jamais les deux) ;
- *   2. hidScanInput() + Platform_UpdateInput() — touches de la frame
- *      suivante ;
- *   3. aptMainLoop()       — événements système (menu HOME, veille).
+/* Synchronizes the frame and reads the inputs. Called by Port_FrameHook()
+ * at the end of each game frame:
+ *   1. gspWaitForVBlank()  — synchronization with the screen, unless the
+ *      game already waited for this frame via VBlankIntrWait() (one
+ *      VBlank block per frame — never both) ;
+ *   2. hidScanInput() + Platform_UpdateInput() — buttons for the next
+ *      frame ;
+ *   3. aptMainLoop()       — system events (HOME menu, sleep).
  *
- * Retourne 0 quand l'application doit se terminer : Port_FrameHook()
- * fait alors un longjmp vers Platform_RunGameFrame(), qui retourne à
+ * Returns 0 when the application must terminate: Port_FrameHook()
+ * then performs a longjmp to Platform_RunGameFrame(), which returns to
  * main(). */
 int Platform_PumpServices(void);
 
-/* --- Présentation ---------------------------------------------------- */
+/* --- Presentation ----------------------------------------------------- */
 
-/* Rasterise l'image courante et l'affiche.
+/* Rasterizes the current image and displays it.
  *
- * Le jeu a deja écrit ses registres d'affichage (REG_DISPCNT,
- * REG_BG0CNT..., REG_BG*HOFS/VOFS) dans la mémoire GBA simulée avant
- * Port_FrameHook(). Cette fonction :
- *   1. demande au PPU logiciel de rendre la bande supérieure du board ;
- *   2. demande au PPU logiciel de rendre la bande inférieure ;
- *   3. présente les deux bandes sur les deux écrans.
+ * The game has already written its display registers (REG_DISPCNT,
+ * REG_BG0CNT..., REG_BG*HOFS/VOFS) into the simulated GBA memory before
+ * Port_FrameHook(). This function:
+ *   1. asks the software PPU to render the top strip of the board ;
+ *   2. asks the software PPU to render the bottom strip ;
+ *   3. presents the two strips on the two screens.
  *
- * Implémentation 3DS : platform/3ds/source/presenter_3ds.c
+ * 3DS implementation: platform/3ds/source/presenter_3ds.c
  */
-/* Pacer (P3) : renvoie 0 si le tick courant est un tick sauté —
- * Port_FrameHook saute alors présentation + compteur. Voir frame_pacer.c */
+/* Pacer (P3): returns 0 if the current tick is a skipped tick —
+ * Port_FrameHook then skips presentation + counter. See frame_pacer.c */
 int Platform_ShouldPresentFrame(void);
 
 void Platform_PresentFrame(void);
 
-/* --- Horloge --------------------------------------------------------- */
+/* --- Clock ------------------------------------------------------------ */
 
-/* Avance le compteur de frame de la plateforme. C'est ce qui libère les
- * attentes VBlankIntrWait() du jeu. */
+/* Advances the platform frame counter. This is what releases the
+ * game's VBlankIntrWait() waits. */
 void Platform_IncrementFrameCounter(void);
 
-/* --- Entrées --------------------------------------------------------- */
+/* --- Inputs ----------------------------------------------------------- */
 
-/* Met à jour l'état des touches (les fonctions KEYINPUT du jeu lisent
- * ensuite dans la mémoire GBA simulée).
+/* Updates the button state (the game's KEYINPUT functions then read
+ * in the simulated GBA memory).
  *
- * Le jeu attend une convention ACTIVE-LOW : 0x03FF = aucune touche
- * pressée (identique à la GBA). */
+ * The game expects an ACTIVE-LOW convention: 0x03FF = no button
+ * pressed (identical to the GBA). */
 void Platform_UpdateInput(void);
 
-/* --- Gyroscope (optionnel) ------------------------------------------- */
+/* --- Gyroscope (optional) --------------------------------------------- */
 
-/* Le port peut convertir le gyroscope 3DS en axes de tilt du jeu
- * (PINBALL_INPUT_TILT_LEFT / RIGHT / UP). Désactivé par défaut. */
+/* The port can convert the 3DS gyroscope into the game's tilt axes
+ * (PINBALL_INPUT_TILT_LEFT / RIGHT / UP). Disabled by default. */
 void Platform_SetGyroEnabled(int enabled);
 int Platform_IsGyroEnabled(void);
 

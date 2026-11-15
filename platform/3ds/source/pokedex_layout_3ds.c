@@ -1,48 +1,48 @@
 /*
- * pokedex_layout_3ds.c — pokédex pleine hauteur (lane R3d, arch/11 §3,
- * jalon 0.7).
+ * pokedex_layout_3ds.c — full-height Pokédex (lane R3d, arch/11 §3,
+ * milestone 0.7).
  *
- * MIROIR de JVPPBPort `src/pokedex.c` L2575-2793 (captures) et
- * `JVPPBPort/src/layouts.c` L729-1029 (DexLayout), adapté au canvas
- * 240×447 de la 3DS (haut 0..239 + bas 240..447 à travers la charnière,
- * modèle SCORES_CANVAS_H presenter_3ds.c L87).
+ * MIRROR of JVPPBPort `src/pokedex.c` L2575-2793 (captures) and
+ * `JVPPBPort/src/layouts.c` L729-1029 (DexLayout), adapted to the 3DS
+ * 240×447 canvas (top 0..239 + bottom 240..447 through the hinge,
+ * SCORES_CANVAS_H pattern presenter_3ds.c L87).
  *
- * Deux temps :
- *   1. Port_DexCapturePages(int) — appelée PAR LE JEU à l'init (hook
- *      patches.json, gate PORT_R3_TITLE_EXIT), HORS frame C3D : REJOUE le
- *      code d'impression du jeu EU tel quel (PrintDexNumbersFromListPosition
- *      / PrintString) puis RESTAURE la VRAM et les tampons du jeu
- *      (save/restore strict, mécanisme PortCaptureSecondPage jvppbport
- *      L2588-2626). AUCUN rendu ici : le hook n'a pas le droit de toucher
- *      à C3D — les pages sont rendues par PokedexLayout_Draw, qui rejoue,
- *      rend, puis restaure (la replay ne fait que RAM/VRAM).
- *   2. PokedexLayout_Draw — DANS la frame C3D : REND les régions GBA
- *      voulues dans des cibles hors écran (recette du port :
- *      C3D_TexInitVRAM pow2 + C3D_RenderTargetCreateFromTex — cf.
- *      table_photo_3ds.c / layout_engine_3ds.c), puis recompose le fond des
- *      deux écrans (en-tête vivant, rangées 36 px avec
- *      portraits, Seen/Own en bas, barre longue + molette, curseur,
- *      tiroir). Les « captures » sont donc des rendus GPU de la scène avec
- *      les bons calques : plus de décodeur pixel maison (l'ancien dexPixel
- *      lisait une palette périmée et rendait sList à zéro).
- *      La couche OBJ du jeu (portrait d'en-tête, popups, flèches)
- *      est repeinte par le présentateur par-dessus (HOOKS_R3D.md) : ici
- *      seuls le curseur et la molette du jeu sont gés (garés hors champ
- *      via attr0 affine=2 — voir dexParkGroup), leur position GBA ne
- *      correspondant plus aux rangées 36 px.
+ * Two phases:
+ *   1. Port_DexCapturePages(int) — called BY THE GAME at init (hook
+ *      patches.json, gate PORT_R3_TITLE_EXIT), OUTSIDE the C3D frame:
+ *      REPLAYS the EU game's printing code as-is (PrintDexNumbersFromListPosition
+ *      / PrintString) then RESTORES the game's VRAM and buffers
+ *      (strict save/restore, PortCaptureSecondPage mechanism jvppbport
+ *      L2588-2626). NO rendering here: the hook must not touch
+ *      C3D — the pages are rendered by PokedexLayout_Draw, which replays,
+ *      renders, then restores (the replay only does RAM/VRAM).
+ *   2. PokedexLayout_Draw — INSIDE the C3D frame: RENDERS the wanted GBA
+ *      regions into off-screen targets (port recipe:
+ *      C3D_TexInitVRAM pow2 + C3D_RenderTargetCreateFromTex — see
+ *      table_photo_3ds.c / layout_engine_3ds.c), then recomposes the backdrop of
+ *      both screens (live header, 36 px rows with
+ *      portraits, Seen/Own at the bottom, long bar + knob, cursor,
+ *      drawer). The "captures" are therefore GPU renders of the scene with
+ *      the right layers: no homegrown pixel decoder anymore (the old dexPixel
+ *      read a stale palette and rendered sList to zero).
+ *      The game's OBJ layer (header portrait, popups, arrows)
+ *      is repainted by the presenter on top (HOOKS_R3D.md): here
+ *      only the game's cursor and knob are parked (parked off-screen
+ *      via attr0 affine=2 — see dexParkGroup), their GBA position
+ *      no longer matching the 36 px rows.
  *
- * Conventions citro2d reprises du présentateur (high_scores_layout_3ds.c) :
- * cibles de capture en VRAM pow2 (RGBA8, sous-textures « top > bottom »
- * comme table_photo_3ds : le contenu dessiné en (0,0,w,h) occupe la bande
- * haute de la texture), portraits seuls en heap linéaire (u32 0xAARRGGBB,
- * ordre PICA comme PortCaptureBgMap R3c), svcStoreProcessDataCache avant
- * chaque upload de portraits, quads C2D_DrawImageAt / RectSolid en
- * coordonnées canvas. Aucune allocation par frame.
+ * citro2d conventions taken from the presenter (high_scores_layout_3ds.c):
+ * capture targets in VRAM pow2 (RGBA8, "top > bottom" subtextures
+ * like table_photo_3ds: content drawn in (0,0,w,h) occupies the top band
+ * of the texture), portraits alone in linear heap (u32 0xAARRGGBB,
+ * PICA order like PortCaptureBgMap R3c), svcStoreProcessDataCache before
+ * each portrait upload, C2D_DrawImageAt / RectSolid quads in
+ * canvas coordinates. No per-frame allocation.
  *
- * Base EU : rien n'est recopié des feuilles de glyphes ni des textes —
- * tout passe par les fonctions du jeu EU. Capture de fond : rendu GPU de
- * la région GBA demandée (calques masqués dans DISPCNT), y0 = ligne écran
- * de départ.
+ * EU base: nothing is copied from the glyph sheets or the texts —
+ * everything goes through the EU game's functions. Backdrop capture: GPU render of
+ * the requested GBA region (layers masked in DISPCNT), y0 = starting screen
+ * line.
  */
 
 #include <3ds.h>
@@ -56,11 +56,11 @@
 #include "types.h"           /* struct SpriteGroup, OamDataSimple */
 #include "main.h"            /* gMain, gOamBuffer, spriteGroups, gBG0TilemapBuffer */
 #include "gpu_render_3ds.h"  /* GpuRender_DrawScene + gPortSceneBackdrop */
-#include "bg_cook_3ds.h"     /* gPortCooked : cuisson coupée pendant nos rendus */
+#include "bg_cook_3ds.h"     /* gPortCooked : cooking paused during our renders */
 #include "constants/characters.h"
 #include "constants/mem_layout/pokedex.h"
 
-/* --- API jeu (le jeu n'expose pas tout ; cf. src/pokedex.c) -------------- */
+/* --- Game API (the game does not expose everything; see src/pokedex.c) -------------- */
 
 extern void PrintDexNumbersFromListPosition(s16 listPosition);
 extern void PrintDexDescription(s16 species, u32 page);
@@ -80,36 +80,43 @@ extern s16 gPokedexInfoWindowSlideStep;
 extern s16 gPokedexNumSeen;
 extern s16 gPokedexNumOwned;
 extern s8 gPokedexDescriptionPage;
-extern u16 gPokedexVramBuffer[0x400];     /* miroir map BG2 du jeu */
+extern u16 gPokedexVramBuffer[0x400];     /* mirror of the game's BG2 map */
+/* Language-resolved sprite sets of the dex (pokedex.c L207): the group's
+ * oam[] only holds `set->count` fresh ids (LoadSpriteSets), so the exact
+ * per-language count (6/3/4… pieces, rom_2.s) is read here. */
+extern const struct SpriteSet *gPokedexSpriteSets[];
 
-/* Enum local de pokedex.c (PokedexStates) : valeurs non exposées. */
-#define DEX_ST_LOAD   0   /* LoadPokedexGraphics en cours */
-#define DEX_ST_3      3   /* tiroir qui s'ouvre */
-#define DEX_ST_4      4   /* tiroir qui se ferme */
-#define DEX_ST_5      5   /* tiroir ouvert */
-/* États où la liste se browse (layouts.c L766) : 0,1,2,12. */
+/* Local enum from pokedex.c (PokedexStates): values not exposed. */
+#define DEX_ST_LOAD   0   /* LoadPokedexGraphics in progress */
+#define DEX_ST_3      3   /* drawer opening */
+#define DEX_ST_4      4   /* drawer closing */
+#define DEX_ST_5      5   /* drawer open */
+/* GBA line of the START:TRANSMISSION prompt: baseY 148 + set y 0
+ * (pokedex.c L1390-1391, rom_2.s — y=0 in every language). */
+#define DEX_PROMPT_Y 148
+/* States where the list is browsed (layouts.c L766): 0,1,2,12. */
 #define DEX_LIST_STATES ((1 << 0) | (1 << 1) | (1 << 2) | (1 << 12))
-/* Jeu : ENTRIES_SHOWN_COUNT / DEX_TEXT_PAGES (src/pokedex.c L15-17). */
+/* Game: ENTRIES_SHOWN_COUNT / DEX_TEXT_PAGES (src/pokedex.c L15-17). */
 #define DEX_ENTRIES 5
 #define DEX_TEXT_PAGES_MAX 2
 
 #define DEX_VRAM_OFF(addr) ((unsigned)((addr) - 0x06000000u))
 #define DEX_MAP_SIZE MEM_SIZE_OF_TILEMAP_256_BY_256
 
-/* --- État de capture -----------------------------------------------------
- * Les tampons pixels ont disparu avec dexPixel : le contenu vit dans les
- * cibles VRAM (sTex*), rendues dans PokedexLayout_Draw. Seul reste ici le
- * compte de lignes du tiroir (géométrie). */
+/* --- Capture state -----------------------------------------------------
+ * The pixel buffers disappeared with dexPixel: the content lives in the
+ * VRAM targets (sTex*), rendered in PokedexLayout_Draw. Only the drawer's
+ * line count (geometry) remains here. */
 
 static int sDrawerH = DEX_DRAWER_TEXT_H + DEX_DRAWER_END;
 
-/* Sauvegardes VRAM/RAM pour les rejeux (save/restore strict). */
-static u16 sSaveMap1[0x400];                 /* map BG1 (0x800 o) */
-static u16 sSaveMap2[0x400];                 /* map BG2 (0x800 o) */
+/* VRAM/RAM saves for the replays (strict save/restore). */
+static u16 sSaveMap1[0x400];                 /* BG1 map (0x800 bytes) */
+static u16 sSaveMap2[0x400];                 /* BG2 map (0x800 bytes) */
 static u16 sSaveBg0[32 * 0x40];              /* gBG0TilemapBuffer */
 static u8 sSaveTiles[SIZE_OF_VRAM_POKEDEX_TEXT_TILES]; /* charblock 1 */
 
-/* --- État de capture ----------------------------------------------------- */
+/* --- Capture state ----------------------------------------------------- */
 
 static int sBackValid;
 static int sHeadValid;
@@ -118,74 +125,76 @@ static s16 sHeadMon = -1;
 static s16 sHeadSeen = -1;
 static s16 sHeadOwned = -1;
 static s16 sDrawerMon = -1;
-static unsigned sNs;   /* espace de noms atlas de la frame (voir dexRender) */
+static unsigned sNs;   /* atlas name space of the frame (see dexRender) */
 
-/* --- Textures (VRAM pour les cibles de rendu, heap linéaire pour les
+/* --- Textures (VRAM for the render targets, linear heap for the
  * portraits) ---------------------------------------------------------------- */
 
 typedef struct DexTex
 {
     C3D_Tex tex;
-    C3D_RenderTarget *tgt;   /* cible hors écran ; NULL = tas linéaire */
-    uint32_t *px;            /* tas linéaire (portraits seulement) */
+    C3D_RenderTarget *tgt;   /* off-screen target; NULL = linear heap */
+    uint32_t *px;            /* = tex.data, MORTON (portraits only; the
+                              * GPU never reads a separate linear buffer —
+                              * high_scores_layout_3ds.c L47-48/L166) */
     int w, h;
     int ready;
 } DexTex;
 
-static DexTex sTexBack;    /* 256×128 : fond 240×80 */
-static DexTex sTexList;    /* 256×128 : liste 240×80 */
-static DexTex sTexPages;   /* 256×128 : pages 1+ (160×80 empilées) */
-static DexTex sTexHead;    /* 256×128 : en-tête 240×80 */
-static DexTex sTexWhole;   /* 256×128 : écran GBA entier 240×80 */
-static DexTex sTexDrawer;  /* 256×128 : tiroir 240×112 */
-static DexTex sTexPort;    /* 64×512 : portraits 48×32 empilés */
+static DexTex sTexBack;    /* 256×128: 240×80 backdrop */
+static DexTex sTexList;    /* 256×128: 240×80 list */
+static DexTex sTexPages;   /* 256×128: pages 1+ (160×80 stacked) */
+static DexTex sTexHead;    /* 256×128: 240×80 header */
+static DexTex sTexWhole;   /* 256×128: whole 240×80 GBA screen */
+static DexTex sTexDrawer;  /* 256×128: 240×112 drawer */
+static DexTex sTexPort;    /* 64×512: stacked 48×32 portraits */
 static int sInited, sFailed;
-static int sTexDrawerPic = -1;   /* 0 = vide, 1 = texte */
+static int sTexDrawerPic = -1;   /* 0 = empty, 1 = text */
 
-/* La cible doit tenir tout le contenu empilé (sinon rognage silencieux). */
-_Static_assert(DEX_PAGE_H * (DEX_PAGES - 1) <= 128, "sTexPages trop petite");
-_Static_assert(DEX_DRAWER_MAX_H <= 128, "sTexDrawer trop petite");
+/* The target must hold all the stacked content (otherwise silent cropping). */
+_Static_assert(DEX_PAGE_H * (DEX_PAGES - 1) <= 128, "sTexPages too small");
+_Static_assert(DEX_DRAWER_MAX_H <= 128, "sTexDrawer too small");
 
-/* --- Portraits : cache par (rangée, marque) ----------------------------- */
+/* --- Portraits: cache by (row, mark) ----------------------------- */
 
 typedef struct DexPort
 {
-    s16 entry;   /* -1 = rien à afficher */
-    s16 mark;    /* gPokedexFlags[entry] au décodage */
+    s16 entry;   /* -1 = nothing to show */
+    s16 mark;    /* gPokedexFlags[entry] at decode time */
     uint32_t px[DEX_PORTRAIT_W * DEX_PORTRAIT_H];
 } DexPort;
 
 static DexPort sPorts[DEX_ROWS];
 
-/* --- Fenêtre de composition (écran courant) ----------------------------- */
+/* --- Composition window (current screen) ----------------------------- */
 
 static int sWinX, sWinY0, sWinY1;
 
 /* ======================================================================== */
-/* Capture : rendu GPU hors écran (remplace dexPixel/dexCapture — le        */
-/* décodeur maison lisait une palette périmée ; la scène rendue fait foi).  */
+/* Capture: off-screen GPU render (replaces dexPixel/dexCapture — the        */
+/* homegrown decoder read a stale palette; the rendered scene is authoritative). */
 /* ======================================================================== */
 
-/* Espaces de noms d'atlas : la clé de slot est ((addr>>5)*2 + page)*PAL_IDS
- * + palId. Deux namespaces écartés de DEX_NS_STRIDE (0x1000) ne peuvent se
- * recouvrir que sur des tuiles distantes de 16*0x1000 = 64 Ko, soit plus
- * que l'adressespace BG (0..0x10000) : chaque capture de la frame a donc
- * SES slots. Sans ça, deux états de VRAM rendus dans la même frame se
- * réécrivent — le GPU lit l'atlas en fin de frame, dernier état gagne sur
- * TOUS les quads déjà soumis (les pages de la liste se remplaceraient). */
+/* Atlas name spaces: the slot key is ((addr>>5)*2 + page)*PAL_IDS
+ * + palId. Two name spaces DEX_NS_STRIDE (0x1000) apart can only
+ * overlap on tiles 16*0x1000 = 64 KB apart, i.e. more than
+ * the BG address space (0..0x10000): each frame capture therefore has
+ * ITS OWN slots. Without this, two VRAM states rendered in the same frame
+ * overwrite each other — the GPU reads the atlas at end of frame, last state wins over
+ * ALL quads already submitted (the list pages would replace one another). */
 #define DEX_NS_STRIDE 0x1000
 
 /*
- * Rend la région GBA [y0, y0+h) des couches `mask` (bit n = BGn, bit 4 =
- * OBJ) dans la cible hors écran, posée à la ligne `dstY` de la texture
- * (`clear` = effacer la cible d'abord : pièces successives d'une même
- * texture). Recette des branches du présentateur / lvRender
- * (layout_engine_3ds.c L77-101) :
- *   DISPCNT filtré aux calques voulus → fond masqué (le rect backdrop
- *   recouvrirait sinon) → clear → draw → RESTAURATION IMMÉDIATE.
- * La cuisson BG est coupée le temps du rendu : sa texture est partagée par
- * (vue, fenêtre) sans notion de frame, elle serait ré-écrite entre deux
- * états de VRAM — le repli par-tuile est pixel-identique (bg_cook_3ds.h).
+ * Renders the GBA region [y0, y0+h) of the `mask` layers (bit n = BGn, bit 4 =
+ * OBJ) into the off-screen target, placed at line `dstY` of the texture
+ * (`clear` = clear the target first: successive pieces of one
+ * texture). Recipe from the presenter's branches / lvRender
+ * (layout_engine_3ds.c L77-101):
+ *   DISPCNT filtered to the wanted layers → backdrop masked (the backdrop rect
+ *   would otherwise cover it) → clear → draw → IMMEDIATE RESTORE.
+ * BG cooking is paused during the render: its texture is shared by
+ * (view, window) with no notion of frame, it would be rewritten between two
+ * VRAM states — the per-tile fallback is pixel-identical (bg_cook_3ds.h).
  */
 static void dexRender(DexTex *t, unsigned mask, int y0, int h, int w,
                       int dstY, int clear)
@@ -204,8 +213,8 @@ static void dexRender(DexTex *t, unsigned mask, int y0, int h, int w,
     if (clear)
         C2D_TargetClear(t->tgt, 0);
     C2D_SceneBegin(t->tgt);
-    /* Fenêtre monde [0, y0+h) décalée de dstY − y0 : la ligne y0 tombe en
-     * dstY, tout ce qui est au-dessus sort de la vue (rogné). */
+    /* World window [0, y0+h) shifted by dstY − y0: line y0 lands at
+     * dstY, everything above leaves the view (cropped). */
     GpuRender_DrawScene(-1, y0 + h, w, 1.0f, 1.0f, 0.0f,
                         (float)(dstY - y0), (int)sNs);
     io[0] = saved;
@@ -226,13 +235,13 @@ static void dexPushMap2(void)
 }
 
 /* ======================================================================== */
-/* Captures : rendus hors écran (tout restore ce qu'ils touchent)           */
+/* Captures: off-screen renders (everything restores what they touch)           */
 /* ======================================================================== */
 
-/* Fond BG3 (rayures, filigrane, cadre, barre GBA) : lignes 80..159, rendu
- * une fois — le fond du dex est statique. La barre en est lue en blit
- * (colonnes 12..15, lignes 5..75) et sa colonne effacée par un blit de
- * rayures (voir dexCompose étapes 1b/6). */
+/* BG3 backdrop (stripes, watermark, frame, GBA bar): lines 80..159, rendered
+ * once — the dex backdrop is static. The bar is read from it by a blit
+ * (columns 12..15, lines 5..75) and its column erased by a blit of
+ * stripes (see dexCompose steps 1b/6). */
 static void dexCaptureBackdrop(void)
 {
     dexRender(&sTexBack, 1u << 3, DEX_HEADER_H, DEX_PAGE_H, DEX_CANVAS_W, 0,
@@ -240,15 +249,15 @@ static void dexCaptureBackdrop(void)
     sBackValid = 1;
 }
 
-/* Rejeu des pages de la liste (PortCaptureSecondPage) : position +5k,
- * réimpression par le jeu EU, (rendu BG1), restauration. Page 0 = 240 de
- * large (elle contient aussi Seen/Own, colonnes 160..239) ; les suivantes
- * 160 de large, empilées dans sTexPages.
+/* Replay of the list pages (PortCaptureSecondPage): position +5k,
+ * reprinted by the EU game, (BG1 render), restore. Page 0 is 240
+ * wide (it also contains Seen/Own, columns 160..239); the next ones are
+ * 160 wide, stacked in sTexPages.
  *
- * render = 0 : HORS frame (hook du jeu) — pur échange RAM/VRAM, aucun appel
- * C3D ; render = 1 : DANS la frame, chaque page est rendue dans sa cible
- * avant la restauration (c'est la seule façon d'avoir la map imprimée sous
- * les yeux du moteur). */
+ * render = 0: OUTSIDE the frame (game hook) — pure RAM/VRAM swap, no C3D
+ * call; render = 1: INSIDE the frame, each page is rendered into its target
+ * before the restore (it is the only way to have the printed map under
+ * the engine's eyes). */
 static void dexReplayPages(int render)
 {
     int pos = gPokedexListPosition, page, i;
@@ -266,11 +275,11 @@ static void dexReplayPages(int render)
         int p = pos + page * DEX_ENTRIES;
 
         if (page > 0 && p >= gPokedexListEntryCount)
-            break;   /* plus rien à afficher au-delà */
+            break;   /* nothing left to show beyond this */
         gPokedexListPosition = p;
         PrintDexNumbersFromListPosition(p);
-        /* PrintCaughtBallFromListPosition est static dans le jeu : on refait
-         * sa ligne unique via PrintString (display.c), identique EU. */
+        /* PrintCaughtBallFromListPosition is static in the game: we redo
+         * its single line via PrintString (display.c), identical in EU. */
         for (i = 0; i < DEX_ENTRIES; i++)
             PrintString(gPokedexFlags[p + i] == SPECIES_DEX_CAUGHT
                                 ? CHAR_BALL_CAUGHT : CHAR_BALL_NOT_CAUGHT,
@@ -297,8 +306,8 @@ static void dexReplayPages(int render)
         sPagesPos = pos;
 }
 
-/* Tiroir : lignes 10..17 posées dans les deux maps = cadre du tiroir vide
- * (modèle PortCaptureDrawer jvppbport L2663-2705). */
+/* Drawer: lines 10..17 placed in both maps = empty drawer frame
+ * (PortCaptureDrawer pattern jvppbport L2663-2705). */
 static void dexDrawerFrame(void)
 {
     uint16_t *bg1 = (uint16_t *)(gVram + DEX_VRAM_OFF(BG_VRAM_ADDR_POKEDEX_BG1_TILEMAP));
@@ -316,25 +325,25 @@ static void dexDrawerFrame(void)
     }
 }
 
-/* Contenu du tiroir à afficher : vide pendant la glisse d'ouverture,
- * texte ensuite (ancien dexUploadDrawer). */
+/* Drawer content to show: empty during the opening slide,
+ * text afterwards (old dexUploadDrawer). */
 static int dexDrawerPic(void)
 {
     return gMain.subState == DEX_ST_3 ? 0 : 1;
 }
 
-/* Tiroir : cadre vide puis texte page par page via PrintDexDescription
- * (PortCaptureDrawerText L2709-2721), rendu dans sTexDrawer. pic = contenu
- * rendu (0 = vide pendant la glisse, 1 = texte) : la texture est refaite
- * quand (mon, pic) change. */
+/* Drawer: empty frame then text page by page via PrintDexDescription
+ * (PortCaptureDrawerText L2709-2721), rendered into sTexDrawer. pic = rendered
+ * content (0 = empty during the slide, 1 = text): the texture is redone
+ * when (mon, pic) changes. */
 static void dexCaptureDrawer(int mon, int pic)
 {
     int pages = mon < BONUS_SPECIES_START ? DEX_TEXT_PAGES_MAX : 1;
-    int endY = DEX_HEADER_H + DEX_DRAWER_TEXT_H;   /* ligne 16 de map = 128 */
+    int endY = DEX_HEADER_H + DEX_DRAWER_TEXT_H;   /* map line 16 = 128 */
     int i;
 
-    /* Le jeu n'a pas toujours poussé ses tampons (hook d'init) : on pousse
-     * avant de sauvegarder, la restauration rend donc l'état du jeu. */
+    /* The game has not always pushed its buffers (init hook): we push
+     * before saving, so the restore yields the game's state. */
     dexPushMap1();
     dexPushMap2();
     memcpy(sSaveMap1, gVram + DEX_VRAM_OFF(BG_VRAM_ADDR_POKEDEX_BG1_TILEMAP),
@@ -349,11 +358,11 @@ static void dexCaptureDrawer(int mon, int pic)
 
     if (pic)
     {
-        /* Texte : une page de 48 lignes empilée, puis la bande basse (16)
-         * reprise de l'état VIDE — comme la référence (sDrawer = copie de
-         * sDrawerEmpty, seules les pages sont écrasées). La bande est
-         * rendue en DERNIER : son rendu recouvre d'éventuels débords de tuile
-         * des pages précédentes. */
+        /* Text: one 48-line page stacked, then the bottom band (16)
+         * taken from the EMPTY state — like the reference (sDrawer = copy of
+         * sDrawerEmpty, only the pages are overwritten). The band is
+         * rendered LAST: its render covers any tile overflow from the
+         * previous pages. */
         for (i = 0; i < pages; i++)
         {
             PrintDexDescription(mon, i);
@@ -367,7 +376,7 @@ static void dexCaptureDrawer(int mon, int pic)
     }
     else
     {
-        /* Vide : la même page 48 répétée `pages` fois, puis la bande. */
+        /* Empty: the same 48-line page repeated `pages` times, then the band. */
         for (i = 0; i < pages; i++)
             dexRender(&sTexDrawer, (1u << 1) | (1u << 2), DEX_HEADER_H,
                       DEX_DRAWER_TEXT_H, DEX_CANVAS_W, i * DEX_DRAWER_TEXT_H,
@@ -382,15 +391,15 @@ static void dexCaptureDrawer(int mon, int pic)
            sSaveMap2, DEX_MAP_SIZE);
     memcpy(gVram + DEX_VRAM_OFF(BG_VRAM_ADDR_POKEDEX_TEXT_TILES),
            sSaveTiles, SIZE_OF_VRAM_POKEDEX_TEXT_TILES);
-    /* L'état du jeu (page courante du tiroir) est réimprimé par-dessus la
-     * restauration : le jeu ne doit rien voir changer. */
+    /* The game's state (current drawer page) is reprinted over the
+     * restore: the game must not see anything change. */
     PrintDexDescription(mon, gPokedexDescriptionPage);
 
     sDrawerMon = mon;
     sTexDrawerPic = pic;
 }
 
-/* En-tête vivant : lignes 0..79, BG1|BG2|BG3. */
+/* Live header: lines 0..79, BG1|BG2|BG3. */
 static void dexCaptureHead(void)
 {
     dexRender(&sTexHead, (1u << 1) | (1u << 2) | (1u << 3), 0, DEX_HEADER_H,
@@ -401,9 +410,9 @@ static void dexCaptureHead(void)
     sHeadValid = 1;
 }
 
-/* Mode fenêtre (popups) : l'écran GBA entier, sans BG3 (barre/fond courts
- * remplacés par la barre longue du port) — rendu à chaque frame, le contenu
- * est vivant. */
+/* Window mode (popups): the whole GBA screen, without BG3 (short bar/backdrop
+ * replaced by the port's long bar) — rendered every frame, the content
+ * is live. */
 static void dexCaptureWhole(void)
 {
     dexRender(&sTexWhole, (1u << 1) | (1u << 2), DEX_HEADER_H, DEX_PAGE_H,
@@ -430,7 +439,7 @@ static void dexDecodePortrait(int entry, int state, uint32_t *out)
 
         if (state == SPECIES_DEX_SHARED || state == SPECIES_DEX_SHARED_AND_SEEN)
         {
-            /* Assombrissement DarkenPalette(..., 0xE). */
+            /* Darkening via DarkenPalette(..., 0xE). */
             r -= (r * 0xE) >> 5;
             g -= (g * 0xE) >> 5;
             b -= (b * 0xE) >> 5;
@@ -438,7 +447,7 @@ static void dexDecodePortrait(int entry, int state, uint32_t *out)
         argb[i] = 0xFF000000u | (((r << 3) | (r >> 2)) << 16)
                 | (((g << 3) | (g >> 2)) << 8) | ((b << 3) | (b >> 2));
     }
-    /* 48×32 px en blocs 16×16 de 2×2 tuiles, 3 blocs de large. */
+    /* 48×32 px in 16×16 blocks of 2×2 tiles, 3 blocks wide. */
     for (y = 0; y < DEX_PORTRAIT_H; y++)
     {
         for (x = 0; x < DEX_PORTRAIT_W; x++)
@@ -452,7 +461,23 @@ static void dexDecodePortrait(int entry, int state, uint32_t *out)
     }
 }
 
-/* Décodage paresseux des portraits visibles, invalidé par (entrée, marque). */
+/* Morton 8×8 (bits x0,y0,x1,y1,x2,y2): the PICA reads tex.data tiled,
+ * never linear — same order as hsMorton (high_scores_layout_3ds.c
+ * L123-144) and the presenter's gridMorton (L215-219). */
+static uint32_t dexMorton(int x, int y)
+{
+    return (uint32_t)((x & 1) | ((y & 1) << 1) | ((x & 2) << 1)
+                      | ((y & 2) << 2) | ((x & 4) << 2) | ((y & 4) << 3));
+}
+
+/* One texel of the (pow2, 8×8-blocked) portrait texture. */
+static void dexTexPut(uint32_t *tex, int texW, int x, int y, uint32_t c)
+{
+    tex[((unsigned)(y >> 3) * (unsigned)(texW >> 3) + (unsigned)(x >> 3)) * 64
+        + dexMorton(x, y)] = c;
+}
+
+/* Lazy decode of the visible portraits, invalidated by (entry, mark). */
 static void dexPortraits(void)
 {
     int row, pos = gPokedexListPosition, dirty = 0;
@@ -493,20 +518,21 @@ static void dexPortraits(void)
     for (row = 0; row < DEX_ROWS; row++)
     {
         DexPort *p = &sPorts[row];
-        int r;
+        int x, r;
 
         if (p->entry < 0)
             continue;
         for (r = 0; r < DEX_PORTRAIT_H; r++)
-            memcpy(sTexPort.px + (row * DEX_PORTRAIT_H + r) * sTexPort.w,
-                   p->px + r * DEX_PORTRAIT_W, DEX_PORTRAIT_W * 4);
+            for (x = 0; x < DEX_PORTRAIT_W; x++)
+                dexTexPut(sTexPort.px, sTexPort.w, x, row * DEX_PORTRAIT_H + r,
+                          p->px[r * DEX_PORTRAIT_W + x]);
     }
     svcStoreProcessDataCache(CUR_PROCESS_HANDLE, (uintptr_t)sTexPort.px,
                              DEX_ROWS * DEX_PORTRAIT_H * sTexPort.w * 4);
 }
 
 /* ======================================================================== */
-/* État du jeu → géométrie (miroir layouts.c)                               */
+/* Game state → geometry (mirror of layouts.c)                               */
 /* ======================================================================== */
 
 static int dexDrawerOpen(void)
@@ -514,8 +540,8 @@ static int dexDrawerOpen(void)
     return gMain.subState >= DEX_ST_3 && gMain.subState <= DEX_ST_5;
 }
 
-/* Popups (transmission, suppression...) : l'écran GBA entier, 16 lignes par
- * rangée, sans portraits (layouts.c L800-808 + branche whole L930-944). */
+/* Popups (transfer, deletion...): the whole GBA screen, 16 lines per
+ * row, no portraits (layouts.c L800-808 + whole branch L930-944). */
 static int dexWhole(void)
 {
     return ((DEX_LIST_STATES >> (gMain.subState & 31)) & 1) == 0
@@ -527,7 +553,7 @@ static int dexTrackH(void)
     return DEX_ROWS * DEX_ROW_H - 2 * DEX_BAR_TOP - 2;
 }
 
-/* Haut de la molette depuis le canvas (layouts.c L854-859). */
+/* Top of the knob from the canvas (layouts.c L854-859). */
 static int dexKnobOffset(void)
 {
     int last = gPokedexListEntryCount > 1 ? gPokedexListEntryCount - 1 : 1;
@@ -540,22 +566,22 @@ static int dexKnobOffset(void)
     return DEX_BAR_TOP + 1 + (dexTrackH() - 3) * sel / last;
 }
 
-/* Curseur gare = le jeu ne doit pas l'afficher à sa position GBA
- * (PortDexCursorParked layouts.c L905-908, sans le cas offset>=5 — le jeu
- * ne dépasse jamais 4 ici). */
+/* Parked cursor = the game must not show it at its GBA position
+ * (PortDexCursorParked layouts.c L905-908, without the offset>=5 case — the game
+ * never goes past 4 here). */
 static int dexCursorParked(void)
 {
     return !dexWhole() || gPokedexCursorOffset >= 5;
 }
 
-/* Molette gare = elle doit suivre la barre longue (PortDexKnobLine L864-869) :
- * dans la fenêtre GBA seule elle reste à sa place d'origine. */
+/* Parked knob = it must follow the long bar (PortDexKnobLine L864-869):
+ * in the GBA window alone it stays at its original place. */
 static int dexKnobParked(void)
 {
     return !(dexWhole() && 80 + dexKnobOffset() + 8 <= 240);
 }
 
-/* Hauteur affichée du tiroir pendant la glisse (layouts.c L819-835). */
+/* Drawer height shown during the slide (layouts.c L819-835). */
 static int dexDrawerShown(void)
 {
     int end, shown;
@@ -576,16 +602,11 @@ static int dexDrawerShown(void)
     return shown < 0 ? 0 : shown > sDrawerH ? sDrawerH : shown;
 }
 
-/* Garde d'un sprite du jeu : attr0 bits 8-9 = mode affine 2 → non affiché
- * (drawOneObj gpu_render_3ds.c). Écrit dans gOamMem (chemin legacy lu par
- * l'overlay OBJ) ET gOamBuffer (le DMA vblank ne le défait pas). */
-static void dexParkGroup(int grp, int park)
+/* Parking a game sprite: attr0 bits 8-9 = affine mode 2 → not displayed
+ * (drawOneObj gpu_render_3ds.c L288). Writes into gOamMem (legacy path read by
+ * the OBJ overlay) AND gOamBuffer (the vblank DMA does not undo it). */
+static void dexParkId(u16 id)
 {
-    u16 id;
-
-    if (!park)
-        return;
-    id = gMain.spriteGroups[grp].oam[0].oamId;
     if (id >= 512)
         return;
     if (id < 128)
@@ -593,24 +614,99 @@ static void dexParkGroup(int grp, int park)
     ((u16 *)&gOamBuffer[id])[0] |= 0x0200;
 }
 
+static void dexParkGroup(int grp, int park)
+{
+    if (!park)
+        return;
+    dexParkId(gMain.spriteGroups[grp].oam[0].oamId);
+}
+
+/* START:TRANSMISSION prompt + completion badge ("medal") — the two
+ * sprites the reference keeps out of the relayout: DexLayout draws OBJ
+ * only in the header / cursor / knob / totals pieces (layouts.c L924-979),
+ * so these, placed by the game at GBA lines 148 and 84 (pokedex.c
+ * L1388-1413), fall outside every piece it draws; the reference also
+ * forces the prompt's group off in game code (jvppbport pokedex.c L1150,
+ * "no link cable"). The presenter's OBJ pass draws EVERY sprite at GBA
+ * coordinates (presenter_3ds.c L893-896), so they are parked here
+ * instead: the prompt on both blink frames, the badge only outside whole
+ * mode (whole = the GBA screen shown as-is, where the reference shows it
+ * too).
+ *
+ * LoadSpriteSets recompacts the OAM ids of the ACTIVE groups only
+ * (util.c L76-91), and RenderPokedexSprites clears the prompt group's
+ * `active` at the end (pokedex.c L1433) : at Draw time a group that is
+ * not loaded carries STALE ids, and parking those would disable another
+ * sprite. Hence: prompt ids are parked only when their attr0 y is the
+ * prompt line (fresh ids always are; a stale id lands on a y148 slot
+ * only if that slot IS the prompt), badge ids only while its `active`
+ * survives to Draw (L1434 does not clear group8). */
+static void dexParkHeaderSprites(void)
+{
+    int f, j;
+
+    for (f = 0; f < 2; f++)   /* both blink frames (PRESS_START_0/1) */
+    {
+        const struct SpriteGroup *g =
+                &gMain.spriteGroups[SG_POKEDEX_PRESS_START_0 + f];
+        const struct SpriteSet *set =
+                gPokedexSpriteSets[SG_POKEDEX_PRESS_START_0 + f];
+        int n;
+
+        if (!set)
+            continue;
+        n = set->count > MAX_SPRITES_IN_GROUP ? MAX_SPRITES_IN_GROUP
+                                              : set->count;
+        for (j = 0; j < n; j++)
+        {
+            u16 id = g->oam[j].oamId;
+
+            if (id < 512
+                && (((u16 *)&gOamBuffer[id])[0] & 0xFF) == DEX_PROMPT_Y)
+                dexParkId(id);
+        }
+    }
+    if (gMain.spriteGroups[SG_POKEDEX_COMPLETION_BADGE].active
+        && !dexWhole())
+    {
+        const struct SpriteGroup *g =
+                &gMain.spriteGroups[SG_POKEDEX_COMPLETION_BADGE];
+        const struct SpriteSet *set =
+                gPokedexSpriteSets[SG_POKEDEX_COMPLETION_BADGE];
+        int n;
+
+        if (!set)
+            return;
+        n = set->count > MAX_SPRITES_IN_GROUP ? MAX_SPRITES_IN_GROUP
+                                              : set->count;
+        for (j = 0; j < n; j++)   /* ids fresh: the group is loaded */
+            dexParkId(g->oam[j].oamId);
+    }
+}
+
 /* ======================================================================== */
 /* Textures                                                                  */
 /* ======================================================================== */
 
-/* Texture tas linéaire (CPU → GPU) : portraits décodés par le jeu. */
+/* Linear heap texture (CPU → GPU): portraits decoded by the game.
+ * px = tex.data (NOT a side buffer: citro3d allocates the texture's
+ * memory, the GPU only ever reads that — the old linearMemAlign buffer
+ * was never seen by the texture, so no portrait reached the screen).
+ * NEAREST: 1:1 blits, sharp, no blend with the transparent neighbour
+ * (high_scores_layout_3ds.c L162-164). */
 static int dexTexMake(DexTex *t, int w, int h)
 {
     if (!C3D_TexInit(&t->tex, (u16)w, (u16)h, GPU_RGBA8))
         return 0;
-    C3D_TexSetFilter(&t->tex, GPU_LINEAR, GPU_LINEAR);
+    C3D_TexSetFilter(&t->tex, GPU_NEAREST, GPU_NEAREST);
     C3D_TexSetWrap(&t->tex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
-    t->px = (uint32_t *)linearMemAlign((size_t)w * (size_t)h * 4, 128);
+    t->px = (uint32_t *)t->tex.data;   /* the GPU reads HERE */
     if (!t->px)
     {
         C3D_TexDelete(&t->tex);
         return 0;
     }
-    memset(t->px, 0, (size_t)w * (size_t)h * 4);   /* jamais de heap cru affiché */
+    memset(t->px, 0, (size_t)w * (size_t)h * 4);   /* never raw heap shown */
     t->tgt = NULL;
     t->w = w;
     t->h = h;
@@ -618,11 +714,11 @@ static int dexTexMake(DexTex *t, int w, int h)
     return 1;
 }
 
-/* Cible de rendu hors écran : VRAM pow2 (C3D_TexInitVRAM impose du pow2) +
- * RenderTarget sans depth buffer (le présentateur natif tourne avec
- * C3D_DepthTest(false, ...) → inutile). Même recette que table_photo_3ds.c
- * L47-70 et layout_engine_3ds.c L29-42 ; le contenu dessiné par C2D en
- * (0,0,w,h) occupe la bande haute de la texture (sous-texture top = 1). */
+/* Off-screen render target: VRAM pow2 (C3D_TexInitVRAM requires pow2) +
+ * RenderTarget without a depth buffer (the native presenter runs with
+ * C3D_DepthTest(false, ...) → unnecessary). Same recipe as table_photo_3ds.c
+ * L47-70 and layout_engine_3ds.c L29-42; content drawn by C2D in
+ * (0,0,w,h) occupies the top band of the texture (top subtexture = 1). */
 static int dexTexTarget(DexTex *t, int w, int h)
 {
     if (!C3D_TexInitVRAM(&t->tex, (u16)w, (u16)h, GPU_RGBA8))
@@ -651,7 +747,7 @@ static int dexTexInit(void)
         || !dexTexTarget(&sTexWhole, 256, 128) || !dexTexTarget(&sTexDrawer, 256, 128)
         || !dexTexMake(&sTexPort, 64, 512))
     {
-        sFailed = 1;   /* OOM (VRAM ou tas) → Active() = 0 → scènes classiques */
+        sFailed = 1;   /* OOM (VRAM or heap) → Active() = 0 → classic scenes */
         return 0;
     }
     sInited = 1;
@@ -662,10 +758,10 @@ static int dexTexInit(void)
 /* Composition                                                               */
 /* ======================================================================== */
 
-/* Panneau unie : un seul texel du fond étiré sur toute la fenêtre (c'est
- * l'ancien sBack[0] en quad). UV dégénéré au centre du texel : avec le
- * filtre LINEAR, une extension réelle mélangerait le voisin du texel sur
- * la moitié droite du panneau. */
+/* Flat panel: a single texel of the backdrop stretched over the whole window (it is
+ * the old sBack[0] as a quad). Degenerate UV at the texel center: with the
+ * LINEAR filter, a real extension would blend the texel's neighbor over the
+ * right half of the panel. */
 static void dexTint(const DexTex *t, int sx, int sy, int dx, int dy, int dw,
                     int dh, float z)
 {
@@ -689,7 +785,7 @@ static void dexTint(const DexTex *t, int sx, int sy, int dx, int dy, int dw,
                     (float)dw, (float)(vy1 - vy0));
 }
 
-/* Image avec coupe verticale sur la fenêtre de l'écran courant. */
+/* Image with vertical clipping against the current screen's window. */
 static void dexImg(const DexTex *t, int sx, int sy, int sw, int sh,
                    int dx, int dy, int dw, int dh, float z)
 {
@@ -703,7 +799,7 @@ static void dexImg(const DexTex *t, int sx, int sy, int sw, int sh,
     vy1 = dy + dh > sWinY1 ? sWinY1 : dy + dh;
     if (vy1 <= vy0)
         return;
-    /* coupe source proportionnelle (exacte quand sh == dh) */
+    /* proportional source cut (exact when sh == dh) */
     vsy = sy + (vy0 - dy) * sh / dh;
     vsh = sy + (vy1 - dy) * sh / dh - vsy;
     if (vsh < 1)
@@ -736,7 +832,7 @@ static void dexRect(int x, int y, int w, int h, u32 c2dColor, float z)
                       (float)w, (float)(vy1 - vy0), c2dColor);
 }
 
-/* Une fenêtre écran (ox = marge horizontale, [y0,y1) en coordonnées canvas). */
+/* One screen window (ox = horizontal margin, [y0,y1) in canvas coordinates). */
 static void dexCompose(int ox, int y0, int y1)
 {
     int whole = dexWhole(), pos = gPokedexListPosition, row, page;
@@ -748,25 +844,25 @@ static void dexCompose(int ox, int y0, int y1)
     sWinY0 = y0;
     sWinY1 = y1;
 
-    /* 0. panneau unie : couleur du coin du fond (modèle images[1]/[2]). */
+    /* 0. flat panel: color of the backdrop corner (images[1]/[2] pattern). */
     dexTint(&sTexBack, 0, 0, 0, 0, DEX_CANVAS_W, DEX_CANVAS_H, 0.05f);
 
-    /* 1. fond du jeu : 80 dernières lignes du canvas. */
+    /* 1. game backdrop: last 80 lines of the canvas. */
     dexImg(&sTexBack, 0, 0, 240, DEX_PAGE_H, 0, DEX_CANVAS_H - DEX_PAGE_H,
            240, DEX_PAGE_H, 0.10f);
 
-    /* 1b. colonne de la barre GBA effacée (l'ancienne copie pixel de
-     * dexCaptureBackdrop) : la bande de rayures adjacente (x 17..22) est
-     * reportée sur x 11..16 — source et dest font 6 → texel à texel. */
+    /* 1b. erased GBA bar column (the old pixel copy of
+     * dexCaptureBackdrop): the adjacent stripe band (x 17..22) is
+     * shifted onto x 11..16 — source and dest are both 6 → texel to texel. */
     dexImg(&sTexBack, 17, 0, 6, DEX_PAGE_H, 11, DEX_CANVAS_H - DEX_PAGE_H,
            6, DEX_PAGE_H, 0.11f);
 
-    /* 2. arêtes du cadre (colonnes BG3) étirées du haut de la liste au bas. */
+    /* 2. frame edges (BG3 columns) stretched from the top of the list to the bottom. */
     dexImg(&sTexBack, 0, 0, 5, 1, 0, 80, 5, DEX_CANVAS_H - 80, 0.15f);
     dexImg(&sTexBack, 235, 0, 5, 1, 235, 80, 5, DEX_CANVAS_H - 80, 0.15f);
 
-    /* 3. en-tête vivant (lignes GBA 0..79) — les sprites d'en-tête du jeu
-     * (portrait, animation, icônes) arrivent par l'overlay OBJ à la même
+    /* 3. live header (GBA lines 0..79) — the game's header sprites
+     * (portrait, animation, icons) arrive via the OBJ overlay at the same
      * place. */
     dexImg(&sTexHead, 0, 0, 240, DEX_HEADER_H, 0, 0, 240, DEX_HEADER_H, 0.20f);
 
@@ -777,8 +873,8 @@ static void dexCompose(int ox, int y0, int y1)
 
     if (whole)
     {
-        /* 4a. mode fenêtre : l'écran GBA entier (sans BG3), puis les pages
-         * suivantes à 16 lignes par rangée (layouts.c L930-944). */
+        /* 4a. window mode: the whole GBA screen (without BG3), then the next
+         * pages at 16 lines per row (layouts.c L930-944). */
         dexImg(&sTexWhole, 0, 0, 240, DEX_PAGE_H, 0, 80, 240, DEX_PAGE_H, 0.30f);
         for (page = 1; page < DEX_PAGES; page++)
         {
@@ -798,8 +894,8 @@ static void dexCompose(int ox, int y0, int y1)
     }
     else
     {
-        /* 4b. rangées 36 px : texte des pages capturées (page 0 vivante via
-         * sList — recapturée à chaque défilement), portraits à droite. */
+        /* 4b. 36 px rows: text of the captured pages (page 0 live via
+         * sList — recaptured on every scroll), portraits on the right. */
         for (row = 0; row < DEX_ROWS; row++)
         {
             int e = pos + row;
@@ -820,7 +916,7 @@ static void dexCompose(int ox, int y0, int y1)
                        0.30f);
             }
         }
-        /* portraits : ombre portée puis image (silhouette si vu non pris) */
+        /* portraits: drop shadow then image (silhouette if seen but not caught) */
         for (row = 0; row < DEX_ROWS; row++)
         {
             int e = pos + row;
@@ -835,8 +931,8 @@ static void dexCompose(int ox, int y0, int y1)
                    DEX_PORTRAIT_H, DEX_PORTRAIT_X, dy, DEX_PORTRAIT_W,
                    DEX_PORTRAIT_H, 0.35f);
         }
-        /* curseur : le jeu garde sa main à ses coordonnées GBA, qui ne
-         * suivent pas les rangées 36 px — marqueur maison à sa place. */
+        /* cursor: the game keeps its hand at its GBA coordinates, which do
+         * not follow the 36 px rows — homegrown marker in its place. */
         if (dexCursorParked())
         {
             int cy = 80 + sel * DEX_ROW_H + DEX_TEXT_Y;
@@ -862,14 +958,14 @@ static void dexCompose(int ox, int y0, int y1)
         }
     }
 
-    /* 5. Seen/Own (bas du canvas, source = colonnes 160..239 de sList). */
+    /* 5. Seen/Own (bottom of the canvas, source = columns 160..239 of sList). */
     dexImg(&sTexList, 160, DEX_TOTALS_SRC_Y, 80, DEX_TOTALS_H,
            160, DEX_TOTALS_DST_Y, 80, DEX_TOTALS_H, 0.40f);
 
-    /* 6. barre longue : capuchons exacts + piste étirée (layouts.c L997-1002),
-     * lus dans le fond rendu — la barre GBA y est aux colonnes 12..15,
-     * lignes 5..75 (DEX_BAR_TOP, DEX_BAR_H) : l'ancienne copie de la colonne
-     * vers x=240 a disparu avec les tampons CPU. */
+    /* 6. long bar: exact caps + stretched track (layouts.c L997-1002),
+     * read in the rendered backdrop — the GBA bar is there at columns 12..15,
+     * lines 5..75 (DEX_BAR_TOP, DEX_BAR_H): the old copy of the column
+     * to x=240 disappeared with the CPU buffers. */
     dexImg(&sTexBack, DEX_BAR_X, DEX_BAR_TOP, DEX_BAR_W, 1, DEX_BAR_X,
            trackY - 1, DEX_BAR_W, 1, 0.45f);
     dexImg(&sTexBack, DEX_BAR_X, DEX_BAR_TOP + 1, DEX_BAR_W, 1, DEX_BAR_X,
@@ -877,7 +973,7 @@ static void dexCompose(int ox, int y0, int y1)
     dexImg(&sTexBack, DEX_BAR_X, DEX_BAR_TOP + DEX_BAR_H - 1, DEX_BAR_W, 1,
            DEX_BAR_X, trackY + trackH, DEX_BAR_W, 1, 0.45f);
 
-    /* 7. molette sur la barre (si garee), coupée par le tiroir. */
+    /* 7. knob on the bar (if parked), clipped by the drawer. */
     if (dexKnobParked())
     {
         int ky = 80 + dexKnobOffset();
@@ -887,12 +983,12 @@ static void dexCompose(int ox, int y0, int y1)
                     0.50f);
     }
 
-    /* 8. tiroir (modèle layouts.c L1003-1024) : ouvert = tout le texte
-     * empilé ; en glisse = bas ancré au bas du tiroir, haut complété. */
+    /* 8. drawer (layouts.c L1003-1024): open = all the text
+     * stacked; sliding = bottom anchored to the drawer bottom, top padded. */
     if (dexDrawerOpen())
     {
         int shown = dexDrawerShown();
-        const DexTex *t = &sTexDrawer;   /* contenu choisi par dexCaptureDrawer */
+        const DexTex *t = &sTexDrawer;   /* content chosen by dexCaptureDrawer */
 
         if (gMain.subState == DEX_ST_5)
             dexImg(t, 0, 0, 240, sDrawerH, 0, 80, 240, sDrawerH, 0.60f);
@@ -909,7 +1005,7 @@ static void dexCompose(int ox, int y0, int y1)
 }
 
 /* ======================================================================== */
-/* Portes d'entrée                                                           */
+/* Entry points                                                           */
 /* ======================================================================== */
 
 int PokedexLayout_Active(void)
@@ -928,15 +1024,15 @@ void PokedexLayout_Draw(C3D_RenderTarget *top, C3D_RenderTarget *bot)
     if (sFailed || !sInited)
         return;
 
-    /* Captures = rendus GPU dans des cibles hors écran : jamais pendant le
-     * chargement (VRAM à moitié prête, subState 0). Tout est save/restore,
-     * aucun thread — le rendu a lieu ICI, dans la frame C3D (le hook du jeu
-     * ne fait que la replay). */
+    /* Captures = GPU renders into off-screen targets: never during
+     * loading (VRAM half ready, subState 0). Everything is save/restore,
+     * no thread — the render happens HERE, in the C3D frame (the game's hook
+     * only does the replay). */
     if (gMain.subState != DEX_ST_LOAD)
     {
         int pic = dexDrawerPic();
 
-        sNs = 0;   /* namespaces atlas de la frame (voir dexRender) */
+        sNs = 0;   /* frame atlas name spaces (see dexRender) */
         if (!sBackValid)
             dexCaptureBackdrop();
         if (sPagesPos != gPokedexListPosition)
@@ -953,14 +1049,15 @@ void PokedexLayout_Draw(C3D_RenderTarget *top, C3D_RenderTarget *bot)
             dexPortraits();
     }
 
-    /* Les sprites du jeu (curseur, molette) ne suivent pas les rangées
-     * 36 px : gare-les hors champ, le module dessine les siens. Jamais
-     * pendant le chargement : les oamId sont encore ceux de l'écran
-     * précédent. */
+    /* The game's sprites (cursor, knob) do not follow the 36 px
+     * rows: park them off-screen, the module draws its own. Never
+     * during loading: the oamIds are still those of the previous
+     * screen. */
     if (gMain.subState != DEX_ST_LOAD)
     {
         dexParkGroup(SG_POKEDEX_CURSOR_HAND, dexCursorParked());
         dexParkGroup(SG_POKEDEX_SCROLL_INDICATOR, dexKnobParked());
+        dexParkHeaderSprites();
     }
 
     C2D_TargetClear(top, C2D_Color32(0, 0, 0, 255));
@@ -974,16 +1071,16 @@ void PokedexLayout_Draw(C3D_RenderTarget *top, C3D_RenderTarget *bot)
 
 void Port_DexCapturePages(int backdrop)
 {
-    /* appelé par le jeu à l'init (src/pokedex.c hook R3d) : hors frame C3D,
-     * AUCUN appel C3D/C2D autorisé ici. Il ne reste que les pushes et la
-     * replay (RAM/VRAM pures) : le rendu des pages se fait dans
-     * PokedexLayout_Draw, dans la frame — il rejoue, rend, restaure. */
-    /* Le jeu pousse ses maps juste après le hook : on le fait nous-mêmes
-     * pour que la replay lise la bonne map. */
+    /* called by the game at init (src/pokedex.c hook R3d): outside the C3D frame,
+     * NO C3D/C2D call allowed here. Only the pushes and the
+     * replay remain (pure RAM/VRAM): the pages are rendered in
+     * PokedexLayout_Draw, in the frame — it replays, renders, restores. */
+    /* The game pushes its maps right after the hook: we do it ourselves
+     * so the replay reads the right map. */
     dexPushMap1();
     dexPushMap2();
 
     if (backdrop)
-        sBackValid = 0;   /* (re)capture du fond = tâche de Draw */
+        sBackValid = 0;   /* (re)capture of the backdrop = Draw's job */
     dexReplayPages(0);
 }

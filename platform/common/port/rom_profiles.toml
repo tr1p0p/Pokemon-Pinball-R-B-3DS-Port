@@ -1,5 +1,5 @@
-# Profils ROM — table append-only, SHA-1 strict (docs 05 §M1, 06, 07).
-# Mismatch → erreur dure, jamais d'acceptation par défaut.
+# ROM profiles — append-only table, strict SHA-1 (docs 05 §M1, 06, 07).
+# Mismatch → hard error, never a default acceptance.
 
 [rom.USA]
 sha1      = "9fec81ce2c5df589e0371a0bf2f92a5fe8db730b"
@@ -13,10 +13,10 @@ game_code = "BPPP"
 size      = 16777216
 langs     = ["EN", "FR", "DE", "ES", "IT"]
 
-# Deltas de décalage EU↔USA par segment (07 §1.2), mesurés par
-# platform/tools/build_asset_index.py --toml et figés ici : tout asset dont le
-# delta sort de ce contrat lève 'delta_inconnu' à l'indexation.
-# us/eu = plages d'offsets [start, end] inclusives, delta = eu - us.
+# EU↔USA shift deltas per segment (07 §1.2), measured by
+# platform/tools/build_asset_index.py --toml and frozen here: any asset whose
+# delta falls outside this contract raises 'delta_inconnu' at indexing.
+# us/eu = inclusive [start, end] offset ranges, delta = eu - us.
 segment_deltas = [
   { us = [0x058048, 0x05C248], eu = [0x05F0A4, 0x0632A4], delta = 0x00705C, count = 13 },
   { us = [0x0798C0, 0x07AAE0], eu = [0x0EC95C, 0x0EDB7C], delta = 0x07309C, count = 4 },
@@ -83,11 +83,11 @@ segment_deltas = [
   { us = [0x52B468, 0x52B868], eu = [0x7B4D88, 0x7B5188], delta = 0x289920, count = 3 },
 ]
 
-# --- Mods (patchs contre rom.USA) : base + patch + sortie, SHA-1 stricts ----
-# (05 §M2). La sortie est une image d'oracle locale, JAMAIS distribuée : elle
-# sert uniquement à vérifier le pipeline (cache build/rom-patches/, source et
-# patch jamais réécrits — platform/tools/apply_rom_patch.py).
-# Classe A/B/C : verdict de platform/tools/classify_ips.py (05 §3).
+# --- Mods (patches against rom.USA): base + patch + output, strict SHA-1 ----
+# (05 §M2). The output is a local oracle image, NEVER distributed: it
+# only serves to verify the pipeline (build/rom-patches/ cache, source and
+# patch never rewritten — platform/tools/apply_rom_patch.py).
+# Class A/B/C: verdict from platform/tools/classify_ips.py (05 §3).
 
 [mod.plus_v1_1_6]
 label       = "Pokemon Pinball: Ruby & Sapphire PLUS v1.1.6"
@@ -96,10 +96,10 @@ patch       = "mods/PokemonPinballRSPlus-v1.1.6.ips"
 patch_sha1  = "5eb14d611055b2c14cd016e802504e5a531de40b"
 output_sha1 = "edba55cdc84cd0d994762d61ed807f33946cd354"
 output_size = 16777216
-# Décision (analyse 2026-10-30) : rebuild depuis la même décomp — contenu
-# vanilla retrouvé à 90 % (chunks 2 Ko), code modifié ~43 % en k-mers.
+# Decision (analysis 2026-10-30): rebuild from the same decomp — content
+# vanilla recovered at 90% (2 KB chunks), modified code ~43% by k-mers.
 verdict     = "B"
-verdict_note = "rebuild data+code modere : extraction par contenu + voie S ciblee (F4)"
+verdict_note = "rebuild data+code moderate: content extraction + targeted path S (F4)"
 
 [mod.dx_v1_2_1]
 label       = "Pokemon Pinball DX v1.2.1"
@@ -108,9 +108,9 @@ patch       = "mods/PokemonPinballDX.bps"
 patch_sha1  = "f13688119817352e38eb22ffb73e4bf506318536"
 output_sha1 = "7da7d71d23d630f55e10d137991a0047ec023f76"
 output_size = 19120408
-# Décision (analyse 2026-10-30) : fork de code déclaré par l'auteur (« full
-# code rewrite », fiche romhacking 10087) : audio engine, save v3, suppression
-# intro/e-Reader — incohérent sans SON code. La classe C est une décision
-# d'analyse, pas une mesure d'octets (cf. docs/arch/05 §4).
+# Decision (analysis 2026-10-30): code fork declared by the author (« full
+# code rewrite », romhacking entry 10087): audio engine, save v3, removal of
+# intro/e-Reader — inconsistent without THEIR code. Class C is a decision
+# of analysis, not a byte measurement (see docs/arch/05 §4).
 verdict     = "C"
-verdict_note = "fork source requis — documente, pas promis (05 §4)"
+verdict_note = "source fork required — documented, not promised (05 §4)"

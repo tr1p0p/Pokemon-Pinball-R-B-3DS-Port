@@ -1,11 +1,11 @@
-# upstream_eu.lock — décomp EU épinglé (S2, docs arch/07 §0, arch/05 §B0).
-# Chargeur strict : platform/tools/rom_identity.py check
-#   - le décomp EU (Refs/…, jamais commité ici) doit être EXACTEMENT à ce commit ;
-#   - sa ROM bâtie (pokepinballrs_eu.gba) doit être bit-identique à l'oracle EU
-#     (rom.EU = sha1 b8b7881e…, vérifié par `make compare` amont).
-# Rôle : source de vérité des données/langues EU (le build 1.0 reste sur le
-# décomp US, cf. docs/arch/07 §0). Mismatch → erreur dure, jamais d'acceptation
-# par défaut.
+# upstream_eu.lock — pinned EU decomp (S2, docs arch/07 §0, arch/05 §B0).
+# Strict loader: platform/tools/rom_identity.py check
+#   - the EU decomp (Refs/…, never committed here) must be EXACTLY at this commit;
+#   - its built ROM (pokepinballrs_eu.gba) must be bit-identical to the EU oracle
+#     (rom.EU = sha1 b8b7881e…, verified by upstream `make compare`).
+# Role: source of truth for EU data/languages (build 1.0 stays on the
+# US decomp, see docs/arch/07 §0). Mismatch -> hard error, never accepted
+# by default.
 
 schema    = 1
 decomp    = "Refs/pokepinballrsEU"

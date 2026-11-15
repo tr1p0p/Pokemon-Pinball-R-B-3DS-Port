@@ -1,29 +1,29 @@
 /*
- * gpu_render_3ds.c — moteur de rendu NATIF Pica200 (Axe R).
+ * gpu_render_3ds.c — native Pica200 render engine (Axe R).
  *
- * Remplace la rasterisation CPU (VirtuaPPU) par un compositeur GPU direct,
- * modèle emerald-3ds (Refs/emerald-3ds/3ds_port/src/3ds_video.c) :
- *   - atlas 1024x1024 RGBA5551 (linear heap), 16384 slots 8x8, ordre Morton,
- *     écrasé à C3D_FrameEnd (pas de flush par tuile) ;
- *   - tuiles décodées 4/8 bpp + palette à la demande ; invalidation par
- *     memcmp des octets + version de banque de palette (gVram/gPltt sont la
- *     source de vérité — les hooks gba_mem les tiennent à jour) ;
- *   - BG : un quad texturé par tuile depuis l'atlas (flips = échelle
- *     négative ; la quad s'étend de |scale|·8 depuis pos — citro2d
- *     utilise fabs, l'UV swappé fait le flip) ;
- *   - OBJ : cellules 8x8, affine = M⁻¹ (GBA échantillonne src = c + M·(dst−c)),
- *     diagonal exact en quads axis-aligned, rotation via angle C2D
- *     (approximation sans cisaillage) ; wrap Y signé (y >= hauteur → −256) ;
- *   - ordre GBA : priorité 3→0, par priorité BG3..BG0 puis OBJ.
+ * Replaces CPU rasterization (VirtuaPPU) with a direct GPU compositor,
+ * emerald-3ds model (Refs/emerald-3ds/3ds_port/src/3ds_video.c) :
+ *   - 1024x1024 RGBA5551 atlas (linear heap), 16384 8x8 slots, Morton order,
+ *     overwritten at C3D_FrameEnd (no per-tile flush) ;
+ *   - tiles decoded 4/8 bpp + palette on demand ; invalidation via
+ *     memcmp of the bytes + palette bank version (gVram/gPltt are the
+ *     source of truth — the gba_mem hooks keep them up to date) ;
+ *   - BG : one textured quad per tile from the atlas (flips = negative
+ *     scale ; the quad extends |scale|·8 from pos — citro2d
+ *     uses fabs, the swapped UV does the flip) ;
+ *   - OBJ : 8x8 cells, affine = M⁻¹ (GBA samples src = c + M·(dst−c)),
+ *     exact diagonal in axis-aligned quads, rotation via C2D angle
+ *     (approximation without shearing) ; signed Y wrap (y >= height → −256) ;
+ *   - GBA order : priority 3→0, by BG3..BG0 priority then OBJ.
  *
- * Entrées : gIoMem (registres), gVram (tuiles + tilemaps), gOamMem, gPltt —
- * exactement les sources du VirtuaPPU. Le split (board_split) prépare
- * gVram/gOamMem par bande entre deux DrawScene ; les slots d'atlas sont
- * namespacés par "page" pour éviter le re-décodage entre les deux bandes.
+ * Inputs : gIoMem (registers), gVram (tiles + tilemaps), gOamMem, gPltt —
+ * exactly the VirtuaPPU sources. The split (board_split) prepares
+ * gVram/gOamMem per band between two DrawScene ; atlas slots are
+ * namespaced by "page" to avoid re-decoding between the two bands.
  *
- * Limites connues (fallback VirtuaPPU conservé) : pas de fenêtres WIN0/1,
- * pas d'OBJ window, pas de mosaic, pas de blend ciblé BLDCNT (les fades
- * BLDY et le shop à registres mid-frame restent sur le PPU).
+ * Known limits (VirtuaPPU fallback kept) : no WIN0/1 windows,
+ * no OBJ window, no mosaic, no targeted BLDCNT blending (the BLDY
+ * fades and mid-frame register shops stay on the PPU).
  */
 
 #include <3ds.h>
@@ -32,12 +32,12 @@
 #include <string.h>
 
 #include "gpu_render_3ds.h"
-#include "bg_cook_3ds.h" /* R1 : cuisson BG par bande (repli = drawBg) */
+#include "bg_cook_3ds.h" /* R1 : BG baking per band (fallback = drawBg) */
 #include "port/gba_mem.h"
-#include "port/board_split.h" /* port_BoardSplit_DrainFall (bille hors table) */
+#include "port/board_split.h" /* port_BoardSplit_DrainFall (ball off table) */
 #include "global.h"
 #include "types.h"
-#include "main.h" /* gMain, gOamBuffer, spriteGroups (monde absolu, Axe S) */
+#include "main.h" /* gMain, gOamBuffer, spriteGroups (absolute world, Axe S) */
 
 extern const struct SpriteSetTableEntry gFieldSpriteSets[];
 
@@ -46,9 +46,9 @@ extern const struct SpriteSetTableEntry gFieldSpriteSets[];
 #define HASH_COUNT 32768
 #define PAL_IDS 34 /* 0-15 BG, 16-31 OBJ, 32 BG256, 33 OBJ256 */
 
-/* Valeur congruent à `value` (mod `period`) la plus proche de `near`
- * (jvppbport staticview.c Nearest) — les offsets de pièces u8/u9 wrap
- * (pièce à gauche/au-dessus de son groupe) sortent 512/256 trop loin. */
+/* Value congruent to `value` (mod `period`) closest to `near`
+ * (jvppbport staticview.c Nearest) — the wrapped u8/u9 tile offsets
+ * (tile left/above its group) come out 512/256 too far. */
 static int NearestMod(int value, int near, int period) {
     int diff = (value - near) % period;
 
@@ -66,16 +66,16 @@ typedef struct {
     uint8_t valid, visible;
 } Tile;
 
-/* Transform de la scène courante : translation canvas → écran (posée par
- * GpuRender_DrawScene) et delta X des sprites table (P0 : la table est
- * peinte à scroll 0 sur 32 colonnes, mais les écritures sprite sont
- * `world − cameraXOffset` avec cameraXOffset = cameraBaseX + tiltX +
- * shakeX — le pan de fenêtre GBA (cameraBaseX ∈ [0,16], process2:148)
- * est donc retiré du BG et reporté ici pour garder sprites et art
- * alignés en coordonnées monde. 0 en chemin legacy (écran = monde). */
+/* Transform of the current scene : canvas → screen translation (set by
+ * GpuRender_DrawScene) and X delta of table sprites (P0 : the table is
+ * painted at scroll 0 over 32 columns, but sprite writes are
+ * `world − cameraXOffset` with cameraXOffset = cameraBaseX + tiltX +
+ * shakeX — the GBA window pan (cameraBaseX ∈ [0,16], process2:148)
+ * is therefore removed from the BG and carried over here to keep sprites
+ * and art aligned in world coordinates. 0 on the legacy path (screen = world). */
 static float sTx, sTy;
 static int sObjXOff;
-static int sCanvasW;   /* largeur canvas (clip X des sprites table) */
+static int sCanvasW;   /* canvas width (X clip of table sprites) */
 
 static C3D_Tex sAtlas;
 static int sAtlasReady;
@@ -83,19 +83,19 @@ static Tile sTiles[CACHE_COUNT];
 static uint16_t sHash[HASH_COUNT];
 static uint32_t sUsed;
 static uint8_t sMorton[64];
-static uint16_t sPal[512];      /* miroir gPltt */
+static uint16_t sPal[512];      /* gPltt mirror */
 static uint16_t sTexPal[512];   /* RGBA5551 */
 static uint32_t sPalVersion[PAL_IDS];
 static int sOverflowWarned;
 
-/* Probes GDB : le stdout invoyé d'Azahar n'atteint pas le log hôte. */
-volatile uint32_t gPortGpuStats;    /* cellules << 16 | visibles (scène dernière) */
-volatile uint32_t gPortGpuDispcnt;  /* DISPCNT lu par la dernière scène */
-volatile uint32_t gPortGpuDrops;    /* draws rejetés buffer quads citro2d */
-/* R3c : le fond GBA (rect backdrop) est le PREMIER draw de la scène —
- * un présentateur qui compose une couche avant (relayout scores) doit
- * pouvoir appeler DrawScene ensuite pour la couche OBJ seule sans que le
- * fond n'écrase sa composition. Défaut 1 = comportement vanilla. */
+/* GDB probes : stdout sent from Azahar doesn't reach the host log. */
+volatile uint32_t gPortGpuStats;    /* cells << 16 | visible (last scene) */
+volatile uint32_t gPortGpuDispcnt;  /* DISPCNT read by the last scene */
+volatile uint32_t gPortGpuDrops;    /* draws rejected by citro2d quad buffer */
+/* R3c : the GBA background (backdrop rect) is the FIRST draw of the scene —
+ * a presenter that composes a layer first (score relayout) must be able
+ * to call DrawScene afterwards for the OBJ layer alone without the
+ * background overwriting its composition. Default 1 = vanilla behavior. */
 volatile int gPortSceneBackdrop = 1;
 static uint32_t sStatCells, sStatVis;
 
@@ -103,7 +103,7 @@ static uint16_t rd16(const void* base, uint32_t off) {
     return *(const uint16_t*)((const uint8_t*)base + off);
 }
 
-/* BGR555 GBA -> RGBA5551 PICA (formule emerald-3ds, sans perte). */
+/* BGR555 GBA -> RGBA5551 PICA (emerald-3ds formula, lossless). */
 static uint16_t toRGBA5551(uint16_t c) {
     return (uint16_t)(((c & 31) << 11) | ((c & 0x3e0) << 1) | ((c >> 9) & 0x3e) | 1);
 }
@@ -118,7 +118,7 @@ static void updatePalette(void) {
     unsigned bank;
     int bgChanged = 0, objChanged = 0;
     for (bank = 0; bank < 32; bank++) {
-        /* gBgPltt/gObjPltt = les 2 moitiés contiguës du bloc palette. */
+        /* gBgPltt/gObjPltt = the two contiguous halves of the palette block. */
         const uint16_t* src = (bank < 16 ? gBgPltt : gObjPltt) + (bank & 15) * 16;
         if (memcmp(sPal + bank * 16, src, 32) == 0) continue;
         unsigned i;
@@ -134,14 +134,14 @@ static void updatePalette(void) {
     if (objChanged) sPalVersion[33]++;
 }
 
-/* Cuisson BG (R1) : miroir palette deja converti en RGBA5551 + version
- * BG (incrementee par updatePalette ci-dessus = l'invalidation palette). */
+/* BG baking (R1) : palette mirror already converted to RGBA5551 + BG
+ * version (incremented by updatePalette above = palette invalidation). */
 const uint16_t* GpuRender_TexPal(void) { return sTexPal; }
 uint32_t GpuRender_BgPalVersion(void) { return sPalVersion[32]; }
 
 /*
- * Résout une tuile vers son slot d'atlas, décode si octets ou palette
- * ont changé. -1 = tuile entièrement transparente (rien à dessiner).
+ * Resolves a tile to its atlas slot, decodes if bytes or palette
+ * have changed. -1 = fully transparent tile (nothing to draw).
  */
 static int getTileSlot(uint32_t addr, unsigned palId, int c256, int page) {
     unsigned bytes = c256 ? 64 : 32;
@@ -152,12 +152,12 @@ static int getTileSlot(uint32_t addr, unsigned palId, int c256, int page) {
         hash = (hash + 1) & (HASH_COUNT - 1);
     if (!sHash[hash]) {
         if (sUsed == CACHE_COUNT) {
-            /* Pas de reset en cours de frame : les quads déjà soumis
-             * échantillonnent encore ces slots. Le budget (16384) couvre
-             * largement Pinball (~2000 tuiles distinctes). */
+            /* No reset mid-frame : the quads already submitted
+             * are still sampling these slots. The budget (16384) comfortably
+             * covers Pinball (~2000 distinct tiles). */
             if (!sOverflowWarned) {
                 sOverflowWarned = 1;
-                printf("GPU_RENDER: atlas plein\n");
+                printf("GPU_RENDER: atlas full\n");
                 fflush(stdout);
             }
             return -1;
@@ -188,9 +188,9 @@ static int getTileSlot(uint32_t addr, unsigned palId, int c256, int page) {
     return (int)(sHash[hash] - 1);
 }
 
-/* Subtex construite dans la frame de l'appelant : le pointeur doit rester
- * vivant pendant C2D_DrawImageAt (emerald : sub locale au call site — un
- * pointeur vers la frame de slotImage serait écrasé = UV nulles). */
+/* Subtex built in the caller's frame : the pointer must stay
+ * alive during C2D_DrawImageAt (emerald : sub local to the call site — a
+ * pointer into slotImage's frame would be overwritten = null UVs). */
 static C2D_Image slotImage(int slot, Tex3DS_SubTexture* sub) {
     unsigned tx = ((unsigned)slot & 127) * 8, ty = ((unsigned)slot >> 7) * 8;
     *sub = (Tex3DS_SubTexture){8, 8, tx / (float)ATLAS_SIZE,
@@ -201,17 +201,17 @@ static C2D_Image slotImage(int slot, Tex3DS_SubTexture* sub) {
 }
 
 /*
- * Tuile 8x8 en coordonnées GBA -> cible (échelle sx,sy). Flips = échelle
- * négative (citro2d étend la quad de |scale|·8 depuis pos : C2Di_CalcQuad
- * utilise fabs — l'UV swappé fait le flip, pas la position).
+ * 8x8 tile in GBA coordinates -> target (scale sx,sy). Flips = negative
+ * scale (citro2d extends the quad |scale|·8 from pos : C2Di_CalcQuad
+ * uses fabs — the swapped UV does the flip, not the position).
  */
 static int sGeomDrops;
 
-/* Un draw rejeté = buffer de quads citro2d plein (partagé par les deux
- * écrans, remis à zéro à chaque FrameEnd) : signalé une fois. */
+/* A rejected draw = citro2d quad buffer full (shared by both
+ * screens, zeroed at every FrameEnd) : reported once. */
 static void trackDraw(int ok) {
     if (!ok && !sGeomDrops) {
-        printf("GPU_RENDER: budget quads C2D épuisé\n");
+        printf("GPU_RENDER: C2D quad budget exhausted\n");
         fflush(stdout);
     }
     if (!ok) sGeomDrops++;
@@ -275,9 +275,9 @@ static const uint8_t sObjSize[3][4][2] = {
     {{8, 16}, {8, 32}, {16, 32}, {32, 64}},
 };
 
-/* Dessin d'une entrée OAM unique. matBase = source des matrices affines
- * (gOamBuffer pour le monde absolu, gOamMem pour le legacy). oy est
- * fourni par le caller : local à la bande/cible, Y monde déjà résolu. */
+/* Draws a single OAM entry. matBase = source of affine matrices
+ * (gOamBuffer for absolute world, gOamMem for legacy). oy is
+ * provided by the caller : local to band/target, world Y already resolved. */
 static void drawOneObj(uint16_t a0, uint16_t a1, uint16_t a2, int oy,
                        const uint16_t *matBase, int map1d,
                        float sx, float sy, int page, int grpBaseX) {
@@ -285,8 +285,8 @@ static void drawOneObj(uint16_t a0, uint16_t a1, uint16_t a2, int oy,
     int w, h, ox, c256, cyy, cxx;
 
     affineMode = (a0 >> 8) & 3;
-    if (affineMode == 2) return;                /* désactivé */
-    if (((a0 >> 10) & 3) == 2) return;          /* OBJ window : non géré */
+    if (affineMode == 2) return;                /* disabled */
+    if (((a0 >> 10) & 3) == 2) return;          /* OBJ window : unhandled */
     shape = a0 >> 14;
     sizeb = a1 >> 14;
     if (shape == 3) return;
@@ -297,11 +297,11 @@ static void drawOneObj(uint16_t a0, uint16_t a1, uint16_t a2, int oy,
     palNum = (a2 >> 12) & 15;
     palId = c256 ? 33 : 16 + palNum;
     ox = a1 & 511;
-    /* X monde : OAM u9 wrap ramené près de la base du groupe (mod 512)
-     * — règle Nearest jvppbport : une pièce à gauche de son groupe
-     * (pause x=-0x10, grotte x=-0x18) sort 512 trop loin si on garde
-     * la valeur wrap brute. P0 : + delta cameraBaseX (les écritures
-     * incluent le pan fenêtre GBA, le BG est peint à scroll 0). */
+    /* World X : OAM u9 wrap brought back near the group base (mod 512)
+     * — jvppbport Nearest rule : a tile left of its group
+     * (pause x=-0x10, cave x=-0x18) comes out 512 too far if we keep
+     * the raw wrapped value. P0 : + cameraBaseX delta (the writes
+     * include the GBA window pan, the BG is painted at scroll 0). */
     ox = NearestMod(ox, grpBaseX, 512) + sObjXOff;
 
     if (affineMode & 1) {
@@ -314,7 +314,7 @@ static void drawOneObj(uint16_t a0, uint16_t a1, uint16_t a2, int oy,
         float d00, d01, d10, d11, cx, cy;
         int w2, h2;
         if (det < 1e-6f && det > -1e-6f) return;
-        /* GBA : src = centre + M·(dst−centre) => affichage = M⁻¹ */
+        /* GBA : src = center + M·(dst−center) => display = M⁻¹ */
         d00 = pd / det; d01 = -pb / det; d10 = -pc / det; d11 = pa / det;
         w2 = (affineMode == 3) ? w * 2 : w;
         h2 = (affineMode == 3) ? h * 2 : h;
@@ -335,14 +335,14 @@ static void drawOneObj(uint16_t a0, uint16_t a1, uint16_t a2, int oy,
                 dy = (float)(cyy * 8 + 4) - h / 2.0f;
                 px = cx + d00 * dx + d01 * dy;
                 py = cy + d10 * dx + d11 * dy;
-                /* Clip canvas [0, width) : comme RenderSprites jvppbport
-                 * (screenX hors canvas → skip) — hors ça, un sprite à X
-                 * monde négatif déborde dans les marges noires. */
+                /* Canvas clip [0, width) : like RenderSprites jvppbport
+                 * (screenX outside canvas → skip) — otherwise a sprite at
+                 * negative world X bleeds into the black margins. */
                 if (px < 0.0f || px >= (float)sCanvasW) continue;
                 if (d01 == 0.0f && d10 == 0.0f) {
-                    /* Diagonal : exact, quads axis-aligned. Extent =
-                     * |scale|·8 depuis pos (fabs côté citro2d) → offset
-                     * centré sur la valeur absolue. */
+                    /* Diagonal : exact, axis-aligned quads. Extent =
+                     * |scale|·8 from pos (fabs on citro2d side) → offset
+                     * centered on the absolute value. */
                     Tex3DS_SubTexture sub;
                     C2D_Image img = slotImage(slot, &sub);
                     trackDraw(C2D_DrawImageAt(img, px * sx + sTx
@@ -351,7 +351,7 @@ static void drawOneObj(uint16_t a0, uint16_t a1, uint16_t a2, int oy,
                                     0.5f, NULL,
                                     d00 * sx, d11 * sy));
                 } else {
-                    /* Rotation : angle + échelle (cisaillage ignoré). */
+                    /* Rotation : angle + scale (shear ignored). */
                     Tex3DS_SubTexture sub;
                     C2D_Image img = slotImage(slot, &sub);
                     float sxs = sqrtf(d00 * d00 + d10 * d10) * sx;
@@ -387,24 +387,24 @@ static void drawOneObj(uint16_t a0, uint16_t a1, uint16_t a2, int oy,
     }
 }
 
-/* --- HUD natif (P1 — modèle jvppbport ppu.c TakeHudPixels/DrawHud) ------
+/* --- native HUD (P1 — jvppbport ppu.c TakeHudPixels/DrawHud model) ------
  *
- * Sur GBA, VCountIntr (main.c) pose BG0VOFS=352 → les rangées de map
- * BG0 62-63 (score + pièces droite) tombent aux lignes écran 144..159,
- * et le VBlank remet VOFS=80 → timer (rangées 11-12, colonnes 25-28)
- * aux lignes 8..23. En split, l'échantillonnage VOFS unique ne montrait
- * que des rangées arbitraires : score à faux, timer invisible (item 5,
+ * On GBA, VCountIntr (main.c) sets BG0VOFS=352 → the BG0 map
+ * rows 62-63 (score + right-side coins) fall on screen lines 144..159,
+ * and VBlank restores VOFS=80 → timer (rows 11-12, columns 25-28)
+ * on lines 8..23. In split, the single VOFS sampling only showed
+ * arbitrary rows : score wrong, timer invisible (item 5,
  * ARCHITECTURE §5.5).
  *
- * Ici : les cellules sont lues directement dans la map BG0 (n'importe
- * quel VOFS, comme chez eux) et redessinées à leur place TABLE :
- *   score → (8 + col·8 + décalage, hudY + 144 + rangée·8), avec
- *           hudY = cameraScrollMaxY − 80 (le bas de la table quand la
- *           caméra est au plus bas) et décalages +8 (colonnes 17..28) /
- *           +4 (colonne 29, le bolt) — constantes jvppbport ;
- *   timer → (HUD_TIMER_X=216, 8) si eventTimerType actif.
- * Appelé après chaque DrawScene avec sa fenêtre : le timer tombe dans la
- * bande haute, le score dans la bande basse.
+ * Here : cells are read directly in the BG0 map (any
+ * VOFS, as they do) and redrawn at their TABLE position :
+ *   score → (8 + col·8 + shift, hudY + 144 + row·8), with
+ *           hudY = cameraScrollMaxY − 80 (the bottom of the table when
+ *           the camera is at its lowest) and shifts +8 (columns 17..28) /
+ *           +4 (column 29, the bolt) — jvppbport constants ;
+ *   timer → (HUD_TIMER_X=216, 8) if eventTimerType active.
+ * Called after each DrawScene with its window : the timer lands in the
+ * top band, the score in the bottom band.
  */
 #define HUD_SCORE_MAP_ROW 62
 #define HUD_RIGHT_MAP_COL 17
@@ -414,10 +414,10 @@ static void drawOneObj(uint16_t a0, uint16_t a1, uint16_t a2, int oy,
 #define HUD_TIMER_MAP_ROW 11
 #define HUD_TIMER_MAP_COL 25
 #define HUD_TIMER_W 32
-#define HUD_TIMER_X (256 - 8 - HUD_TIMER_W)  /* 216 : coin haut-droit table */
+#define HUD_TIMER_X (256 - 8 - HUD_TIMER_W)  /* 216 : table top-right corner */
 #define HUD_TIMER_Y 8
 
-/* Une cellule de map → quad atlas en coordonnées écran (cx, cy). */
+/* One map cell → atlas quad in screen coordinates (cx, cy). */
 static void drawMapCell(unsigned map, unsigned size, unsigned chars,
                         unsigned col, unsigned row, float cx, float cy,
                         float sx, float sy, int c256, int page) {
@@ -428,7 +428,7 @@ static void drawMapCell(unsigned map, unsigned size, unsigned chars,
     Tex3DS_SubTexture sub;
     C2D_Image img;
 
-    if (!index) return;                          /* case vide */
+    if (!index) return;                          /* empty cell */
     addr = chars + index * (c256 ? 64u : 32u);
     if (addr + (c256 ? 64u : 32u) > 0x10000u) return;
     slot = getTileSlot(addr, c256 ? 32u : (entry >> 12), c256, page);
@@ -447,20 +447,21 @@ void GpuRender_DrawHudBoard(int worldY0, int height, float sx, float sy,
     int c256, r, col;
     struct PinballGame *g = gCurrentPinballGame;
 
-    if (!(dispcnt & 0x0100u)) return;            /* BG0 off : rien à tirer */
+    if (!(dispcnt & 0x0100u)) return;            /* BG0 off : nothing to draw */
     bg0cnt = rd16(gIoMem, 0x08);                 /* BG0CNT */
     size = bg0cnt >> 14;
     map = ((bg0cnt >> 8) & 31) * 0x800;
     chars = ((bg0cnt >> 2) & 3) * 0x4000;
     c256 = (bg0cnt & 128) != 0;
 
-    /* Y = (position CANVAS − origine de la bande) × échelle + translation :
-     * DrawScene transforme des coords LOCALES à la bande (le VOFS porte
-     * l'origine monde). Sans le − worldY0, le score (canvas 420 en bande
-     * basse) tombait à 434 px = sous l'écran — HUD invisible (bug du
-     * 2026-11-08). Le contrôle de fenêtre garantit l'élément dedans. */
+    /* Y = (CANVAS position − band origin) × scale + translation :
+     * DrawScene transforms coords LOCAL to the band (the VOFS carries
+     * the world origin). Without the − worldY0, the score (canvas 420 in
+     * the bottom band) landed at 434 px = below the screen — HUD
+     * invisible (bug of 2026-11-08). The window check guarantees the
+     * element is inside. */
 
-    /* Timer (bande haute : lignes écran 8..23 à VOFS 80). */
+    /* Timer (top band : screen lines 8..23 at VOFS 80). */
     if (g != NULL && g->eventTimerType != EVENT_TIMER_MODE_NONE
         && worldY0 <= HUD_TIMER_Y
         && HUD_TIMER_Y + 16 <= worldY0 + height) {
@@ -476,14 +477,14 @@ void GpuRender_DrawHudBoard(int worldY0, int height, float sx, float sy,
         }
     }
 
-    /* Score + pièces droite (bande basse : hudY+144..+159). */
+    /* Score + right-side coins (bottom band : hudY+144..+159). */
     if (g != NULL) {
         int hudY = gBoardConfig.fieldLayout.cameraScrollMaxY - 80;
         if (worldY0 <= hudY + 144 && hudY + 160 <= worldY0 + height) {
             for (r = 0; r < 2; r++) {
                 unsigned row = (unsigned)(HUD_SCORE_MAP_ROW + r);
                 float cy = (float)(hudY + 144 + r * 8 - worldY0) * sy + oy;
-                for (col = 0; col < 30; col++) {   /* colonnes écran 0..29 */
+                for (col = 0; col < 30; col++) {   /* screen columns 0..29 */
                     float cx = (float)(8 + col * 8) * sx + ox;
                     if (col >= HUD_BOLT_MAP_COL)
                         cx += (float)HUD_BOLT_SHIFT * sx;
@@ -497,7 +498,7 @@ void GpuRender_DrawHudBoard(int worldY0, int height, float sx, float sy,
     }
 }
 
-/* Legacy : OAM GBA (gOamMem) pour les scènes non-split, écran = monde. */
+/* Legacy : GBA OAM (gOamMem) for non-split scenes, screen = world. */
 static void drawObjs(int prio, int height, float sx, float sy, int page) {    uint16_t dispcnt = rd16(gIoMem, 0x00);
     int map1d = (dispcnt & 0x0040) != 0;
     int i;
@@ -507,31 +508,31 @@ static void drawObjs(int prio, int height, float sx, float sy, int page) {    ui
         int oy;
         if (((a2 >> 10) & 3) != (unsigned)prio) continue;
         oy = a0 & 255;
-        if (oy >= height) oy -= 256;            /* wrap Y signé GBA */
+        if (oy >= height) oy -= 256;            /* GBA signed Y wrap */
         drawOneObj(a0, a1, a2, oy, gOamMem, map1d, sx, sy, page, 120);
     }
 }
 
-/* Axe S : OBJ monde directement depuis les structures jeu (gOamBuffer +
- * spriteGroups), fenêtre monde [worldY0, worldY0+height). Pas de staging
- * ni de cap : la 3DS digère les ~360 sprites actifs tels quels.
- * Y monde = gOamBuffer[id].y (écrit CHAQUE FRAME par le process de
- * l'entité — bumpers/écrans multi-parties positionnent par id, pas par
- * groupe) + page baseY & ~0xFF (reconstruit le u8 GBA : bille monde 362
- * → buffer 106 + 256 ; parks baseY 600 naturellement hors fenêtre). */
+/* Axe S : OBJ world straight from game structs (gOamBuffer +
+ * spriteGroups), world window [worldY0, worldY0+height). No staging
+ * or capping : the 3DS chews the ~360 active sprites as-is.
+ * World Y = gOamBuffer[id].y (written EVERY FRAME by the entity's
+ * process — bumpers/multi-part screens position by id, not by
+ * group) + page baseY & ~0xFF (rebuilds the GBA u8 : world ball 362
+ * → buffer 106 + 256 ; parks baseY 600 naturally outside the window). */
 static struct { uint16_t a0, a1, a2; int16_t oy; int baseX; uint8_t used; } sObjWin[512];
 
-/* Valeur congruent à `value` (mod `period`) la plus proche de `near`
- * (jvppbport staticview.c Nearest) : le jeu garde les offsets de pièces
- * comme u8/u9 non signés (LoadSpriteSets) → une pièce au-dessus/à
- * gauche de son groupe sort 256/512 trop loin. La reconstruction brute
- * « y + (baseY & ~0xFF) » casse sur les groupes à offsets négatifs
- * (HatchCave y=-0x20, pause y=-0x10) et sur baseY non aligné (221) :
- * la moitié du sprite passait dans l'autre bande (Germignon coupé,
- * décalages couloirs/grotte). */
+/* Value congruent to `value` (mod `period`) closest to `near`
+ * (jvppbport staticview.c Nearest) : the game keeps the tile offsets
+ * as unsigned u8/u9 (LoadSpriteSets) → a tile above/left
+ * of its group comes out 256/512 too far. The raw reconstruction
+ * « y + (baseY & ~0xFF) » breaks on groups with negative offsets
+ * (HatchCave y=-0x20, pause y=-0x10) and on unaligned baseY (221) :
+ * half the sprite ended up in the other band (Germignon cut,
+ * corridor/cave offsets). */
 static void buildObjWindow(int worldY0, int height) {
     int i, j, id;
-    const int drainFall = port_BoardSplit_DrainFall(); /* jvppbport : bille hors table */
+    const int drainFall = port_BoardSplit_DrainFall(); /* jvppbport : ball off table */
     memset(sObjWin, 0, sizeof(sObjWin));
     for (i = 0; i < (int)gFieldSpriteSets[gMain.selectedField].numSpriteSets; i++) {
         const struct SpriteGroup *grp = &gMain.spriteGroups[i];
@@ -545,9 +546,9 @@ static void buildObjWindow(int worldY0, int height) {
             id = grp->oam[j].oamId;
             if (id >= 512) continue;
             src = (const uint16_t *)&gOamBuffer[id];
-            /* Y monde : la valeur écrite OAM (u8 wrap) ramenée près de la
-             * base du groupe (mod 256) — règle Nearest jvppbport. Ancre par
-             * entree si le draw a posé une base de pièce (bumpers). */
+            /* World Y : the OAM written value (u8 wrap) brought back near
+             * the group base (mod 256) — jvppbport Nearest rule. Anchor by
+             * entry if the draw set a tile base (bumpers). */
             {
                 int anch = gPortEntryBaseY[id];
                 oy = NearestMod((int)(src[0] & 0xFF),
@@ -560,7 +561,7 @@ static void buildObjWindow(int worldY0, int height) {
             sObjWin[id].a1 = src[1];
             sObjWin[id].a2 = src[2];
             sObjWin[id].oy = (int16_t)oy;
-            { /* ancre X par entree (idem Y) pour Nearest X (u9 wrap) */
+            { /* X anchor per entry (same as Y) for Nearest X (u9 wrap) */
                 int ax = gPortEntryBaseX[id];
                 sObjWin[id].baseX = ax != PORT_ANCHOR_NONE ? ax : grp->baseX;
             }
@@ -583,13 +584,13 @@ static void drawStagedObjs(int prio, int worldY0, float sx, float sy, int page) 
 }
 
 void GpuRender_Exit(void) {
-    /* Sortie propre (beta N3DS) : libérer l'atlas (tas linéaire) — appelé
-     * APRÈS C2D_Fini/attente GPU, ordre emerald (3ds_video.c). */
+    /* Clean exit (N3DS beta) : free the atlas (linear heap) — called
+     * AFTER C2D_Fini/GPU wait, emerald order (3ds_video.c). */
     if (sAtlasReady) {
         C3D_TexDelete(&sAtlas);
         sAtlasReady = 0;
     }
-    BgCook_Exit(); /* textures cuites (tas linéaire) — avant C3D_Fini */
+    BgCook_Exit(); /* baked textures (linear heap) — before C3D_Fini */
 }
 
 bool GpuRender_Init(void) {
@@ -607,16 +608,17 @@ bool GpuRender_Init(void) {
     memset(sHash, 0, sizeof(sHash));
     memset(sTiles, 0, sizeof(sTiles));
     sUsed = 0;
-    memset(sPal, 0xFF, sizeof(sPal));   /* force la première updatePalette */
+    memset(sPal, 0xFF, sizeof(sPal));   /* forces the first updatePalette */
     memset(sPalVersion, 0, sizeof(sPalVersion));
-    BgCook_Init();  /* R1 : échec → repli par-tuile interne, pas fatal */
+    BgCook_Init();  /* R1 : failure → internal per-tile fallback, not fatal */
     return true;
 }
 
 void GpuRender_BeginFrame(void) {
-    /* Atlas plein (sessions longues : scènes variées × pages × banques) :
-     * reset complet, sûr à ce point car SYNCDRAW a attendu la frame
-     * précédente — sans ça, getTileSlot() refuse tout slot = fond nu. */
+    /* Atlas full (long sessions : varied scenes × pages × banks) :
+     * full reset, safe here because SYNCDRAW has waited for the
+     * previous frame — without it, getTileSlot() refuses every slot =
+     * bare background. */
     if (sUsed < CACHE_COUNT) return;
     memset(sHash, 0, sizeof(sHash));
     memset(sTiles, 0, sizeof(sTiles));
@@ -633,15 +635,16 @@ void GpuRender_DrawScene(int worldY0, int height, int width, float sx,
     sTx = ox;
     sTy = oy;
     sCanvasW = width;
-    /* Delta X sprites table = cameraBaseX (pan fenêtre GBA retiré du BG
-     * à scroll 0) ; 0 en chemin legacy (scènes non-split : fenêtre GBA). */
+    /* Table sprite X delta = cameraBaseX (GBA window pan removed from
+     * the BG at scroll 0) ; 0 on the legacy path (non-split scenes : GBA
+     * window). */
     sObjXOff = (worldY0 >= 0 && gCurrentPinballGame)
                    ? gCurrentPinballGame->cameraBaseX : 0;
     updatePalette();
 
-    /* Fond = couleur 0 de la palette BG (backdrop GBA) — skippable :
-     * gPortSceneBackdrop = 0 → la scène n'ajoute que OBJ/BG par-dessus
-     * ce que le présentateur a déjà composé (R3c, relayout scores). */
+    /* Background = color 0 of the BG palette (GBA backdrop) — skippable :
+     * gPortSceneBackdrop = 0 → the scene only adds OBJ/BG on top of
+     * what the presenter already composed (R3c, score relayout). */
     if (gPortSceneBackdrop) {
         c0 = gBgPltt[0];
         C2D_DrawRectSolid(ox, oy, 0.0f, width * sx, height * sy,
@@ -653,16 +656,16 @@ void GpuRender_DrawScene(int worldY0, int height, int width, float sx,
 
     dispcnt = rd16(gIoMem, 0x00);
     if (worldY0 >= 0 && (dispcnt & 0x1000u))
-        buildObjWindow(worldY0, height);   /* 1× par bande, pas par prio */
+        buildObjWindow(worldY0, height);   /* 1× per band, not per priority */
     for (prio = 3; prio >= 0; prio--) {
         for (bg = 3; bg >= 0; bg--) {
             if (!(dispcnt & (0x0100u << bg))) continue;
             if ((rd16(gIoMem, 0x08 + (unsigned)bg * 2) & 3) != (unsigned)prio)
                 continue;
-            /* R1 : 1 quad par couche cuite (bandes split ET
-             * fenêtre GBA legacy — le grillage se voit sur ce dernier,
-             * hardware 1:1) — repli par-tuile si non cuisinable (toggle,
-             * map 512, OOM). */
+            /* R1 : 1 quad per baked layer (split bands AND
+             * legacy GBA window — the grid shows on the latter,
+             * hardware 1:1) — per-tile fallback if not cookable (toggle,
+             * 512 map, OOM). */
             if (!BgCook_Render(bg, worldY0, height, width, sx, sy, ox, oy))
                 drawBg(bg, height, width, sx, sy, page);
         }
