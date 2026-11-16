@@ -18,16 +18,16 @@
 > next: TMC-style render modes + all menus on 2-screen canvas + panel text
 > bug.
 >
-> **R3 (UI screens) = at its endgame, 2026-11-15**: all **5 screens present
-> through the one layout engine** (`layout_engine_3ds`, JVPPBPort model), tree
-> **builds green** (`eu DEBUG=1` 147/26/0 · 78/78 C · ELF 12M · 3dsx 9.8M),
-> commits `f690b81 → 4e58023 → fb2767e → ab847d5`. What remains: the **eyes
-> validation** of the 4 changed screens (the user drives Azahar with the debug
-> `.cfg`, never the agent), the captures/roadmap ✅, and the **one R3 deliverable
-> never started — the bottom-screen side panel (score/minimap, 1 f/8), deferred
-> by the user** because it needs a layout decision (the bottom screen is fully
-> taken by band 1). Full state = **`docs/SESSION-R3-PLAN.md` §0** (read it before
-> the R3 kickoff).
+> **R3 (UI screens) = CLOSED 2026-11-16 by the eyes pass, but NOT validated
+> ✅**: all **5 screens present through the one layout engine** (`layout_engine_3ds`,
+> JVPPBPort model), tree **builds green** (`eu DEBUG=1` 147/26/0 · 78/78 C ·
+> ELF 12M · 3dsx 9.8M), commits `f690b81 → … → ab847d5`. Verdicts: **title + EXIT
+> row ✅, field select ✅, dex 🟡 (9 rows + portraits fine, drawer text empty),
+> scores 🟡 (bottom screen fine), bonus board in play ❌, Options screen ❌**.
+> **4 open rendering bugs + the never-started side panel** (score/minimap, 1 f/8,
+> deferred) are tracked in **`docs/TODO.md`** — the next session is either a
+> **cleanup session on those bugs** or **R4 (Sapphire parity)**. Full state =
+> **`docs/SESSION-R3-PLAN.md` §0** (read it before the R3 kickoff).
 >
 > ⚠️ **Docs and code comments are English-only now**: the reference tree is
 > **`docs/doc_eng/`** (the French `docs/` tree is an older snapshot, kept as history).
@@ -36,8 +36,10 @@
 > state/debt `arch/08`, **Part B `arch/05-07`**, **recovery plan
 > `arch/10`**), `docs/TODO.md` (tracking). PRATIQUES = the project's rules.
 >
-> **START HERE — session 2026-11-09 (the most recent)** then the
-> B2b sections (2026-11-01/02) below. Commits: `da28bbe` S2+S3
+> **START HERE — R3 endgame 2026-11-15/16 is the most recent work** (blockquote
+> above + `docs/TODO.md` first block); the 2026-11-09 and older sections below
+> are history.
+> History — session 2026-11-09: B2b sections (2026-11-01/02) below. Commits: `da28bbe` S2+S3
 > (EU base = port default, alpha→beta, .cia shipped). **Merge 2026-11-09:
 > `master` == `eu-integration` (fast-forward, `da28bbe`) — the WORKING base
 > is `eu-integration`, synced onto master; future merges to master are

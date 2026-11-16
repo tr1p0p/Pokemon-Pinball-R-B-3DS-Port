@@ -22,15 +22,27 @@ changed since §1:
 | **field select** | unchanged, validated by eye. |
 | **pokedex (R3d)** | portraits fixed — **row portraits were never uploaded** (`dexTexMake` allocated a linear side buffer, rows memcpy'd without the 8×8 Morton swizzle). `START:TRANSMISSION` + completion medal now parked by id (`dexParkHeaderSprites`, prompt = attr0 y 148) — the reference hides them by piece geometry, our presenter repaints every OBJ so they leaked over rows 0-2. Drawer descriptions were already done. |
 
-- [ ] **Eyes pending on the 4 new/changed screens** (the user drives Azahar, the
-  agent never does): title + EXIT row, bonus photo, scores (2 stacked lists,
-  name entry), dex (portraits, drawer, no header leak). Regressions: intro, game,
-  pause.
-- [ ] **Debug `.cfg` warps reach only boards/modes** (`field=kyogre`+ = bonus
+- [~] **Eyes pass 2026-11-16** (user drove Azahar, 4 screenshots, `eu DEBUG=1`
+  `build/3ds/pinball.3dsx` 11:03, `pinball_debug.cfg` = plain boot /
+  `field=kyogre`):
+  | screen | verdict |
+  |---|---|
+  | **title + EXIT row** | ✅ **validated** (logo, menu, PRESS START, EXIT readable at the hinge, no crop, no black band) |
+  | **field select** | ✅ validated (previous pass) |
+  | **dex** | 🟡 rows (9), **portraits** and the header leak fixed all render fine, but the **drawer box is empty — no description text** |
+  | **scores** | 🟡 the **bottom** screen is fine (2 stacked lists, `SCORE`/`HIGH SCORE`/`CAUGHT` texts correct) |
+  | **bonus board in play** (`field=kyogre`) | ❌ presentation broken: whole table on the **top** screen, bottom screen black + only the score texts (the reference puts the dimmed table on the **bottom** + the 240×160 GBA screen above it). **`view=2` (stretched) reported good** — the `view=` of the broken shot was not recorded |
+  | **Options screen** | ❌ overlapping garbled text on the bottom canvas (R2 2-screen canvas + the new title layout both draw there) |
+- [x] **Debug `.cfg` warps reach only boards/modes** (`field=kyogre`+ = bonus
   boards 2..7, `mode=`, `lang=`, `seed=`, `options=1`, `view=`): bonus = `field=kyogre`,
   title = plain boot. **Scores and the dex have no cfg key** — reach them by
   in-game navigation (title menu item / dex); no warp key was added for them.
-- [ ] **Closure**: commit, then the roadmap `arch/11` R3 row and the captures.
+- [x] **Closure 2026-11-16**: session concluded on the user's call; commits on
+  `master` (`ab847d5` code+docs, `83c73d7` README/.gitignore, `57c30bd` docs).
+  **R3 is NOT marked ✅ on the roadmap**: 4 open bugs stay in
+  **`docs/doc_eng/TODO.md`** (dex drawer text, bonus board in play, Options
+  canvas, scores name-entry wiring) + the **side panel deferred**. Next session
+  = **cleanup of those rendering bugs** or **R4 (Sapphire parity)**.
 
 ## 1. State per deliverable (order of internal delivery R3a→d)
 

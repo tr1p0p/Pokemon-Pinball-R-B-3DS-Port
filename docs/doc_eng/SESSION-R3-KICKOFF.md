@@ -5,15 +5,15 @@
 > R2 delivered** (cooking/'options'); this is the lane most **invasive on the
 > game code** — dual-tree patches to write carefully.
 >
-> ⚠️ **State 2026-11-15 — the lane is at its endgame, do NOT start from this
-> prompt as written.** Read **`SESSION-R3-PLAN.md` §0** first: the 5 UI screens
-> are already on the layout engine and build green; what remains is the
-> **eyes validation** (user drives Azahar via the debug `.cfg`), the **closure**
-> (captures, roadmap ✅), and the **one R3 deliverable never started**: the
-> bottom-screen **side panel** (score / minimap, redrawn 1 frame out of 8) —
-> reference is **not** jvppbport here but `Refs/pokepinballrsEU/pc/ui.c:1237-1355`
-> (`DrawPanels`); it needs a layout decision nobody has made yet (the bottom
-> screen is fully occupied by band 1 of the table).
+> ⚠️ **State 2026-11-16 — the lane is CLOSED, do NOT resume from this prompt.**
+> All 5 UI screens present through the one layout engine and the tree builds
+> green; the **eyes pass ran 2026-11-16**: title + EXIT row ✅, field select ✅,
+> dex 🟡 (drawer text empty), scores 🟡 (bottom screen fine), bonus board in play
+> ❌, Options screen ❌. Read **`SESSION-R3-PLAN.md` §0** + the first block of
+> **`TODO.md`**: 4 open bugs and the deferred **bottom-screen side panel**
+> (score / minimap, 1 f/8 — reference `Refs/pokepinballrsEU/pc/ui.c:1237-1355
+> DrawPanels`, needs a layout decision) are what a follow-up R3 session would
+> attack; otherwise go to **R4** (`SESSION-R4-KICKOFF.md`).
 
 ---
 

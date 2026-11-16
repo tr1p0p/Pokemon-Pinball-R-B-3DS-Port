@@ -1,13 +1,13 @@
 # TODO — session tracking
 
 **Current session**: **roadmap D ✅ → R1 → R4 → R2 →R3→R5→R6→R7** — kickoffs ready: `docs/SESSION-D-KICKOFF.md` + `docs/SESSION-R{1,4,2,3,5,6,7}-KICKOFF.md` (one fresh session per lane; D = cross-cutting tool, order in `arch/11`)
-**Last updated**: 2026-11-15 (**R3 endgame** block below; earlier the same day: R3 2nd pass; 2026-11-14 R2 part 3 + R3 1st pass, 2026-11-13 R2 part 2, 2026-11-09 lane D + S3 + beta)
+**Last updated**: 2026-11-16 (R3 **closed with the eyes pass**: 2/5 screens validated, 4 open bugs listed, side panel deferred → next lanes = a **cleanup session** on those bugs or **R4**)
 
 Legend: `[ ]` to do · `[~]` in progress · `[x]` done · `[!]` blocked / decision needed
 
 ---
 
-## Session 2026-11-15 — lane **R3, endgame: the 3 remaining screens on the engine** 🟡 (5/5 wired + built, eyes pending)
+## Session 2026-11-15/16 — lane **R3, endgame: the 3 remaining screens on the engine** ✅ closed 2026-11-16 (code integrated + built; eyes: **2/5 validated, 4 open bugs** → see below)
 
 > Details, risks and open hypotheses: **`docs/doc_eng/SESSION-R3-PLAN.md` §1b**.
 
@@ -35,14 +35,38 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done · `[!]` blocked / decisi
   our presenter repaints every OBJ so they leaked over the rows.
 - [x] Build **eu DEBUG=1** green: 147 patches / 26 skipped / 0 failures · 78 C
   files / 0 failed · ELF 12M · `.3dsx` 9.8M; engine + 5 layout symbols in the ELF.
-- [ ] **Eyes (the user drives Azahar, never the agent)**: title + EXIT row, bonus
-  photo, high scores (2 stacked lists + name entry), dex (drawer text, portraits,
-  medal hidden), field select; regressions = intro, game, pause. The debug `.cfg`
-  only warps **boards/modes** (`field=kyogre` … = bonus boards 2..7, `mode=`,
-  `lang=`, `seed=`, `options=1` = Options screen, `view=`): so bonus = `field=kyogre`,
-  title = plain boot (comment `options=`), field select = normal boot path, and
-  **scores + dex have no cfg key — reach them by in-game navigation** (title menu
-  item / dex in-game). A warp key for those two was deliberately NOT added.
+- [~] **Eyes pass 2026-11-16 (user drove Azahar, 4 screenshots, eu DEBUG=1
+  `build/3ds/pinball.3dsx` 11:03)** — mixed verdict, the lane is **not** fully
+  validated:
+  - **title + EXIT row ✅ validated** (logo / menu / PRESS START / the word
+    EXIT readable at the hinge, nothing cropped, no black band).
+  - **field select ✅ validated** (previous pass).
+  - **dex: rows + portraits ✅** (9 rows, portrait per row, no header leak)
+    **but the drawer area is EMPTY — the description text never shows** → the
+    R3d gap is NOT closed (see the open bug below).
+  - **scores: bottom screen ✅** (both stacked lists render, `SCORE` / `HIGH
+    SCORE` / `CAUGHT` texts on the bottom screen look correct).
+  - **in-game on a bonus board (`field=kyogre`) the presentation is broken**:
+    the whole table sits on the **top** screen and the bottom screen is black
+    except the score/high-score/caught texts — the reference puts the dimmed
+    whole table **on the bottom** with the 240×160 GBA screen above it. The
+    **stretched view (`view=2`) was reported good** by the user; the `view=`
+    value of the broken screenshot was not recorded (reproduce before fixing).
+  - **Options screen broken** (`options=1` / in-game Options): the bottom
+    canvas draws overlapping, garbled menu text (the top Options box itself is
+    fine). Not an R3 module — the R2 2-screen Options canvas + the new title
+    layout both draw there.
+- [!] **Open bugs for the next agent** (all reported by eye, none diagnosed):
+  1. **dex drawer text never renders** — `dexCaptureDrawer()` exists and is
+     triggered (`pokedex_layout_3ds.c:339-399`, renders BG1|BG2 into `sTexDrawer`
+     256×128 through `dexRender`, page by page via `PrintDexDescription`,
+     height `sDrawerH`), yet on screen the drawer box is empty. Suspect the
+     trigger (`dexDrawerPic()` / `DEX_ST_*` substates) or the layer mask
+     `(1<<1)|(1<<2)`, **not** the upload (portraits on the same upload path work).
+  2. **bonus board during play**: table on the wrong screen / bottom band missing.
+  3. **Options screen**: overlapping text on the bottom canvas.
+  4. scores name-entry row wiring never exercised (`PortHighScoreNameEntryRow`
+     still unused by the module — `Compute()`'s nameEntry fields read by nobody).
 - [ ] **R3 deliverable never started: the bottom-screen side panel** (score /
   minimap, redrawn **1 frame out of 8**). Nothing in `platform/3ds/source/` draws
   it, no `panels` flag in `config_3ds.h`, no minimap exists. The reference is **not**

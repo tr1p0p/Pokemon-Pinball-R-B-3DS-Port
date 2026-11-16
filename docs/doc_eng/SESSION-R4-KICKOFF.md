@@ -3,6 +3,15 @@
 > **This file IS the first prompt of the new session.** Copy the block
 > below as-is into a fresh OpenCode session. **Prerequisite: lane R1
 > delivered** (per-band BG baking — milestone 0.6, `arch/11` §3).
+>
+> ⚠️ **State 2026-11-16 — decide before pasting**: R3 was closed by the eyes pass
+> but is **not validated**: 4 rendering bugs remain open in **`docs/TODO.md`**
+> (dex drawer text empty, bonus board mis-composed during play, Options screen
+> overlapping text on the bottom canvas, scores name-entry wiring) + the
+> never-started side panel. The user may prefer a **cleanup session on those
+> bugs first** (they touch `presenter_3ds.c` and the layout engine, i.e. the
+> same files R4 will touch) before opening R4 — R4 also assumes the presentation
+> of the bonus boards is stable, which the kyogre verdict just proved it is not.
 
 ---
 
