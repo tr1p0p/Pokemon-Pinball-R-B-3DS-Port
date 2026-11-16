@@ -24,7 +24,9 @@ changed since §1:
 
 - [~] **Eyes pass 2026-11-16** (user drove Azahar, 4 screenshots, `eu DEBUG=1`
   `build/3ds/pinball.3dsx` 11:03, `pinball_debug.cfg` = plain boot /
-  `field=kyogre`):
+  `field=kyogre`; the shots are outside git at
+  `~/Images/2026-11-16T21:05:30,…` title / `21:06:37,…` dex / `21:08:00,…`
+  Options / `21:10:48,…` kyogre board):
   | screen | verdict |
   |---|---|
   | **title + EXIT row** | ✅ **validated** (logo, menu, PRESS START, EXIT readable at the hinge, no crop, no black band) |
