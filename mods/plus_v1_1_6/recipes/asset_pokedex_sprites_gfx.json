@@ -1,0 +1,16 @@
+{
+ "path": "pokedex_sprites_gfx.bin",
+ "region": "pokedex_sprites_gfx",
+ "decomp": "graphics/pokedex/sprites.4bpp",
+ "offset": 646840,
+ "size": 27648,
+ "crc32": "6c18d0ce",
+ "kind": "gfx",
+ "anchors": {
+  "b": "graphics/pokedex/bg.gbapal",
+  "c": "graphics/pokedex/text_glyphs.4bpp"
+ },
+ "expected_size": 27648,
+ "block_gap": 28192,
+ "mod_output_sha1": "edba55cdc84cd0d994762d61ed807f33946cd354"
+}

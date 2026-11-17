@@ -267,8 +267,14 @@ EN. Trois mécanismes à arbitrer avant la campagne mods :
 2. **Capacity/code (F3/F4)** — écrits aujourd'hui contre le **texte US**
    (`patches_mod_plus.json`) : chaque pile mod devra gagner ses **variants
    `eu`** (mécanisme prouvé par S3 : sauts + variants générés, `patches.json`
-   dual-tree). D'ici là, règle conservée : **`MOD=` exige `BASE=us`** (garde
-   dure dans `build.sh`). Le mur de patchs est désormais complet sur les
+   dual-tree). **R5 (2026-11-17) : la pile PLUS tourne sur les DEUX bases** —
+   ses patterns correspondent aux deux arbres au verbatim (EU : 162 appliqués
+   / 26 ignorés / 0 échec), les entrées dex EU sont synthétisées par
+   `gen_mod_dex_eu.py` (texte EN dans chaque slot de langue) et les ancres
+   portraits sont identiques ; la garde `MOD=` exige `BASE=us` est
+   **levée** (`build.sh`, plus les conventions `regions_<mod>.toml` /
+   `patches_mod_<mod>.json` / `classify_ips.py --gate` —
+   `platform/tools/README_mod.md`). Le mur de patchs est désormais complet sur les
    DEUX bases (S3 : 135+8 sur EU) → la voie S/R1 (boards, code mods) peut
    viser l'une ou l'autre ; les diffs fonctionnels des mods restent calculés
    contre l'US (référence commune de la scène, cf. 215 fct bit-identiques).
@@ -281,7 +287,13 @@ EN. Trois mécanismes à arbitrer avant la campagne mods :
      le mod ;
    - **b) simple 1.0** : variante mod = `BASE=us` (EN pur, zéro travail),
      l'EU multilingue reste la variante vanilla.
-   Décision à prendre au premier mod beta (probablement b), pas avant.
+   **Décision prise au premier mod beta (PLUS, R5 2026-11-17) : le fallback
+   de a, au niveau data** — `gen_mod_dex_eu.py` synthétise les entrées EU du
+   mod avec le texte EN dupliqué dans chaque slot de langue (pas de chargeur
+   réactivé, pas de traduction) ; l'art titre PLUS est appliqué aux 5
+   variants de langue EU pour la même raison. L'option b est morte :
+   `BASE=eu MOD=` compile et boot. Un vrai « pack mod text » par langue
+   (option a proper) le supprime quand un mod livre du contenu non-EN.
 
 **Portée de ce doc** : identité + IPS + taxonomie + mods. La couche données
 (ops, CRC, ABI) : `06`. L'extraction EU : `07`.

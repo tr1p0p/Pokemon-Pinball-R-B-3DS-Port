@@ -1,0 +1,16 @@
+{
+ "path": "titlescreen_bg_pal.bin",
+ "region": "titlescreen_bg_pal",
+ "decomp": "graphics/titlescreen/titlescreen_bg.gbapal",
+ "offset": 1267736,
+ "size": 512,
+ "crc32": "bd3abacc",
+ "kind": "pal",
+ "anchors": {
+  "b": "graphics/intro/scene9ballflight/ball_tail.4bpp",
+  "c": "graphics/titlescreen/sprites.gbapal"
+ },
+ "expected_size": 512,
+ "block_gap": 92736,
+ "mod_output_sha1": "edba55cdc84cd0d994762d61ed807f33946cd354"
+}

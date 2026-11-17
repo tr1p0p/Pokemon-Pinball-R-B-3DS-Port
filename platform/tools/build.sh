@@ -30,16 +30,16 @@
 #   DEVKITARM   (default $DEVKITPRO/devkitARM)
 #   JOBS        (default nproc)
 #   MOD         mod variant, e.g. MOD=plus_v1_1_6 (extended dex 205 -> 249,
-#               extra pack + patches_mod_plus.json patch stack;
-#               a build without MOD stays vanilla bit-exact)
+#               extra pack + patches_mod_<name>.json patch stack;
+#               a build without MOD stays vanilla bit-exact; both bases)
 #   DEBUG       (default 0) DEBUG=1 = debug build / lane D: -DPORT_DEBUG
 #               (trainer.c active: warp training via sdmc:/3ds/pinball_debug.cfg
 #               + SELECT+↑+R combo from the native debug menu) + patch stack
 #               patches_debug.json (skip boot screens, eu+us patterns).
 #               Incompatible with MOD= (hard guard).
 #   BASE        (default eu) decompilation base: eu | us — EU = the port's
-#               default (natively multilingual); US = MOD variant (required
-#               with MOD=) and non-regression baseline
+#               default (natively multilingual); US = non-regression baseline.
+#               MOD= works on both bases (R5 item 3)
 
 set -euo pipefail
 
@@ -47,8 +47,8 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
 # Decompilation BASE (us|eu): EU = DEFAULT (S3, 2026-11-09) — native
-# multilingual base (arch/07 §0); US = patch wall + MOD variant
-# (BASE=us required with MOD) + non-regression reference.
+# multilingual base (arch/07 §0); US = patch wall + non-regression
+# reference. MOD= works on both bases (R5 item 3).
 # Overlays AND objects PER BASE: never mix .o files between bases.
 BASE="${BASE:-eu}"
 case "$BASE" in
@@ -90,20 +90,21 @@ MOD="${MOD:-}"
 MOD_PATCHES=""
 MOD_MACRO=""
 if [ -n "$MOD" ]; then
-    case "$MOD" in
-        plus_v1_1_6)
-            MOD_PATCHES="$REPO_ROOT/platform/common/port/patches_mod_plus.json"
-            MOD_MACRO="-DPORT_MOD_PLUS"
-            ;;
-        *)
-            echo "[x] Unknown MOD: $MOD (expected: plus_v1_1_6)" >&2
-            exit 1
-            ;;
-    esac
-    if [ "$BASE" != "us" ]; then
-        echo "[x] MOD=$MOD: variant not supported on BASE=$BASE (use BASE=us)" >&2
+    # Multi-mod convention (platform/tools/README_mod.md): a MOD=<name> needs
+    # platform/common/port/patches_mod_<name>.json + platform/tools/regions_<name>.toml;
+    # macro -DPORT_MOD_<first token, upper> (the C hooks live in the patch stack).
+    MOD_PATCHES="$REPO_ROOT/platform/common/port/patches_mod_${MOD}.json"
+    MOD_MACRO="-DPORT_MOD_${MOD%%_*}"
+    MOD_MACRO="${MOD_MACRO^^}"
+    if [ ! -f "$MOD_PATCHES" ] || [ ! -f "$REPO_ROOT/platform/tools/regions_${MOD}.toml" ]; then
+        echo "[x] MOD=$MOD: need patches_mod_${MOD}.json AND regions_${MOD}.toml (see platform/tools/README_mod.md)" >&2
         exit 1
     fi
+    # Gate: the mod must be a classified mod.* profile (rom_profiles verdict).
+    python3 "$REPO_ROOT/platform/tools/classify_ips.py" --gate "$MOD" || exit 1
+    # MOD works on both bases (R5 item 3): the variant patch stack carries no
+    # "eu" field (its patterns match both trees verbatim), the EU dex entries
+    # are synthesized by gen_mod_dex_eu.py, portrait anchors are identical.
 fi
 
 # --- Debug mode (lane D, docs/SESSION-D-KICKOFF.md) -------------------------
@@ -327,10 +328,13 @@ assemble_data() {
 
     mkdir -p "$OBJ/data" "$OBJ/sound"
 
-    # Mod variant : rom_1.s regenerated with the extra dex .incbin (F3).
+    # Mod variant : rom_1.s regenerated with the extra dex entries (F3) —
+    # base-aware (us = raw pack .incbin, eu = synthesized EU entries).
     local rom1="$DECOMP/data/rom_1.s"
     if [ -n "$MOD" ]; then
-        python3 "$REPO_ROOT/platform/tools/gen_mod_rom1.py" "$MOD"
+        python3 "$REPO_ROOT/platform/tools/gen_mod_rom1.py" "$MOD" "$BASE"
+        # PLUS asset overrides (R5): packs -> build/mod/overrides + .incbin repoints.
+        python3 "$REPO_ROOT/platform/tools/gen_mod_assets.py" "$MOD" "$BASE"
         rom1="$BUILD/mod/data/rom_1.s"
     fi
 

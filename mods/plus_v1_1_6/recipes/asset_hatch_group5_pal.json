@@ -1,0 +1,16 @@
+{
+ "path": "hatch_group5_pal.bin",
+ "region": "hatch_group5_pal",
+ "decomp": "graphics/mon_hatch_sprites/mon_hatch_group5_unused.gbapal.bin",
+ "offset": 1420144,
+ "size": 224,
+ "crc32": "9139c7f4",
+ "kind": "pal",
+ "anchors": {
+  "b": "graphics/mon_hatch_sprites/pichu_2_hatch.gbapal",
+  "c": "data/idle_board/replay_input_0.bin"
+ },
+ "expected_size": 416,
+ "block_gap": 224,
+ "mod_output_sha1": "edba55cdc84cd0d994762d61ed807f33946cd354"
+}

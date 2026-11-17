@@ -25,3 +25,16 @@ count  = 255
 stride = 768
 vanilla_start = 0x4C596C   # US block (pokepinballrs, mon_portraits.inc)
 vanilla_count = 210
+
+[mon_portraits_pals]
+# Portrait PALETTE block, same group folding: PLUS = 224 vanilla slots
+# (14 groups x 16 = 15 species + 1 shadow pal) with 5 modified
+# (question_mark + slots 207-210) + 48 new (45 new-species groups 14-16 + 3
+# shadow pals) = 272 slots = 17 groups x 16. End boundary: at
+# start+count*32 the content following the block in the USA ROM resumes
+# (anchor verified, not a plain zero-fill).
+start  = 0x3D7380
+count  = 272
+stride = 32
+vanilla_start = 0x39AB8C   # US block (pokepinballrs, mon_portraits_pals.inc)
+vanilla_count = 224

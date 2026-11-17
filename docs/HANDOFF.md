@@ -95,7 +95,8 @@
    arbre EU propre, agbcc copié depuis le décomp US (ignoré par son
    `.gitignore`).
 6. **S3 — build sur BASE=eu (2026-11-09) : l'EU est le DÉFAUT** :
-   `build.sh BASE=eu|us` (eu défaut ; **MOD= exige BASE=us**, garde dure) ;
+   `build.sh BASE=eu|us` (eu défaut ; les variants MOD tournent sur les deux
+   bases depuis R5 — cf. `platform/tools/README_mod.md`) ;
    overlay/objets par base + `-DPORT_BASE_EU`. Pile `patches.json`
    dual-tree (`--base`) : **26 sauts** (redirections lang_data + was-caught
    11 c = natifs EU) + **8 variants générés** (FrameHook + 7 parks monde,

@@ -111,7 +111,8 @@
    EU tree clean, agbcc copied from the US decomp (ignored by its
    `.gitignore`).
 6. **S3 — build on BASE=eu (2026-11-09): EU is the DEFAULT**:
-   `build.sh BASE=eu|us` (eu default; **MOD= requires BASE=us**, hard guard);
+   `build.sh BASE=eu|us` (eu default; MOD variants run on both bases since
+   R5 — see `platform/tools/README_mod.md`);
    overlays/objects per base + `-DPORT_BASE_EU`. Dual-tree
    `patches.json` stack (`--base`): **26 jumps** (lang_data redirections +
    was-caught 11 c = native EU) + **8 generated variants** (FrameHook + 7 world

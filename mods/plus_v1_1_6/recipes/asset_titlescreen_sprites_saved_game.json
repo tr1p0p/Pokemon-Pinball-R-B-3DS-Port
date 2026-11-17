@@ -1,0 +1,16 @@
+{
+ "path": "titlescreen_sprites_saved_game.bin",
+ "region": "titlescreen_sprites_saved_game",
+ "decomp": "graphics/titlescreen/sprites_saved_game.4bpp",
+ "offset": 1329720,
+ "size": 28672,
+ "crc32": "30968110",
+ "kind": "gfx",
+ "anchors": {
+  "b": "graphics/intro/scene9ballflight/ball_tail.4bpp",
+  "c": "graphics/titlescreen/sprites.gbapal"
+ },
+ "expected_size": 28672,
+ "block_gap": 92736,
+ "mod_output_sha1": "edba55cdc84cd0d994762d61ed807f33946cd354"
+}

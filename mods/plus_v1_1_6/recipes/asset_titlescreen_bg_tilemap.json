@@ -1,0 +1,16 @@
+{
+ "path": "titlescreen_bg_tilemap.bin",
+ "region": "titlescreen_bg_tilemap",
+ "decomp": "graphics/titlescreen/titlescreen_bg_tilemap.bin",
+ "offset": 1265688,
+ "size": 2048,
+ "crc32": "ab754dea",
+ "kind": "gfx",
+ "anchors": {
+  "b": "graphics/intro/scene9ballflight/ball_tail.4bpp",
+  "c": "graphics/titlescreen/sprites.gbapal"
+ },
+ "expected_size": 2048,
+ "block_gap": 92736,
+ "mod_output_sha1": "edba55cdc84cd0d994762d61ed807f33946cd354"
+}

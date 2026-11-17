@@ -18,6 +18,18 @@
    "new": "    /*0x74*/ u8 pokedexFlags[205]; // Port F3: vanilla-anchored SAVE (= NUM_SPECIES without PORT_MOD_PLUS) — struct Main layout locked (gba_ram.c)"
   }
  ],
+ "data/rom_2.s": [
+  {
+   "note": "F3b: portrait pointer tables -> 17 groups (PLUS): gMonPortraitGroupPals + gMonPortraitGroupGfx extended 14 -> 17 entries (groups 14, 15, 16 = the new PLUS species groups). Without this the runtime reads OOB on species >= 210.",
+   "old": "\t.4byte gMonPortraitsGroup13_Pals\n",
+   "new": "\t.4byte gMonPortraitsGroup13_Pals\n\t.4byte gMonPortraitsGroup14_Pals\n\t.4byte gMonPortraitsGroup15_Pals\n\t.4byte gMonPortraitsGroup16_Pals\n"
+  },
+  {
+   "note": "F3b: portrait pointer tables -> 17 groups (PLUS): gMonPortraitGroupGfx extended 14 -> 17 entries (groups 14, 15, 16 = the new PLUS species groups). Without this the runtime reads OOB on species >= 210.",
+   "old": "\t.4byte gMonPortraitsGroup13_Gfx\n",
+   "new": "\t.4byte gMonPortraitsGroup13_Gfx\n\t.4byte gMonPortraitsGroup14_Gfx\n\t.4byte gMonPortraitsGroup15_Gfx\n\t.4byte gMonPortraitsGroup16_Gfx\n"
+  }
+ ],
  "src/pokedex.c": [
   {
    "note": "F3: flag fill bounded to the vanilla save + zero-fill UNSEEN of the added species in mod variant (otherwise: OOB save + random states = portrait crash).",

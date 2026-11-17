@@ -204,10 +204,11 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / dé
   bugs d'affichage restants (dette `08`) et régressions éventuelles
   (captures + notes session). L'émulateur reste le banc de reproduction.
 - [ ] **Prochaine couche : mods/IPS** (`05` §7, consignée) — D
-  (data par contenu) = base-agnostique ; capacity/code = variants `eu` à
-  générer par pile (règle `MOD=` exige `BASE=us` tant que pas portés) ;
-  décision « pack mod text » (fallback = texte EN du mod) au premier mod
-  beta.
+  (data par contenu) = base-agnostique ; capacity/code : PLUS validé sur
+  les DEUX bases en R5 (dex EU synthétisé EN-partout par
+  `gen_mod_dex_eu.py`, garde levée, conventions dans
+  `platform/tools/README_mod.md`) ; reste = contrôles visuels + un futur
+  « pack mod text » par langue quand un mod livre du contenu non-EN.
 - [ ] **Lane 60fps** (`04` §6, étapes 0-3) : mesure sur board (sondes
   existantes), cuisson BG par bande, interpolation balle/caméra
   (prior art `Refs/pokepinballrsEU/pc/video.c`), tiers N3DS/O3DS.

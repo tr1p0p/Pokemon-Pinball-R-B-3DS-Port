@@ -1,0 +1,16 @@
+{
+ "path": "titlescreen_bg_gfx.bin",
+ "region": "titlescreen_bg_gfx",
+ "decomp": "graphics/titlescreen/titlescreen_bg.8bpp",
+ "offset": 1268248,
+ "size": 32768,
+ "crc32": "2d5b7123",
+ "kind": "gfx",
+ "anchors": {
+  "b": "graphics/intro/scene9ballflight/ball_tail.4bpp",
+  "c": "graphics/titlescreen/sprites.gbapal"
+ },
+ "expected_size": 32768,
+ "block_gap": 92736,
+ "mod_output_sha1": "edba55cdc84cd0d994762d61ed807f33946cd354"
+}

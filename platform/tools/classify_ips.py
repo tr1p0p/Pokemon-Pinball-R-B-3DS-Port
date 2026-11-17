@@ -141,10 +141,19 @@ def audit(name: str) -> None:
 
 def main() -> int:
     mods = sorted(load_profiles().get("mod", {}))
+    gate = "--gate" in sys.argv[1:]
     names = [a for a in sys.argv[1:] if not a.startswith("--")] or mods
     unknown = [n for n in names if n not in mods]
     if unknown:
         fail(f"unknown mod: {', '.join(unknown)} (available: {', '.join(mods)})")
+    if gate:
+        # build.sh gate: mod.* profile exists, carries a verdict, and its
+        # gates (base/patch/output sha1) apply — no measurements, fast.
+        prof = load_profiles()
+        for n in names:
+            if not prof["mod"][n].get("verdict"):
+                fail(f"{n}: no verdict in rom_profiles — audit first")
+        return 0
     for name in names:
         audit(name)
     return 0

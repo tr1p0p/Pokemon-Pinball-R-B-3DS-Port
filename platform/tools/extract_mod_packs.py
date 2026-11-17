@@ -9,7 +9,7 @@ anchored method (M3):
   mon_portraits.bin           full portrait block (vanilla moved +
                               modified + new), delimited by anchors
 
-Regions = frozen gates (plus_regions.toml, sha1 = mod output) REVALIDATED by
+Regions = frozen gates (regions_<mod>.toml, sha1 = mod output) REVALIDATED by
 content on every run: name decoding into glyphs, block boundaries via
 bit-exact anchoring — a shift of the mod's ROM = explicit error.
 
@@ -35,7 +35,9 @@ import apply_rom_patch
 from build_asset_index import find_all, index_assets
 from extract_dex_packs import load_encoding
 
-REGIONS = ROOT / "platform/tools/plus_regions.toml"
+# Convention (README_mod.md): regions file = platform/tools/regions_<mod>.toml.
+def regions_path(mod: str) -> Path:
+    return ROOT / f"platform/tools/regions_{mod}.toml"
 
 
 def name_glyphs_ok(entry: bytes, enc: dict[int, str], max_unknown: int = 2) -> bool:
@@ -50,10 +52,14 @@ def decode(words, enc: dict[int, str]) -> str:
 
 
 def load_regions(mod: str, output_sha1: str) -> dict:
-    with REGIONS.open("rb") as fh:
+    regions = regions_path(mod)
+    if not regions.is_file():
+        fail(f"{regions.name} missing — regions convention: "
+             f"platform/tools/regions_<mod>.toml")
+    with regions.open("rb") as fh:
         reg = tomllib.load(fh)
     if reg["mod"]["sha1"] != output_sha1:
-        fail(f"{REGIONS.name}: sha1 {reg['mod']['sha1']} != mod output "
+        fail(f"{regions.name}: sha1 {reg['mod']['sha1']} != mod output "
              f"{output_sha1}\n    (mod ROM changed → re-anchor the regions)")
     return reg
 
@@ -107,6 +113,30 @@ def extract(rom: bytes, reg: dict, out_dir: Path) -> list[dict]:
     print(f"  portraits   : {mn} × {mstride} B @0x{pb:X} ({len(blob)} B) — "
           f"{len(modified)} modified (idx {modified}), "
           f"{mn - m['vanilla_count']} new")
+
+    # ---- mon_portraits_pals: head = vanilla pal slot 0, tail = US post-block anchor
+    p = reg["mon_portraits_pals"]
+    pb, pstride, pcount = p["start"], p["stride"], p["count"]
+    if rom[pb:pb + pstride] != us[p["vanilla_start"]: p["vanilla_start"] + pstride]:
+        fail("mon_portraits_pals: head != vanilla pal slot 0 (bad anchor)")
+    us_after = us[p["vanilla_start"] + p["vanilla_count"] * p["stride"]:
+                  p["vanilla_start"] + p["vanilla_count"] * p["stride"] + 256]
+    if rom[pb + pcount * p["stride"]: pb + pcount * p["stride"] + 256] != us_after:
+        fail(f"mon_portraits_pals: boundary {pcount} != US post-block anchor")
+    modified_pals = [i for i in range(p["vanilla_count"])
+                     if rom[pb + i * p["stride"]: pb + (i + 1) * p["stride"]]
+                 != us[p["vanilla_start"] + i * p["stride"]: p["vanilla_start"] + (i + 1) * p["stride"]]]
+    if max(modified_pals, default=-1) >= p["vanilla_count"]:
+        fail("mon_portraits_pals: vanilla pal modified outside expected range")
+    pals_blob = rom[pb: pb + pcount * p["stride"]]
+    (out_dir / "mon_portraits_pals.bin").write_bytes(pals_blob)
+    files.append({"path": "mon_portraits_pals.bin", "region": "mon_portraits_pals",
+                  "offset": pb, "size": len(pals_blob), "stride": p["stride"],
+                  "count": pcount})
+    print(f"  portraits_pals: {pcount} × {p['stride']} B @0x{pb:X} ({len(pals_blob)} B) — "
+          f"{len(modified_pals)} modified (idx {modified_pals}), "
+          f"{pcount - p['vanilla_count']} new")
+
 
     for f in files:
         data = (out_dir / f["path"]).read_bytes()

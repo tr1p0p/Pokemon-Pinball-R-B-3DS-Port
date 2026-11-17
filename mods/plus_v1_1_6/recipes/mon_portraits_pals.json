@@ -1,0 +1,10 @@
+{
+ "path": "mon_portraits_pals.bin",
+ "region": "mon_portraits_pals",
+ "offset": 4027264,
+ "size": 8704,
+ "stride": 32,
+ "count": 272,
+ "crc32": "d3ef1604",
+ "mod_output_sha1": "edba55cdc84cd0d994762d61ed807f33946cd354"
+}

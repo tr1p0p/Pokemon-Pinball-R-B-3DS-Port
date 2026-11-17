@@ -1,0 +1,119 @@
+# PLUS v1.1.6 — mod-MODIFIED assets, anchored B/C gap method (doc 05 §5, layer D).
+#
+# The 13 decomp assets the PLUS v1.1.6 IPS mod modifies are NOT bit-identical to
+# the pinned decomp content, so a plain byte-search for the decomp file fails.
+# Each block of modified files is recovered between two assets that ARE still
+# bit-identical in the mod ROM:
+#   B = decomp asset ending right before the modified block,
+#   C = decomp asset starting right after it,
+#   slice = rom[B_end : C_start]  (expected = sum of the decomp file sizes + .space pads)
+# The per-asset window below is carved out of that gap at plus_offset/plus_size
+# (measured 2026-11-17 on the sha1-gated mod ROM, anchors unique or resolved by
+# the pair rule in extract_mod_assets.py).
+#
+# Gate = the PLUS mod's OUTPUT sha1 (rom_profiles.toml [mod.plus_v1_1_6]):
+# verified against rom_profiles.toml on every run of extract_mod_assets.py.
+#
+# Covered elsewhere (NOT here): pokedex_entries_extra (dex_extra pack),
+# mon_portraits 255x768 block (portraits 205-210 incl. question_mark),
+# mon_portraits_pals 272x32 block (pal slots 218-222).
+
+[mod]
+sha1 = "edba55cdc84cd0d994762d61ed807f33946cd354"
+
+# ---- block: data/rom_1.s gPokedexBackground_Pals → gPokedexTextGlyphs_Gfx ----
+# B_end 0x9DCB8, C 0xA4AD8, measured gap 28192 = 512 + 27648 + 0x20 pad.
+
+[[assets]]
+name = "pokedex_sprites_pal"
+decomp_path = "graphics/pokedex/sprites.gbapal"
+kind = "pal"
+b_anchor = "graphics/pokedex/bg.gbapal"
+c_anchor = "graphics/pokedex/text_glyphs.4bpp"
+plus_offset = 0x9DCB8
+plus_size = 512
+expected_size = 512
+
+[[assets]]
+name = "pokedex_sprites_gfx"
+decomp_path = "graphics/pokedex/sprites.4bpp"
+kind = "gfx"
+b_anchor = "graphics/pokedex/bg.gbapal"
+c_anchor = "graphics/pokedex/text_glyphs.4bpp"
+plus_offset = 0x9DEB8
+plus_size = 27648
+expected_size = 27648
+# sprites_sprites_medal_top.4bpp (also modified) is a build segment embedded at
+# sprites.4bpp[0x4580:0x46E0] — covered by this pack, not incbin'd on its own.
+
+# ---- block: data/graphics/titlescreen.inc (included by data/rom_1.s:627) ----
+# B_end 0x135018, C 0x14BA58, measured gap 92736 = files 92672 + 2 x 0x20 pad.
+
+[[assets]]
+name = "titlescreen_bg_tilemap"
+decomp_path = "graphics/titlescreen/titlescreen_bg_tilemap.bin"
+kind = "gfx"
+b_anchor = "graphics/intro/scene9ballflight/ball_tail.4bpp"
+c_anchor = "graphics/titlescreen/sprites.gbapal"
+plus_offset = 0x135018
+plus_size = 2048
+expected_size = 2048
+
+[[assets]]
+name = "titlescreen_bg_pal"
+decomp_path = "graphics/titlescreen/titlescreen_bg.gbapal"
+kind = "pal"
+b_anchor = "graphics/intro/scene9ballflight/ball_tail.4bpp"
+c_anchor = "graphics/titlescreen/sprites.gbapal"
+plus_offset = 0x135818
+plus_size = 512
+expected_size = 512
+
+[[assets]]
+name = "titlescreen_bg_gfx"
+decomp_path = "graphics/titlescreen/titlescreen_bg.8bpp"
+kind = "gfx"
+b_anchor = "graphics/intro/scene9ballflight/ball_tail.4bpp"
+c_anchor = "graphics/titlescreen/sprites.gbapal"
+plus_offset = 0x135A18
+plus_size = 32768
+expected_size = 32768
+
+[[assets]]
+name = "titlescreen_sprites_no_saved_game"
+decomp_path = "graphics/titlescreen/sprites_no_saved_game.4bpp"
+kind = "gfx"
+b_anchor = "graphics/intro/scene9ballflight/ball_tail.4bpp"
+c_anchor = "graphics/titlescreen/sprites.gbapal"
+plus_offset = 0x13DA18
+plus_size = 28672
+expected_size = 28672
+
+[[assets]]
+name = "titlescreen_sprites_saved_game"
+decomp_path = "graphics/titlescreen/sprites_saved_game.4bpp"
+kind = "gfx"
+b_anchor = "graphics/intro/scene9ballflight/ball_tail.4bpp"
+c_anchor = "graphics/titlescreen/sprites.gbapal"
+plus_offset = 0x144A38
+plus_size = 28672
+expected_size = 28672
+
+# ---- block: data/graphics/mon_hatch_sprites_pals.inc (rom_1.s:813) group5 ----
+# B_end 0x15AB70, C 0x15AC50, measured gap 224 but the decomp file is 416 B:
+# the mod's whole hatch-pals section is 2880 B vs 3072 in vanilla/US, groups
+# 0-4 bit-identical, only group5's tail slot shortened (416 → 224, content
+# fully rewritten). Declared as size_mismatch; the pack stores the 224 B the
+# mod actually holds in that slot (a 416 B window would swallow either the
+# unchanged horsea/bagon/pichu_2 pals or replay_input_0).
+
+[[assets]]
+name = "hatch_group5_pal"
+decomp_path = "graphics/mon_hatch_sprites/mon_hatch_group5_unused.gbapal.bin"
+kind = "pal"
+b_anchor = "graphics/mon_hatch_sprites/pichu_2_hatch.gbapal"
+c_anchor = "data/idle_board/replay_input_0.bin"
+plus_offset = 0x15AB70
+plus_size = 224
+expected_size = 416
+size_mismatch = true

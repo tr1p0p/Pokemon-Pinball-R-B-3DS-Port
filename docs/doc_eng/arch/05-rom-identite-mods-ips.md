@@ -267,8 +267,13 @@ Three mechanisms to arbitrate before the mods campaign:
 2. **Capacity/code (F3/F4)** — written today against the **US text**
    (`patches_mod_plus.json`): each mod stack will have to gain its **`eu`
    variants** (mechanism proven by S3: jumps + generated variants, `patches.json`
-   dual-tree). Until then, rule kept: **`MOD=` requires `BASE=us`** (hard
-   guard in `build.sh`). The patch wall is now complete on both
+   dual-tree). **R5 (2026-11-17): the PLUS stack runs on BOTH bases** — its
+   patterns match the two trees verbatim (EU: 162 applied / 26 skipped /
+   0 failures), the EU dex entries are synthesized by `gen_mod_dex_eu.py`
+   (EN text in every language slot) and the portrait anchors are identical;
+   the `MOD= requires BASE=us` guard is **lifted** (`build.sh`, plus the
+   `regions_<mod>.toml` / `patches_mod_<mod>.json` / `classify_ips.py --gate`
+   conventions — `platform/tools/README_mod.md`). The patch wall is now complete on both
    bases (S3: 135+8 on EU) → the S/R1 path (boards, mod code) can
    target either; the mods' functional diffs remain computed
    against US (the scene's common reference, cf. 215 bit-identical fct).
@@ -281,7 +286,13 @@ Three mechanisms to arbitrate before the mods campaign:
      the mod;
    - **b) simple 1.0**: mod variant = `BASE=us` (pure EN, zero work),
      the multilingual EU stays the vanilla variant.
-   Decision to be made at the first beta mod (probably b), not before.
+   **Decision taken at the first beta mod (PLUS, R5 2026-11-17): a's
+   fallback, at data level** — `gen_mod_dex_eu.py` synthesizes the mod's EU
+   entries with the EN text duplicated into every language slot (no loader
+   re-enabled, no translation); the PLUS title art is applied to all 5 EU
+   language variants for the same reason. Option b is dead: `BASE=eu MOD=`
+   builds and boots. A real per-language "mod text pack" (option a proper)
+   supersedes this when a mod ships non-EN content.
 
 **Scope of this doc**: identity + IPS + taxonomy + mods. The data layer
 (ops, CRC, ABI): `06`. EU extraction: `07`.
