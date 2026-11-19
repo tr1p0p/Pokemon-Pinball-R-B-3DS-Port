@@ -1,11 +1,38 @@
 # TODO — suivi de session
 
 **Session courante** : **roadmap D ✅ → R1 → R4 → R2 →R3→R5→R6→R7** — kickoffs prêts : `docs/SESSION-D-KICKOFF.md` + `docs/SESSION-R{1,4,2,3,5,6,7}-KICKOFF.md` (une session neuve par lane ; D = outil transversal, ordre dans `arch/11`)
-**Dernière mise à jour** : 2026-11-19 (R5, passe de vérification au boot : title PLUS corrigé ×2, stride dex + désynchronisation corrigés, écran de langue au boot supprimé, régression EU verte → reste = décisions F4 + Option A / mod-function-layer ; antérieur : 2026-11-15 bloc **R3 2e passe**, 2026-11-14 R2 partie 3 + R3 1re passe, 2026-11-13 R2 partie 2, 2026-11-09 lane D + S3 + beta)
+**Dernière mise à jour** : 2026-11-19 (**harnais de debug LOTUS intégré** : MCP câblé + `-g1` line tables + card `pinball` ensemencée → `docs/LOTUS.md`) · même jour antérieur : R5, passe de vérification au boot : title PLUS corrigé ×2, stride dex + désynchronisation corrigés, écran de langue au boot supprimé, régression EU verte → reste = décisions F4 + Option A / mod-function-layer ; antérieur : 2026-11-15 bloc **R3 2e passe**, 2026-11-14 R2 partie 3 + R3 1re passe, 2026-11-13 R2 partie 2, 2026-11-09 lane D + S3 + beta)
 
 Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / décision requise
 
 ---
+
+## Session 2026-11-19 (2) — **harnais de debug LOTUS intégré** ✅
+
+> Référence : **`docs/LOTUS.md`** (miroir EN `docs/doc_eng/LOTUS.md`) · split de
+> capacités probe live → mémoires #44/#46 · HANDOFF §8.
+
+- [x] **MCP câblé** (`platform/tools/lotus_mcp.sh` + section `mcp` dans
+  `~/.config/opencode/opencode.json`) : les 23 `tools.lotus.*` natifs dans
+  chaque session — GDB (`lotus_gdb` loopback + `target remote`), sondes
+  (`perf`/`logs`/`events`/`backtrace`/`state_hash`), `load_symbols` +
+  `symbolize`, `run_until` (pause au frame exact), `lotus_capture` (2 écrans en
+  artefacts). Smoke E2E vérifié après câblage.
+- [x] **`-g1` dans `CFLAGS_COMMON`** (`platform/tools/build.sh`) : les frames du
+  port résolvent file:line (était `??:?` — le DWARF de libctru masquait le
+  trou). `DEBUG=1 build.sh all` frais vert, ELF 12M / 3DSX 9,8M.
+- [x] **Card `pinball` ensemencée** (`pinball.cfg` + `pinball_debug.cfg` + `.sav`
+  EU copiés dans le `sdmc/3ds/` de la card) — sans eux les warps sont
+  silencieusement ignorés (mémoire #2).
+- [x] `.gitignore` : `platform/tools/{*.AppImage,lotus/,lotus-data/}`.
+- **Épinglé** : les artefacts `.bgra` sont en réalité **RGBA** (ordre des canaux
+  à re-calquer sur une golden frame avant tout `frame_hash`).
+- [ ] **Non adopté volontairement** : scénarios/matrix/fork/rewind/movie,
+  `gpu_draws` (réserve : armer `gpu_configure` avant de jouer). Non testés :
+  `surface` (adresse FB connue requise), `disassemble` (besoin `llvm-objdump`).
+- [ ] **Règle de recoupement** : workers LOTUS = builds upstream à pins figés,
+  pas notre `azahar.appimage` (mémoire #46) — recouper chaque constat LOTUS
+  chez nous avant de le croire ; validation visuelle = utilisateur (règle #16).
 
 ## Session 2026-11-19 — lane **R5 : vérification au boot de PLUS** ✅ (title + dex corrigés ; US MOD 191/0/0 · 77/77, régression EU 146/27/0 · 78/78)
 

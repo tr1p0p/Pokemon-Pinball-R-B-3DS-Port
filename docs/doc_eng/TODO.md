@@ -1,11 +1,38 @@
 # TODO — session tracking
 
 **Current session**: **roadmap D ✅ → R1 → R4 → R2 →R3→R5→R6→R7** — kickoffs ready: `docs/SESSION-D-KICKOFF.md` + `docs/SESSION-R{1,4,2,3,5,6,7}-KICKOFF.md` (one fresh session per lane; D = cross-cutting tool, order in `arch/11`)
-**Last updated**: 2026-11-19 (R5 boot-verification round: PLUS title fixed ×2, dex stride + desync fixed, boot language screen removed, EU regression green → remaining = F4 + Option A / mod-function-layer decisions)
+**Last updated**: 2026-11-19 (**LOTUS debug harness integrated**: MCP wired + `-g1` line tables + card `pinball` seeded → `docs/doc_eng/LOTUS.md`) · earlier same day: R5 boot-verification round: PLUS title fixed ×2, dex stride + desync fixed, boot language screen removed, EU regression green → remaining = F4 + Option A / mod-function-layer decisions
 
 Legend: `[ ]` to do · `[~]` in progress · `[x]` done · `[!]` blocked / decision needed
 
 ---
+
+## Session 2026-11-19 (2) — **LOTUS debug harness integrated** ✅
+
+> Reference: **`docs/doc_eng/LOTUS.md`** (FR `docs/LOTUS.md`) · capability split
+> live-probed → memories #44/#46 · HANDOFF §8.
+
+- [x] **MCP wired** (`platform/tools/lotus_mcp.sh` + section `mcp` in
+  `~/.config/opencode/opencode.json`): the 23 `tools.lotus.*` are native in
+  every session — GDB (`lotus_gdb` loopback + `target remote`), probes
+  (`perf`/`logs`/`events`/`backtrace`/`state_hash`), `load_symbols` +
+  `symbolize`, `run_until` (exact-frame pause), `lotus_capture` (both screens
+  as artifacts). E2E smoke verified after wiring.
+- [x] **`-g1` in `CFLAGS_COMMON`** (`platform/tools/build.sh`): port frames
+  resolve file:line (was `??:?` — libctru's own DWARF masked the gap).
+  Fresh `DEBUG=1 build.sh all` green, ELF 12M / 3DSX 9,8M.
+- [x] **Card `pinball` seeded** (`pinball.cfg` + `pinball_debug.cfg` + EU
+  `.sav` copied into the card's `sdmc/3ds/`) — warp keys otherwise silently
+  ignored (memory #2).
+- [x] `.gitignore`: `platform/tools/{*.AppImage,lotus/,lotus-data/}`.
+- **Pinned**: the `.bgra` capture artifacts are really **RGBA** (channel order
+  to re-pin on a golden frame before any `frame_hash` regression).
+- [ ] **Not adopted on purpose**: scenarios/matrix/fork/rewind/movie,
+  `gpu_draws` (reserve: arm `gpu_configure` before play). Untested: `surface`
+  (needs a known FB address), `disassemble` (needs `llvm-objdump`).
+- [ ] **Cross-check rule**: LOTUS workers are upstream builds at fixed pins,
+  not our `azahar.appimage` (memory #46) — recoup every LOTUS diagnosis in our
+  own emulator before trusting it; visual verdicts stay with the user (rule #16).
 
 ## Session 2026-11-19 — lane **R5: PLUS boot-verification round** ✅ (title + dex fixed; US MOD 191/0/0 · 77/77, EU regression 146/27/0 · 78/78)
 

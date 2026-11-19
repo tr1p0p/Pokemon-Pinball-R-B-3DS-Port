@@ -19,6 +19,11 @@ __pycache__/
 # Tools built in place
 platform/tools/bin/
 
+# LOTUS debug harness: 48 MB AppImage, its 169 MB extraction and session data
+platform/tools/*.AppImage
+platform/tools/lotus/
+platform/tools/lotus-data/
+
 # External references (nested git repos) — visible to prompts,
 # not versioned here: the project has not been pushed yet (user's choice).
 #Refs/

@@ -173,7 +173,10 @@ ARCH_AS="-march=armv6k"
 # trainer.c and the patches_debug.json main.c inserts).
 # ${BASE_MACRO} : empty on us base, -DPORT_BASE_EU on eu base (struct Main
 # layout +4 → spriteGroups assert at 0x2FC, gba_ram.c).
-CFLAGS_COMMON="-std=gnu11 -O3 -ffunction-sections -fdata-sections \
+# -g1 : line tables only, so addr2line / gdb / LOTUS resolve file:line for OUR
+# objects. libctru.a ships its own DWARF, so without it only prebuilt library
+# frames resolve and every port frame prints ??:? (measured 2026-11-19).
+CFLAGS_COMMON="-std=gnu11 -O3 -g1 -ffunction-sections -fdata-sections \
 -fno-strict-aliasing -fno-strict-overflow -mword-relocations -w ${MOD_MACRO} ${DEBUG_MACRO} ${BASE_MACRO}"
 
 log()  { printf '\033[1;36m==>\033[0m %s\n' "$*"; }

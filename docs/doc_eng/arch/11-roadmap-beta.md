@@ -71,4 +71,8 @@ prerequisites delivered — refresh it if reality has diverged).
 - ArcTan2 with exact BIOS rounding conditions the ball speed cap
   (JVPPB `bios.c`) — our `gba_bios.c` to check on this point (R4);
 - our perf probes + GDB :34567 stub remain the measuring bench; re-measure on
-  board after R1.
+  board after R1. **LOTUS added 2026-11-19** (`docs/doc_eng/LOTUS.md`): the same
+  probes (perf/logs/events/backtrace/state_hash), exact-frame `run_until`,
+  screen captures and an RSP gdb server are now MCP tools in every session —
+  on upstream workers (memory #46), `azahar_debug.sh` stays our harness on our
+  own emulator.

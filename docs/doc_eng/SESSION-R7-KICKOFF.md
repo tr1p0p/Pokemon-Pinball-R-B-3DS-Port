@@ -41,6 +41,11 @@ becomes possible, the player gets a doc, parity is measured.
 3. 3DS lifecycle: `aptHook` ONSUSPEND/ONSLEEP/ONEXIT (emerald model
    `3ds_platform.c:24-45` — not wired on our side, optional but useful for
    P1); save checksum/signature: the game re-validates it itself (save.c).
+   **Debug harness (added 2026-11-19)**: `docs/doc_eng/LOTUS.md` — the LOTUS
+   MCP tools (logs/events/perf/backtrace/state_hash, `run_until`, captures,
+   `lotus_gdb`) are live in every session; for P1 the atomic `.tmp`+rename
+   write and the `gPortSramGuard` check can be probed through
+   `lotus_debug {read_memory}` / gdb without attaching our old stub.
 
 ### R7 specification (internal order)
 

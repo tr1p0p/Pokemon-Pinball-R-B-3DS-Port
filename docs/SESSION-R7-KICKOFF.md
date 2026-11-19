@@ -41,6 +41,11 @@ session exécute la **lane R7 — pérennité & 1.0** (`docs/arch/
 3. Lifecycle 3DS : `aptHook` ONSUSPEND/ONSLEEP/ONEXIT (modèle emerald
    `3ds_platform.c:24-45` — non câblé chez nous, optionnel mais utile à
    P1) ; checksum/signature du save : le jeu re-valide lui-même (save.c).
+   **Harnais de debug (ajouté 2026-11-19)** : `docs/LOTUS.md` — les outils MCP
+   LOTUS (logs/events/perf/backtrace/state_hash, `run_until`, captures,
+   `lotus_gdb`) sont actifs dans chaque session ; pour P1 l'écriture atomique
+   `.tmp`+rename et le contrôle `gPortSramGuard` se sondent via
+   `lotus_debug {read_memory}` / gdb sans attacher notre vieux stub.
 
 ### Spécification R7 (ordre interne)
 

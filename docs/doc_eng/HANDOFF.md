@@ -332,3 +332,27 @@ until a valid `.sav` is loaded.
   (MOD ⇒ `BASE=us` only, recommended) + the **mod-function-layer**
   (hooks + `mod_config.h` + surface gate, `README_mod.md`). Full record:
   `docs/TODO.md` block 2026-11-19.
+
+## 8. LOTUS debug harness integrated — 2026-11-19
+
+Full reference: **`docs/doc_eng/LOTUS.md`** (FR mirror `docs/LOTUS.md`).
+
+- [x] **MCP wired**: `platform/tools/lotus_mcp.sh` (regenerates
+  `lotus-data/host.json` = CITnLO worker + assets `pinball`/`elf` + card
+  storage) registered in `~/.config/opencode/opencode.json` → the 23
+  `tools.lotus.*` are native in every session (E2E smoke: load → 600 frames →
+  perf → load_symbols → 2 captures → stop).
+- [x] **`-g1` in `CFLAGS_COMMON`** (`platform/tools/build.sh`): our frames now
+  resolve file:line (`0x18e158` → `gpu_render_3ds.c:543`); verified with a
+  fresh `DEBUG=1 build.sh all` (ELF 12M / 3DSX 9,8M, no size blow-up).
+- [x] **Card `pinball` seeded** with `pinball.cfg`, `pinball_debug.cfg` and the
+  EU `.sav` copied from `~/.local/share/azahar-emu/sdmc/3ds/` — without them
+  the warp keys are silently ignored (memory #2).
+- [x] `.gitignore`: `platform/tools/{*.AppImage,lotus/,lotus-data/}`.
+- **Gotchas** (details in LOTUS.md): `.bgra` artifacts are really **RGBA**
+  (pin on a golden frame before any frame_hash); `lotus_gdb` lease is
+  exclusive; `gpu_draws` needs `gpu_configure` armed before play; `disassemble`
+  needs `llvm-objdump` (absent → gdb `x/i`); LOTUS workers = upstream builds,
+  not our appimage (memory #46) — cross-check before trusting.
+- **Not adopted**: scenarios/matrix/fork/rewind/movie, `gpu_draws` (reserve).
+  `azahar_debug.sh` + `screenshot.sh` unchanged.

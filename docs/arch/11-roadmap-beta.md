@@ -71,4 +71,8 @@ prérequis livrés — le rafraîchir si la réalité a divergé).
 - ArcTan2 au rounding exact du BIOS conditionne le cap de vitesse de balle
   (JVPPB `bios.c`) — notre `gba_bios.c` à vérifier sur ce point (R4) ;
 - nos probes perf + stub GDB :34567 restent le banc de mesure ; re-mesurer sur
-  board après R1.
+  board après R1. **LOTUS ajouté le 2026-11-19** (`docs/LOTUS.md`) : mêmes
+  sondes (perf/logs/events/backtrace/state_hash), `run_until` au frame exact,
+  captures écran et serveur gdb RSP désormais disponibles en outils MCP dans
+  chaque session — sur workers upstream (mémoire #46) ; `azahar_debug.sh`
+  reste notre harnais sur notre émulateur.
