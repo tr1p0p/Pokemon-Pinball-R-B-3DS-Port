@@ -289,3 +289,36 @@ tant qu'aucune `.sav` valide n'est chargée.
 - `gSpeciesInfo` ne couvre que les 205 espèces (les espèces bonus/œufs n'ont
   pas de noms dans cette table, comme en vanilla).
 - Boards (B1-B3), perf 60 FPS, mods PLUS/DX : voir handoff 2026-10-30/31.
+
+## 7. Passe de vérification au boot R5 — 2026-11-19 (PLUS sur US MOD)
+
+- **title corrigé — 2 causes racines en présentation** (les données étaient
+  byte-perfect depuis le début, prouvé par des dumps gdb en direct + rendus
+  offline) : `lvRender` a reçu un flag `backdrop` pour la capture du fill
+  (l'index 0 du BG doit se composer sur `pal[0]`, pas en alpha-0 → bandes
+  plein écran), et le `fillUnder=1` de la logo piece est gated
+  `PORT_MOD_PLUS` (cadre noir). Œil : title ✅.
+- **Écran de langue au boot supprimé** (consigne utilisateur) : `main_3ds.c`
+  appelle `Port_LangDataLoad(LANG_EN)` directement — US = EN-only, les lang
+  packs romfs ne peuvent plus écraser les assets du mod. `LangSelect_Run`
+  débranché, conservé.
+- **Correctifs dex** : `PokedexEntry` US forcé `aligned(4)` +
+  `_Static_assert` (`patches.json`, `eu: skip`) — GCC dimensionnait 0x23A
+  contre 0x23C dans la ROM → dérive de 2 octets/entrée → les rangées US
+  affichaient `000` ; `NUM_BONUS_SPECIES` épinglé à la formule
+  indépendante de la base (pile mod + assert) — `SPECIES_NONE` 205→249 en
+  avait fait 48, cassant l'invariant du scroll-wrap de exactement 44 (la
+  désynchronisation rapportée par les yeux). Œil : chiffres ✅
+  header=curseur ✅. Correctif bottom-up du tiroir commité aussi — œil sur
+  le texte du tiroir toujours en attente (il faut une save CAUGHT).
+- **Dex « numéros dupliqués » (894/895, extras 001–009) = le design propre
+  du mod**, présent dans la ROM du mod elle-même ; `.dexNum` est
+  affichage seul.
+- **Builds** : US MOD `191/0/0 · 77/77` · régression EU vanilla
+  `146/27/0 · 78/78`.
+- **Ensuite** : F4 (un-anchor de la save + extension `gSpeciesInfo`) =
+  l'intégration mod restante (tirets-par-conception jusque-là) ; décisions
+  ouvertes : **Option A** (MOD ⇒ `BASE=us` seulement, recommandé) + la
+  **mod-function-layer** (hooks + `mod_config.h` + gate de surface,
+  `README_mod.md`). Enregistrement complet : bloc `docs/TODO.md`
+  2026-11-19.

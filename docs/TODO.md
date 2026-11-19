@@ -1,9 +1,69 @@
 # TODO — suivi de session
 
 **Session courante** : **roadmap D ✅ → R1 → R4 → R2 →R3→R5→R6→R7** — kickoffs prêts : `docs/SESSION-D-KICKOFF.md` + `docs/SESSION-R{1,4,2,3,5,6,7}-KICKOFF.md` (une session neuve par lane ; D = outil transversal, ordre dans `arch/11`)
-**Dernière mise à jour** : 2026-11-15 (bloc **R3 2e passe** ci-dessous ; antérieur : 2026-11-14 R2 partie 3 + R3 1re passe, 2026-11-13 R2 partie 2, 2026-11-09 lane D + S3 + beta)
+**Dernière mise à jour** : 2026-11-19 (R5, passe de vérification au boot : title PLUS corrigé ×2, stride dex + désynchronisation corrigés, écran de langue au boot supprimé, régression EU verte → reste = décisions F4 + Option A / mod-function-layer ; antérieur : 2026-11-15 bloc **R3 2e passe**, 2026-11-14 R2 partie 3 + R3 1re passe, 2026-11-13 R2 partie 2, 2026-11-09 lane D + S3 + beta)
 
 Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / décision requise
+
+---
+
+## Session 2026-11-19 — lane **R5 : vérification au boot de PLUS** ✅ (title + dex corrigés ; US MOD 191/0/0 · 77/77, régression EU 146/27/0 · 78/78)
+
+> Mené par du probing gdb Azahar en direct (stub 127.0.0.1:34567) + de la
+> forensique offline de bytes (dumps ELF/ROM, décodage Morton des textures,
+> diffs pack-vs-écran). Les données ont d'abord été prouvées byte-perfect de
+> bout en bout ; les 2 bugs du title étaient dans la couche de présentation.
+
+- [x] **title screen — 2 causes racines, toutes deux en présentation** :
+  1. `layout_engine_3ds.c` `lvFill` capturait le fill avec le backdrop supprimé
+     → palette BG **index 0** (le décode atlas le met à zéro, convention OBJ ;
+     sémantique correcte des couches : idx 0 passe à ce qui est derrière)
+     se retrouvait en alpha-0 par-dessus la cible noire du fill → **bandes
+     noires plein écran** (PLUS tuile 0 = blanc via idx 0 ; vanilla tuile 0
+     utilise des gris ≥8 → jamais atteint). `lvRender` a reçu un flag
+     `backdrop` : la capture du fill composite le backdrop (sémantique GBA),
+     les pièces gardent 0.
+  2. `title_layout_3ds.c` logo piece `fillUnder=0` → rect noir sous la pièce ;
+     les lignes idx-0 de la source de la pièce sont transparentes → **cadre
+     noir autour de la bande du logo**. `fillUnder=1` est gated
+     `PORT_MOD_PLUS` (vanilla pixel-identique).
+- [x] **Écran de langue au boot supprimé** (`main_3ds.c`, consigne utilisateur)
+  : `Port_LangDataLoad(LANG_EN)` directement — les builds US sont EN-only et
+  les builds mod doivent garder leurs assets embarqués (les lang packs romfs
+  ne doivent jamais les écraser). `LangSelect_Run` reste dans l'arbre,
+  débranché.
+- [x] **Correctif de stride `PokedexEntry` US** (`patches.json`,
+  `"eu": "skip"` + `_Static_assert`) : GCC dimensionnait la struct à 0x23A
+  contre 0x23C dans la ROM (`dex.inc` `.align 2` pad chaque entrée à 4) →
+  dérive de 2 octets/entrée → les rangées de liste US affichaient `000` dès
+  l'entrée 1 (le disasm gdb a prouvé la multiplication par la stride 570).
+- [x] **Correctif de désynchronisation de la liste dex** (pile mod +
+  `_Static_assert`) : `NUM_BONUS_SPECIES = SPECIES_NONE − SPECIES_CHIKORITA`
+  est silencieusement devenu **48** quand le mod a monté `SPECIES_NONE` à 249
+  → le wrap de scroll cassait `selected = position + cursorOffset` de
+  exactement **44** (correspond au rapport des yeux). Épinglé à la formule
+  indépendante de la base (= 4).
+- [x] **Validé à l'œil** : title ✅ (panneau blanc + logo + menu + PRESS
+  START), header = curseur ✅, chiffres rendus ✅. Chiffres dex atypiques
+  (894/895, extras 001–009) = **le design propre du mod** — la ROM du mod
+  duplique elle-même les numéros dex (bloc vanilla byte-identique + les
+  extras portent les numéros nationaux) ; `.dexNum` n'a que 2 consommateurs
+  d'affichage, aucun mapping inverse n'existe.
+- [~] **Correctif bottom-up du tiroir dex** (le rewrite de
+  `pokedex_layout_3ds.c` de la session précédente) est dans l'arbre et dans
+  chaque build — **œil encore en attente pour le texte du tiroir lui-même** :
+  une sauvegarde neuve est toute UNSEEN, le tiroir ne montre donc rien
+  légitimement ; il faut une sauvegarde avec une espèce CAUGHT.
+- [ ] **F4 = l'intégration « mod » restante** (ce qui a encore l'air non
+  intégré) : un-anchor de la sauvegarde (`pokedexFlags[205]` dans le
+  `struct Main` layout-locked) + extension `gSpeciesInfo` → noms / portraits
+  / cris / persistance des espèces du mod. Jusqu'à F4 : UNSEEN forcé =
+  tirets partout, par conception (commentaire de la pile).
+- [ ] **Décisions ouvertes reportées** : Option A (**MOD ⇒ `BASE=us`
+  seulement**, recommandé — les mods sont US-natifs, mémoire #39 ; EU MOD =
+  parké/expérimental) et la **mod-function-layer** (édits de comportement →
+  hooks `Port_*` d'une ligne + `mod_config.h` + gate de surface touchant le
+  décomp, per `platform/tools/README_mod.md`).
 
 ---
 
@@ -36,7 +96,11 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / dé
   **deuxième** décodeur GBA, cause du fond noir) supprimé → `dexRender()`
   **dans** la frame, 6 cibles VRAM 256×128, replay conservée dans le hook.
   **9 rangées au lieu de 5 = objectif « pleine hauteur » atteint.**
-- [~] **R3d reste** : descriptions du tiroir absentes · portraits de rangée
+- [~] **R3d reste** : texte du tiroir — **correctif dans l'arbre depuis le
+  2026-11-19** (commité avec la passe de vérification R5) ; **œil en attente
+  pour le texte lui-même** : une sauvegarde toute UNSEEN n'affiche aucun texte
+  de tiroir par conception, vérifier sur une sauvegarde avec une espèce
+  CAUGHT · portraits de rangée
   non branchés (`dexDecodePortrait` existe ; référence : `DEX_PORTRAIT_X 178`)
   · déplacer `START:TRANSMISSION` + médaille en bas à gauche (la référence
   les **masque** simplement).
