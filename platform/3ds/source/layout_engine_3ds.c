@@ -75,7 +75,7 @@ static bool lvTargets(const LvLayout *l)
  * shift the image (the fill takes its region at the origin of its target).
  */
 static void lvRender(C3D_RenderTarget *tgt, unsigned mask, int bgX,
-                     float ox, float oy)
+                     float ox, float oy, int backdrop)
 {
     u16 *io = (u16 *)gIoMem;
     u16 savedDispcnt = io[0];
@@ -89,7 +89,14 @@ static void lvRender(C3D_RenderTarget *tgt, unsigned mask, int bgX,
     }
     /* DISPCNT bits 8-12 = BG0..BG3 + OBJ: we keep everything else. */
     io[0] = (u16)((savedDispcnt & ~(u16)0x1F00u) | ((mask & 0x1Fu) << 8));
-    gPortSceneBackdrop = 0;
+    /* backdrop = 1 for the fill capture: the GBA composites BG layers over
+     * the backdrop, so BG palette index 0 must come out as pal[0] (opaque),
+     * not alpha 0 — the atlas decode zeroes index 0 (OBJ convention), and
+     * without the backdrop rect those pixels land transparent over the
+     * fill's black target = black stripes (PLUS title: tile 0 is white
+     * via index 0). Pieces keep 0: their empty pixels must show the fill
+     * below (fillUnder). */
+    gPortSceneBackdrop = backdrop ? 1 : 0;
     C2D_TargetClear(tgt, 0);
     C2D_SceneBegin(tgt);
     GpuRender_DrawScene(-1, LV_SCREEN_H, LV_SCREEN_W, 1.0f, 1.0f, ox, oy, 0);
@@ -221,7 +228,7 @@ static void lvFill(const LvLayout *l, C3D_RenderTarget *top, C3D_RenderTarget *b
     /* The screen region (fillX,fillY) is brought to the origin of the
      * target: the game's scroll is already in it (ppu.c L719 composes hofs + fillX). */
     lvRender(sFill, 1u << (l->fillBg & 7), 0,
-             -(float)l->fillX, -(float)l->fillY);
+             -(float)l->fillX, -(float)l->fillY, 1);
     tex = &sFillTex;
 
     /* LCD grid trick (presenter gridDraw): a subtex whose UVs exceed
@@ -314,7 +321,7 @@ bool LvDraw(const LvLayout *l, C3D_RenderTarget *top, C3D_RenderTarget *bot)
              * it once (layout layers) and share it with the
              * pieces (the cache below starts from that mask). */
             lvRender(sScreen, l->screenLayers ? l->screenLayers : LV_LAYER_ALL,
-                     0, 0.0f, 0.0f);
+                     0, 0.0f, 0.0f, 0);
             lastMask = l->screenLayers ? l->screenLayers : LV_LAYER_ALL;
             lastBgX = 0;
             break;
@@ -331,7 +338,7 @@ bool LvDraw(const LvLayout *l, C3D_RenderTarget *top, C3D_RenderTarget *bot)
             continue;
 
         if (pc->layers != lastMask || pc->bgX != lastBgX) {
-            lvRender(sScreen, pc->layers, pc->bgX, 0.0f, 0.0f);
+            lvRender(sScreen, pc->layers, pc->bgX, 0.0f, 0.0f, 0);
             lastMask = pc->layers;
             lastBgX = pc->bgX;
         }

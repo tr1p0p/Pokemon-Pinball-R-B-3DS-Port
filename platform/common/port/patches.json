@@ -33,6 +33,12 @@
  ],
  "src/pokedex.c": [
   {
+   "note": "US: PokedexEntry must be 0x23C like the ROM data (dex.inc pads every 0x23A entry to 4 bytes with .align 2). GCC sizes the struct 0x23A without 4-byte alignment, drifting 2 bytes/entry — US dex list rows printed 000 from entry 1 on (eye + gdb 2026-11-19).",
+   "old": "    /*0x42*/ s16 description[2 * 3 * POKEMON_DEX_LINE_LENGTH];\n}; /* size=0x23C */",
+   "new": "    /*0x42*/ s16 description[2 * 3 * POKEMON_DEX_LINE_LENGTH];\n} __attribute__((aligned(4))); /* size=0x23C: dex.inc pads each entry to 4 bytes */\n_Static_assert(sizeof(struct PokedexEntry) == 0x23C, \"PokedexEntry must match the dex.inc stride 0x23C\");",
+   "eu": "skip"
+  },
+  {
    "note": "The local prototype (line 62) uses int, the definition uses s32. Same type on 32-bit ARM, but GCC requires an exact match. We align the prototype with the definition.",
    "old": "void BlitGlyphToTileBuffer(int, int, int);",
    "new": "void BlitGlyphToTileBuffer(s32, s32, s32);"

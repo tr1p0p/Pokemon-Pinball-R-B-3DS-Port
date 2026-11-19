@@ -90,8 +90,20 @@ extern const struct VectorU16 gTitleSavedSelectorPositions[5];
 
 /* --- The table (verbatim layouts.c L123-137) ----------------------------- */
 static const LvPiece sTitlePieces[] = {
-    /* Logo block: mascots, PINBALL, RUBY & SAPPHIRE. — L125 */
-    { 0, 0, 240, 138, 8, TITLE_LOGO_Y, LV_LAYER_BG(1), 0, 0, 0, 0, 0 },
+    /* Logo block: mascots, PINBALL, RUBY & SAPPHIRE. — L125
+     * fillUnder: the reference lays black under this piece (its vanilla
+     * BG band has no index-0 pixels, so nothing shows). PLUS art has
+     * white rows via BG index 0 — those render alpha-0 in the piece
+     * source (correct GBA layer semantics: index 0 passes to what's
+     * behind), so black would flash through as stripes: let the layout
+     * fill (the same tile-0 texture) show instead. */
+    { 0, 0, 240, 138, 8, TITLE_LOGO_Y, LV_LAYER_BG(1),
+#ifdef PORT_MOD_PLUS
+      1,
+#else
+      0,
+#endif
+      0, 0, 0, 0 },
     /* Menu box (lines 24-137 of the GBA screen), over the stripes.
      * dy = TITLE_MENU_Y - 43 + 24 = 237 : the source starts at line
      * 24, the box edge is line 43 (canvas 256). — L127 */

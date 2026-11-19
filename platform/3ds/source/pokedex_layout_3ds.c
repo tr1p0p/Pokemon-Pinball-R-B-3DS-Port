@@ -353,36 +353,43 @@ static void dexCaptureDrawer(int mon, int pic)
     memcpy(sSaveTiles, gVram + DEX_VRAM_OFF(BG_VRAM_ADDR_POKEDEX_TEXT_TILES),
            SIZE_OF_VRAM_POKEDEX_TEXT_TILES);
 
-    dexDrawerFrame();
     sDrawerH = pages * DEX_DRAWER_TEXT_H + DEX_DRAWER_END;
 
     if (pic)
     {
-        /* Text: one 48-line page stacked, then the bottom band (16)
-         * taken from the EMPTY state — like the reference (sDrawer = copy of
-         * sDrawerEmpty, only the pages are overwritten). The band is
-         * rendered LAST: its render covers any tile overflow from the
-         * previous pages. */
-        for (i = 0; i < pages; i++)
+        /* Bottom-up: the legacy render has no top clip (drawBg paints world
+         * lines [0, y0+h) at dstY − y0), so a band drawn at dstY > 0 bleeds
+         * the header over the bands above it — top-down leaves the header
+         * fragments and the current page in every page slot. Each render
+         * repaints the bleed of the one before; the band goes FIRST with the
+         * drawer's empty rows in the maps (its content, like the reference's
+         * copy of sDrawerEmpty), the game's rows restored for the pages. */
+        dexDrawerFrame();
+        dexRender(&sTexDrawer, (1u << 1) | (1u << 2), endY, DEX_DRAWER_END,
+                  DEX_CANVAS_W, pages * DEX_DRAWER_TEXT_H, 1);
+        memcpy(gVram + DEX_VRAM_OFF(BG_VRAM_ADDR_POKEDEX_BG1_TILEMAP),
+               sSaveMap1, DEX_MAP_SIZE);
+        memcpy(gVram + DEX_VRAM_OFF(BG_VRAM_ADDR_POKEDEX_BG2_TILEMAP),
+               sSaveMap2, DEX_MAP_SIZE);
+        for (i = pages - 1; i >= 0; i--)
         {
             PrintDexDescription(mon, i);
             dexRender(&sTexDrawer, (1u << 1) | (1u << 2), DEX_HEADER_H,
                       DEX_DRAWER_TEXT_H, DEX_CANVAS_W, i * DEX_DRAWER_TEXT_H,
-                      i == 0);
+                      0);
         }
-        dexDrawerFrame();
-        dexRender(&sTexDrawer, (1u << 1) | (1u << 2), endY, DEX_DRAWER_END,
-                  DEX_CANVAS_W, pages * DEX_DRAWER_TEXT_H, 0);
     }
     else
     {
-        /* Empty: the same 48-line page repeated `pages` times, then the band. */
-        for (i = 0; i < pages; i++)
+        /* Closed drawer: put its rows in (PortCaptureDrawer L2687-2695),
+         * render the band then the empty page `pages` times (bottom-up). */
+        dexDrawerFrame();
+        dexRender(&sTexDrawer, (1u << 1) | (1u << 2), endY, DEX_DRAWER_END,
+                  DEX_CANVAS_W, pages * DEX_DRAWER_TEXT_H, 1);
+        for (i = pages - 1; i >= 0; i--)
             dexRender(&sTexDrawer, (1u << 1) | (1u << 2), DEX_HEADER_H,
                       DEX_DRAWER_TEXT_H, DEX_CANVAS_W, i * DEX_DRAWER_TEXT_H,
-                      i == 0);
-        dexRender(&sTexDrawer, (1u << 1) | (1u << 2), endY, DEX_DRAWER_END,
-                  DEX_CANVAS_W, pages * DEX_DRAWER_TEXT_H, 0);
+                      0);
     }
 
     memcpy(gVram + DEX_VRAM_OFF(BG_VRAM_ADDR_POKEDEX_BG1_TILEMAP),

@@ -1,11 +1,26 @@
 # TODO — session tracking
 
 **Current session**: **roadmap D ✅ → R1 → R4 → R2 →R3→R5→R6→R7** — kickoffs ready: `docs/SESSION-D-KICKOFF.md` + `docs/SESSION-R{1,4,2,3,5,6,7}-KICKOFF.md` (one fresh session per lane; D = cross-cutting tool, order in `arch/11`)
-**Last updated**: 2026-11-16 (R3 **closed with the eyes pass**: 2/5 screens validated, 4 open bugs listed, side panel deferred → next lanes = a **cleanup session** on those bugs or **R4**)
+**Last updated**: 2026-11-19 (R5 boot-verification round: PLUS title fixed ×2, dex stride + desync fixed, boot language screen removed, EU regression green → remaining = F4 + Option A / mod-function-layer decisions)
 
 Legend: `[ ]` to do · `[~]` in progress · `[x]` done · `[!]` blocked / decision needed
 
 ---
+
+## Session 2026-11-19 — lane **R5: PLUS boot-verification round** ✅ (title + dex fixed; US MOD 191/0/0 · 77/77, EU regression 146/27/0 · 78/78)
+
+> Driven by live Azahar gdb probing (stub 127.0.0.1:34567) + offline byte-forensics (ELF/ROM dumps, Morton texture decode, pack-vs-screen diffs). Data was proven byte-perfect end-to-end first; both title bugs were in the presentation layer.
+
+- [x] **Title screen — 2 root causes, both presentation**:
+  1. `layout_engine_3ds.c` `lvFill` captured the fill with the backdrop suppressed → BG palette **index 0** (atlas decode zeroes it, OBJ convention; correct layer semantics: idx 0 passes to what's behind) landed alpha-0 over the fill's black target → **full-screen black stripes** (PLUS tile 0 = white via idx 0; vanilla tile 0 uses grays ≥8 → never hit it). `lvRender` gained a `backdrop` flag: the fill capture composites the backdrop (GBA semantics), pieces keep 0.
+  2. `title_layout_3ds.c` logo piece `fillUnder=0` → black rect under the piece; the piece source's idx-0 rows are transparent → **black frame around the logo band**. `fillUnder=1` gated `PORT_MOD_PLUS` (vanilla pixel-identical).
+- [x] **Boot language screen removed** (`main_3ds.c`, user directive): `Port_LangDataLoad(LANG_EN)` directly — US builds are EN-only and mod builds must keep their embedded assets (the romfs lang packs must never override them). `LangSelect_Run` stays in the tree, unhooked.
+- [x] **Dex US `PokedexEntry` stride fix** (`patches.json`, `"eu": "skip"` + `_Static_assert`): GCC sized the struct 0x23A vs the ROM's 0x23C (`dex.inc` `.align 2` pads each entry to 4) → 2 bytes/entry drift → US list rows printed `000` from entry 1 (gdb disasm proved the 570-stride multiply).
+- [x] **Dex list desync fix** (mod stack + `_Static_assert`): `NUM_BONUS_SPECIES = SPECIES_NONE − SPECIES_CHIKORITA` silently became **48** when the mod raised `SPECIES_NONE` to 249 → the scroll wrap broke `selected = position + cursorOffset` by exactly **44** (matched the eye report). Pinned to the base-independent formula (= 4).
+- [x] **Eyes verified**: title ✅ (white panel + logo + menu + PRESS START), header = cursor ✅, numbers render ✅. Dex odd numbers (894/895, 001–009 extras) = **the mod's own design** — the mod ROM duplicates dex numbers itself (vanilla block byte-identical + extras carry national numbers); `.dexNum` has only the 2 display consumers, no reverse mapping exists.
+- [~] **dex drawer bottom-up fix** (previous session's `pokedex_layout_3ds.c` rewrite) is in the tree and in every build — **eyes still pending for the drawer text itself**: a fresh save is all-UNSEEN so the drawer legitimately shows nothing; needs a save with a CAUGHT species.
+- [ ] **F4 = the remaining "mod integration"** (what still looks unintegrated): save un-anchor (`pokedexFlags[205]` in the layout-locked `struct Main`) + `gSpeciesInfo` extension → mod species names / portraits / cries / persistence. Until F4: forced UNSEEN = dashes everywhere, by design (stack comment).
+- [ ] **Open decisions carried forward**: Option A (**MOD ⇒ `BASE=us` only**, recommended — mods are US-native, memory #39; EU MOD = parked/experimental) and the **mod-function-layer** (behavior edits → one-line `Port_*` hooks + `mod_config.h` + decomp-touch surface gate, per `platform/tools/README_mod.md`).
 
 ## Session 2026-11-15/16 — lane **R3, endgame: the 3 remaining screens on the engine** ✅ closed 2026-11-16 (code integrated + built; eyes: **2/5 validated, 4 open bugs** → see below)
 
@@ -56,13 +71,20 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done · `[!]` blocked / decisi
     canvas draws overlapping, garbled menu text (the top Options box itself is
     fine). Not an R3 module — the R2 2-screen Options canvas + the new title
     layout both draw there.
-- [!] **Open bugs for the next agent** (all reported by eye, none diagnosed):
-  1. **dex drawer text never renders** — `dexCaptureDrawer()` exists and is
-     triggered (`pokedex_layout_3ds.c:339-399`, renders BG1|BG2 into `sTexDrawer`
-     256×128 through `dexRender`, page by page via `PrintDexDescription`,
-     height `sDrawerH`), yet on screen the drawer box is empty. Suspect the
-     trigger (`dexDrawerPic()` / `DEX_ST_*` substates) or the layer mask
-     `(1<<1)|(1<<2)`, **not** the upload (portraits on the same upload path work).
+- [~] **Open bugs for the next agent** (all reported by eye, none diagnosed):
+  1. **dex drawer text**: renders since 2026-11-17 but wrong (header fragments +
+      the same page twice). **Cause found**: the drawer pages are captured through
+      `GpuRender_DrawScene(-1, …)`, the legacy path, whose `drawBg` paints world lines
+      `[0, y0+h)` with **no top clip** (`gpu_render_3ds.c:247`) — so a band at
+      `dstY > 0` bleeds the header over the slots above, and the bottom band
+      rendered *last* repaints every slot with the current page. Fix = render
+      **bottom-up** (band first, maps restored from `sSaveMap1/2`, then the pages
+      from last to first; each render overpaints the previous bleed). The box
+      position was always right: canvas `y 80..192`, the reference draws the
+      240×112 picture there (`layouts.c:1014`). **Fix in the tree since
+      2026-11-19** (committed with the R5 verification round) — **eyes pending
+      for the text itself**: an all-UNSEEN save draws no drawer text by design;
+      verify on a save with a CAUGHT species.
   2. **bonus board during play**: table on the wrong screen / bottom band missing.
   3. **Options screen**: overlapping text on the bottom canvas.
   4. scores name-entry row wiring never exercised (`PortHighScoreNameEntryRow`

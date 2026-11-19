@@ -9,6 +9,11 @@
    "note": "F3: port constants (save anchor, cry, eggs) — identical vanilla values.",
    "old": "#define NUM_SPECIES SPECIES_NONE",
    "new": "#define NUM_SPECIES SPECIES_NONE\n// Port: vanilla-anchored dex SAVE size — struct SaveData lives in\n// struct Main, whose layout is locked (spriteGroups aliases @0x2F8,\n// gba_ram.c): added species are not persisted until F4.\n#define NUM_SPECIES_SAVE 205\n// Port: dex screen cry bounded to vanilla gSpeciesInfo species (the\n// cries of added species arrive in F4) — vanilla: always true,\n// behavior identical.\n#define NUM_SPECIES_CRY_LIMIT 205\n// Port: bonus eggs stay bounded to the VANILLA range in mod variant\n// (gSpeciesInfo = 205 entries as long as F4) — equal to NUM_BONUS_SPECIES in\n// vanilla (201..204).\n#define NUM_BONUS_SPECIES_EGG (SPECIES_AERODACTYL + 1 - SPECIES_CHIKORITA)"
+  },
+  {
+   "note": "F3: NUM_BONUS_SPECIES must stay 4 in the mod variant — SPECIES_NONE grows 205 -> 249, so the vanilla formula (SPECIES_NONE - SPECIES_CHIKORITA) yields 48 and breaks the dex scroll-wrap invariant (selected = position + cursorOffset), desyncing the header from the list by 44 (eye-reported 2026-11-19). The fixed formula equals 4 on both bases.",
+   "old": "#define NUM_BONUS_SPECIES (SPECIES_NONE - SPECIES_CHIKORITA)",
+   "new": "#ifdef PORT_MOD_PLUS\n#define NUM_BONUS_SPECIES (SPECIES_AERODACTYL + 1 - SPECIES_CHIKORITA)\n#else\n#define NUM_BONUS_SPECIES (SPECIES_NONE - SPECIES_CHIKORITA)\n#endif"
   }
  ],
  "include/main.h": [
@@ -31,6 +36,11 @@
   }
  ],
  "src/pokedex.c": [
+  {
+   "note": "F3: self-check — the dex scroll-wrap math assumes NUM_BONUS_SPECIES == 4; fails the build if the macro ever tracks SPECIES_NONE again.",
+   "old": "void InitPokedexState(void)\n{",
+   "new": "_Static_assert(NUM_BONUS_SPECIES == 4, \"NUM_BONUS_SPECIES must stay 4 (independent of SPECIES_NONE)\");\n\nvoid InitPokedexState(void)\n{"
+  },
   {
    "note": "F3: flag fill bounded to the vanilla save + zero-fill UNSEEN of the added species in mod variant (otherwise: OOB save + random states = portrait crash).",
    "old": "    for (i = 0; i < NUM_SPECIES; i++)\n        gPokedexFlags[i] = gMain_saveData.pokedexFlags[i];",

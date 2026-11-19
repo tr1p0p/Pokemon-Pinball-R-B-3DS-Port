@@ -305,3 +305,30 @@ until a valid `.sav` is loaded.
 - `gSpeciesInfo` only covers the 205 species (the bonus/egg species have no
   names in this table, as in vanilla).
 - Boards (B1-B3), 60 FPS perf, PLUS/DX mods: see the 2026-10-30/31 handoff.
+
+## 7. R5 boot-verification round — 2026-11-19 (PLUS on US MOD)
+
+- **Title fixed — 2 presentation root causes** (data was byte-perfect all
+  along, proven by live gdb dumps + offline renders): `lvRender` gained a
+  `backdrop` flag for the fill capture (BG index 0 must composite to
+  `pal[0]`, not alpha-0 → full-screen stripes), and the logo piece's
+  `fillUnder=1` is gated `PORT_MOD_PLUS` (black frame). Eyes: title ✅.
+- **Boot language screen removed** (user directive): `main_3ds.c` calls
+  `Port_LangDataLoad(LANG_EN)` directly — US = EN-only, romfs lang packs can
+  no longer override mod assets. `LangSelect_Run` unhooked, kept.
+- **Dex fixes**: US `PokedexEntry` forced `aligned(4)` + `_Static_assert`
+  (`patches.json`, `eu: skip`) — GCC sized 0x23A vs the ROM's 0x23C → 2
+  bytes/entry drift → US rows printed `000`; `NUM_BONUS_SPECIES` pinned to
+  the base-independent formula (mod stack + assert) — `SPECIES_NONE` 205→249
+  had made it 48, breaking the scroll-wrap invariant by exactly 44 (the
+  eye-reported desync). Eyes: numbers ✅ header=cursor ✅. Drawer bottom-up
+  fix committed too — drawer text eyes still pending (needs a CAUGHT save).
+- **Dex "duplicate numbers" (894/895, 001–009 extras) = the mod's own
+  design**, present in the mod ROM itself; `.dexNum` is display-only.
+- **Builds**: US MOD `191/0/0 · 77/77` · EU vanilla regression `146/27/0 ·
+  78/78`.
+- **Next**: F4 (save un-anchor + `gSpeciesInfo` extension) = the remaining
+  mod integration (dashes-by-design until then); open decisions: **Option A**
+  (MOD ⇒ `BASE=us` only, recommended) + the **mod-function-layer**
+  (hooks + `mod_config.h` + surface gate, `README_mod.md`). Full record:
+  `docs/TODO.md` block 2026-11-19.

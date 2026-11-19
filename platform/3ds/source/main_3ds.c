@@ -177,7 +177,12 @@ int main(int argc, char** argv) {
      * language screen (language_select.c, first boot save language=99)
      * and reads its 5-language data straight from the EU tree. */
 #else
-    Port_LangDataLoad(LangSelect_Run(Port_LangIndexFromSystem(sysLang)));
+    /* Boot language screen removed (user directive 2026-11-19): the US
+     * tree is EN-only, and mod builds must keep their embedded EN assets —
+     * the romfs packs must never override them. LangSelect_Run stays in
+     * the tree, unhooked. */
+    (void)sysLang;
+    Port_LangDataLoad(LANG_EN);
 #endif
 
     /* User save (optional): sdmc:/3ds/pinball.sav —
