@@ -53,6 +53,7 @@
 #include "port/board_split.h" /* A4: bands 232/216, fill + restaging */
 #include "port/gba_mem.h"     /* gIoMem: saved/restored registers */
 #include "global.h"           /* gCurrentPinballGame — wobble tilt */
+#include "constants/board/center_screen_states.h" /* PORTRAIT_DISPLAY_MODE_ROULETTE */
 #include "main.h"             /* gMain.mainState — forced menus canvas */
 #include "config_3ds.h"       /* gPortConfig: filters/gyro/rumble/showfps */
 #include "gpu_render_3ds.h"   /* Axis R: native Pica200 render engine */
@@ -480,6 +481,12 @@ static C3D_Tex sBandTex1;             /* band 1 container (2 textures = zero
 static Tex3DS_SubTexture sFrameSubtex;/* 240×160 region (non-split scenes) */
 static Tex3DS_SubTexture sBand0Subtex;/* 240×232 region */
 static Tex3DS_SubTexture sBand1Subtex;/* 240×216 region */
+/* R3e: GBA popup window (jvppbport PortPopupWindow) capture — VRAM 256×256
+ * RGBA8 tex + offscreen C2D render target, filled by GpuRender_CaptureRoulette
+ * during the roulettes; blitted as one window over the split bands. */
+static C3D_Tex sTexPopup;
+static C3D_RenderTarget* sTgtPopup;
+static int sPopupReady;            /* 0 = not tried, 1 = ready, -1 = OOM */
 static C3D_RenderTarget* sTargetTop;
 static C3D_RenderTarget* sTargetBot;
 
@@ -531,6 +538,12 @@ void Platform3DS_Presenter_Exit(void) {
     if (sTargetBot) { C3D_RenderTargetDelete(sTargetBot); sTargetBot = NULL; }
     C3D_TexDelete(&sFrameTex);
     C3D_TexDelete(&sBandTex1);
+    if (sPopupReady == 1) { /* R3e: popup window capture */
+        C3D_TexDelete(&sTexPopup);
+        C3D_RenderTargetDelete(sTgtPopup);
+        sTgtPopup = NULL;
+        sPopupReady = 0;
+    }
     if (sGridReady) { /* R2: LCD grid texture (filter 2) */
         C3D_TexDelete(&sGridTex);
         sGridReady = 0;
@@ -682,6 +695,50 @@ static void boardGeom(int band, float *sx, float *sy, float *ox, float *oy) {
     *sy = VIEW_K;
     *ox = band ? VIEW_BOT_OX : VIEW_TOP_OX;
     *oy = 0.0f;
+}
+
+/* R3e: GBA popup window (jvppbport PortPopupWindow). Lazy VRAM tex + offscreen
+ * render target (same recipe as the layout engines / pokedex). */
+static int popupWindowInit(void) {
+    if (sPopupReady)
+        return sPopupReady == 1;
+    if (!C3D_TexInitVRAM(&sTexPopup, 256, 256, GPU_RGBA8)) {
+        sPopupReady = -1;
+        return 0;
+    }
+    C3D_TexSetFilter(&sTexPopup, GPU_NEAREST, GPU_NEAREST);
+    C3D_TexSetWrap(&sTexPopup, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+    sTgtPopup = C3D_RenderTargetCreateFromTex(&sTexPopup, GPU_TEXFACE_2D, 0, -1);
+    if (!sTgtPopup) {
+        C3D_TexDelete(&sTexPopup);
+        sPopupReady = -1;
+        return 0;
+    }
+    sPopupReady = 1;
+    return 1;
+}
+
+/* Blit content lines [c0,c1) of sTexPopup (the framed GBA window, top subtexture
+ * = 1 - line/texH, v-flip as in lvBlitHalf) as one image at (ox,oy) scaled by
+ * VIEW_K, onto tgt. */
+static void popupWindowBlit(C3D_RenderTarget *tgt, float ox, float oy,
+                            int c0, int c1) {
+    Tex3DS_SubTexture sub;
+    C2D_Image img;
+
+    if (c1 <= c0)
+        return;
+    sub = (Tex3DS_SubTexture){
+        .width = FRAME_W,
+        .height = (u16)(c1 - c0),
+        .left = 0.0f,
+        .top = 1.0f - (float)c0 / (float)sTexPopup.height,
+        .right = (float)FRAME_W / (float)sTexPopup.width,
+        .bottom = 1.0f - (float)c1 / (float)sTexPopup.height,
+    };
+    img = (C2D_Image){ .tex = &sTexPopup, .subtex = &sub };
+    C2D_SceneBegin(tgt);
+    C2D_DrawImageAt(img, ox, oy, 0.5f, NULL, VIEW_K, VIEW_K);
 }
 
 /* --- Presentation ------------------------------------------------------ */
@@ -1059,6 +1116,65 @@ void Platform_PresentFrame(void) {
                 io[0x14 >> 1] = savedHofs[0];
                 io[0x18 >> 1] = savedHofs[1];
                 io[0x1c >> 1] = savedHofs[2];
+
+                /* R3e — GBA popup window over the split table (jvppbport
+                 * PortPopupWindow): during the area roulette / center-hole
+                 * bonus the game frames the GBA screen at the camera; the
+                 * split above drew the whole table, so composite the framed
+                 * GBA screen (BG0 backdrop + reel OBJ, captured by
+                 * GpuRender_CaptureRoulette) as ONE window ON TOP. The window
+                 * sits at the REAL camera (cameraYOffset is neutralized to ~0
+                 * in the port, so use cameraBaseY+scroll). Rows crossing
+                 * BOARD_SPLIT_Y split: top band → top screen, bottom band →
+                 * bottom screen. Native-only (inside the `if (native)` chain);
+                 * the PPU fallback keeps the un-framed bands. */
+                if (gCurrentPinballGame
+                    && gCurrentPinballGame->portraitDisplayState
+                           == PORTRAIT_DISPLAY_MODE_ROULETTE) {
+                    /* R3e: sample only the picture's 32 interior rows of the
+                     * capture. The captured 8px frame ring (32x8/8x32 sprites)
+                     * carries the blend-ghost neighbours that the port cannot
+                     * alpha out (no BLDCNT), so blitting it leaks a green strip
+                     * above/below the picture. A real 1px border is drawn below.
+                     * Texture row = world - reelY0; texture col already carries
+                     * cameraBaseX (sObjXOff), so the blit origin is plain VIEW_*_OX. */
+                    const int reelY0 = 300 - 80; /* capture world Y of texture row 0 */
+                    const int frameY0 =
+                        300 - gCurrentPinballGame->cameraYOffset - 8; /* BORDERS baseY */
+                    const int wy = frameY0 + 8;   /* interior top (48x32 portrait) */
+                    const int wy1 = frameY0 + 40; /* 32 picture rows */
+                    const int topY1 = wy1 < BOARD_SPLIT_Y ? wy1 : BOARD_SPLIT_Y;
+                    const int botY0 = wy > BOARD_SPLIT_Y ? wy : BOARD_SPLIT_Y;
+                    if (popupWindowInit()
+                        && GpuRender_CaptureRoulette(&sTexPopup, sTgtPopup)) {
+                        if (topY1 > wy)
+                            popupWindowBlit(sTargetTop, VIEW_TOP_OX,
+                                            (float)wy * VIEW_K,
+                                            wy - reelY0,
+                                            wy - reelY0 + (topY1 - wy));
+                        if (wy1 > botY0)
+                            popupWindowBlit(sTargetBot, VIEW_BOT_OX,
+                                            (float)(botY0 - BOARD_SPLIT_Y) * VIEW_K,
+                                            wy - reelY0 + (botY0 - wy),
+                                            wy - reelY0 + (wy1 - wy));
+                        /* 1px synthesized border around the interior picture. */
+                        const float kx = VIEW_K;
+                        const float bx = VIEW_BOT_OX
+                            + (float)(96 - gCurrentPinballGame->cameraXOffset
+                                      + gCurrentPinballGame->cameraBaseX) * kx;
+                        const float by = (float)(wy - BOARD_SPLIT_Y) * kx;
+                        const float bw = 48.0f * kx, bh = 32.0f * kx;
+                        C2D_SceneBegin(sTargetBot);
+                        C2D_DrawRectSolid(bx - 1.0f, by - 1.0f, 0.5f,
+                                          bw + 2.0f, 1.0f, C2D_Color32(0, 0, 0, 255));
+                        C2D_DrawRectSolid(bx - 1.0f, by + bh, 0.5f,
+                                          bw + 2.0f, 1.0f, C2D_Color32(0, 0, 0, 255));
+                        C2D_DrawRectSolid(bx - 1.0f, by - 1.0f, 0.5f,
+                                          1.0f, bh + 2.0f, C2D_Color32(0, 0, 0, 255));
+                        C2D_DrawRectSolid(bx + bw, by - 1.0f, 0.5f,
+                                          1.0f, bh + 2.0f, C2D_Color32(0, 0, 0, 255));
+                    }
+                }
             } else if (gMain.mainState == STATE_TITLE
                        && TitleLayout_Draw(sTargetTop, sTargetBot)) {
                 /* R3a — TITLE SCREEN: one layout table (layouts.c sTitleLayout

@@ -7,6 +7,7 @@
 #define GPU_RENDER_3DS_H
 
 #include <stdbool.h>
+#include <citro2d.h>
 
 /* Atlas + caches. Call after C2D_Prepare(). false = PPU fallback. */
 bool GpuRender_Init(void);
@@ -47,6 +48,11 @@ void GpuRender_DrawScene(int worldY0, int height, int width, float sx,
  * the top band, the score in the bottom band. */
 void GpuRender_DrawHudBoard(int worldY0, int height, float sx, float sy,
                             float ox, float oy, int page);
+
+/* Roulette popup capture: renders the GBA framed window (240x160, BG0 +
+ * reel OBJ, backdrop off) into the caller's RGBA8 texture via a native
+ * off-screen render. Returns 1 on success, 0 if the target is not ready. */
+int GpuRender_CaptureRoulette(C3D_Tex *tex, C3D_RenderTarget *tgt);
 
 /* BG baking (R1, bg_cook_3ds.c) : RGBA5551 palette mirror already
  * converted by updatePalette() + version of the BG banks (sPalVersion[32]

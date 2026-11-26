@@ -38,6 +38,7 @@
 #include "global.h"
 #include "types.h"
 #include "main.h" /* gMain, gOamBuffer, spriteGroups (absolute world, Axe S) */
+#include "constants/board/center_screen_states.h" /* PORTRAIT_DISPLAY_MODE_ROULETTE */
 
 extern const struct SpriteSetTableEntry gFieldSpriteSets[];
 
@@ -522,6 +523,30 @@ static void drawObjs(int prio, int height, float sx, float sy, int page) {    ui
  * → buffer 106 + 256 ; parks baseY 600 naturally outside the window). */
 static struct { uint16_t a0, a1, a2; int16_t oy; int baseX; uint8_t used; } sObjWin[512];
 
+/* Roulette popup capture: when set, buildObjWindow keeps ONLY the framed
+ * window's sprite groups (the reel + its frame), so the table sprites never
+ * bleed into the captured GBA window. */
+static int sObjCapture;
+static const int sCaptureGrpIds[] = {
+    FIELD_SG_MAIN_BOARD_PORTRAIT_BORDERS,
+    FIELD_SG_PORTRAIT0_TRIM,
+    FIELD_SG_PORTRAIT1_TRIM,
+    FIELD_SG_MAIN_BOARD_PORTRAIT,
+    FIELD_SG_PORTRAIT1,
+};
+/* fieldSpriteGroups is indexed by FIELD_SG_*, but buildObjWindow iterates
+ * gMain.spriteGroups[i] — a DIFFERENT index space (main.h:95: field groups live
+ * at backing indices like 70/74/11/22). Match the GROUP POINTER, not the loop
+ * index, or the capture keeps the wrong groups and the band guard drops the
+ * wrong ones (reel left band-staged as a bare strip, window empty). */
+static int isCaptureGrp(const struct SpriteGroup *grp) {
+    unsigned i;
+    for (i = 0; i < sizeof(sCaptureGrpIds) / sizeof(sCaptureGrpIds[0]); ++i)
+        if (grp == gMain.fieldSpriteGroups[sCaptureGrpIds[i]])
+            return 1;
+    return 0;
+}
+
 /* Value congruent to `value` (mod `period`) closest to `near`
  * (jvppbport staticview.c Nearest) : the game keeps the tile offsets
  * as unsigned u8/u9 (LoadSpriteSets) → a tile above/left
@@ -538,6 +563,20 @@ static void buildObjWindow(int worldY0, int height) {
         const struct SpriteGroup *grp = &gMain.spriteGroups[i];
         int count;
         if (!grp->active) continue;
+        if (sObjCapture && !isCaptureGrp(grp)) continue; /* capture: reel groups only */
+        /* The TRIM ghosts sit above/below the frame (267/333 - tilt) and are
+         * ST_OAM_OBJ_BLEND on GBA — they blend out, but the port has no BLDCNT
+         * emulation, so drop them from the capture or they spill past the frame. */
+        if (sObjCapture
+            && (grp == gMain.fieldSpriteGroups[FIELD_SG_PORTRAIT0_TRIM]
+                || grp == gMain.fieldSpriteGroups[FIELD_SG_PORTRAIT1_TRIM]))
+            continue;
+        /* Roulette: the reel is composited ONLY in the popup window, so drop it
+         * from the band staging — otherwise it draws a second time as a bare
+         * stacked strip around the framed window. */
+        if (!sObjCapture && gCurrentPinballGame
+            && gCurrentPinballGame->portraitDisplayState == PORTRAIT_DISPLAY_MODE_ROULETTE
+            && isCaptureGrp(grp)) continue;
         count = gFieldSpriteSets[gMain.selectedField].spriteSets[i]->count;
         if (count > MAX_SPRITES_IN_GROUP) count = MAX_SPRITES_IN_GROUP;
         for (j = 0; j < count; j++) {
@@ -679,4 +718,46 @@ void GpuRender_DrawScene(int worldY0, int height, int width, float sx,
     gPortGpuStats = (sStatCells << 16) | (sStatVis & 0xFFFF);
     gPortGpuDispcnt = dispcnt;
     gPortGpuDrops = (uint32_t)sGeomDrops;
+}
+
+/* Roulette popup capture: composite the GBA center screen (the roulette's
+ * framed window, 240x160) into the caller's RGBA8 texture, over the split
+ * table. Two passes into one target: BG0 (the window backdrop + dark band)
+ * at its own VOFS (legacy worldY0=-1, screen coords), then the reel OBJ
+ * staged with worldY0 = the REAL camera so oy-worldY0 maps the neutralized-
+ * camera reel (world ~300) back to screen coords. sObjCapture restricts OBJ
+ * to the reel groups so table sprites never bleed in. Palette refreshes
+ * inside GpuRender_DrawScene (rule #12). Returns 1 on success. */
+int GpuRender_CaptureRoulette(C3D_Tex *tex, C3D_RenderTarget *tgt) {
+    u16 *io = (u16 *)gIoMem;
+    u16 savedDispcnt = io[0];
+    int savedBackdrop = gPortSceneBackdrop;
+    int savedCooked = gPortCooked;
+    int realCamY = 0;
+
+    if (!tex || !tgt)
+        return 0;
+    if (gCurrentPinballGame)
+        realCamY = gCurrentPinballGame->cameraBaseY + gCurrentPinballGame->cameraScrollOffset;
+
+    sObjCapture = 1;
+    gPortSceneBackdrop = 0;
+    gPortCooked = 0;
+    C2D_TargetClear(tgt, 0);
+    C2D_SceneBegin(tgt);
+    io[0] = (u16)((savedDispcnt & ~0x1F00u) | (0x01u << 8)); /* BG0 only */
+    GpuRender_DrawScene(-1, 160, 240, 1.0f, 1.0f, 0.0f, 0.0f, 0);
+    io[0] = (u16)((savedDispcnt & ~0x1F00u) | (0x10u << 8)); /* OBJ only */
+    /* Reel neutralized world Y during ROULETTE (portrait var1 =
+     * rouletteSubOffset + 300 - cameraYOffset). Center the capture's 160-tall
+     * window on it: worldY0 = reelY - height/2 — with the old realCamY the reel
+     * groups at 267-364 fall outside [realCamY, realCamY+160) and the window is
+     * empty (bare strip of table sprites, no frame/reel). */
+    const int reelY0 = 300 - 80; /* reel neutralized world Y, minus half height */
+    GpuRender_DrawScene(reelY0, 160, 240, 1.0f, 1.0f, 0.0f, 0.0f, 0);
+    io[0] = savedDispcnt;
+    gPortSceneBackdrop = savedBackdrop;
+    gPortCooked = savedCooked;
+    sObjCapture = 0;
+    return 1;
 }

@@ -128,7 +128,11 @@ solid 30 FPS (`frame = 33441`).
   renderer composition).
 - **"BALL SAVE" frame → bottom screen** (user decision) = **P2**: during
   `MODE_CHANGE_BALL_SAVER` the popup is camera-framed → spot the popup in the
-  bottom strip (jvppbport model).
+  bottom strip (jvppbport model). **Resolved for both roulettes 2026-11-26**
+  (see `docs/doc_eng/TODO.md`): the GBA center screen is composited as one
+  popup over the split bands; the picture's 32 interior rows are blitted and
+  the 1 px border is synthesized because the captured frame ring carries
+  GBA blend ghosts the port cannot alpha out.
 - **Center hole torrent suction missing**: direct game writes into the
   ring (0x8000..0xD800) — neither routed nor dirty → center window
   content never refreshed (leftover VRAM purge).

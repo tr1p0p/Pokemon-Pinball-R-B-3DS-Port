@@ -1,11 +1,41 @@
 # TODO — session tracking
 
 **Current session**: **roadmap D ✅ → R1 → R4 → R2 →R3→R5→R6→R7** — kickoffs ready: `docs/SESSION-D-KICKOFF.md` + `docs/SESSION-R{1,4,2,3,5,6,7}-KICKOFF.md` (one fresh session per lane; D = cross-cutting tool, order in `arch/11`)
-**Last updated**: 2026-11-19 (**LOTUS debug harness integrated**: MCP wired + `-g1` line tables + card `pinball` seeded → `docs/doc_eng/LOTUS.md`) · earlier same day: R5 boot-verification round: PLUS title fixed ×2, dex stride + desync fixed, boot language screen removed, EU regression green → remaining = F4 + Option A / mod-function-layer decisions
+**Last updated**: 2026-11-26 (**roulette popup window fixed and visually verified in-game** — see session block below) · 2026-11-19: LOTUS debug harness integrated (MCP wired + `-g1` line tables + card `pinball` seeded → `docs/doc_eng/LOTUS.md`) · R5 boot-verification round: PLUS title fixed ×2, dex stride + desync fixed, boot language screen removed, EU regression green → remaining = F4 + Option A / mod-function-layer decisions
 
 Legend: `[ ]` to do · `[~]` in progress · `[x]` done · `[!]` blocked / decision needed
 
 ---
+
+## Session 2026-11-26 — **roulette popup window fixed** ✅ (in-game visual proof)
+
+- [x] **Area intro + center-hole roulette: clean framed window over the table.**
+  The split band draw dropped BG0, so the reel drawn at world Y ≈ 267–364
+  appeared as a bare stacked "negative" strip with no frame. The port now
+  composites the GBA center screen as one popup window over the bands
+  (jvppbport `PortPopupWindow` model), scoped to the native GPU split path;
+  the PPU fallback keeps the plain bands.
+  - `gpu_render_3ds.c`: `GpuRender_CaptureRoulette()` captures BG0+OBJ into a
+    256×256 RGBA8 target in two passes; `buildObjWindow` stages only the five
+    reel groups by **group pointer** (`fieldSpriteGroups` and `spriteGroups`
+    are different index spaces), drops the two TRIM ghosts from the capture,
+    and drops all capture groups from band staging while
+    `portraitDisplayState == PORTRAIT_DISPLAY_MODE_ROULETTE`.
+  - `presenter_3ds.c`: blits only the picture's **32 interior rows** of the
+    capture and synthesizes a 1 px black border (the captured 8 px frame ring
+    carries blend-ghost neighbours — GBA fades them with BLDCNT, which the
+    port does not emulate). Origin is `VIEW_*_OX`; the texture column already
+    carries `cameraBaseX` via `sObjXOff`, so no `wx` term.
+  - The `>=448 → 600` offscreen clamp pair stays load-bearing: the reel's
+    world-Y constants are never rewritten.
+- **Verification (user-accepted)**: LOTUS debug warp `mode=none` → real area
+  roulette, `rouletteSubOffset` stepped to 0, `portraitDisplayState=1` read
+  live; bottom-screen capture shows a thin 1 px black frame around one picture
+  with no strips outside. Normal deliverable rebuilt green (78 C files,
+  0 failed); card save restored; debug cfg reset to plain boot.
+- **Known limits**: the synthetic border is fixed to the bottom screen (both
+  roulettes sit at world ≈ 300); spinning frames at `sub≠0` were not
+  frame-stepped; no BLDCNT blend emulation, hence the synthesized border.
 
 ## Session 2026-11-19 (2) — **LOTUS debug harness integrated** ✅
 
