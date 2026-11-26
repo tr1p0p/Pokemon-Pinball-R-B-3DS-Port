@@ -1,6 +1,7 @@
 # LOTUS — AI-agent debug harness (MCP) on this repository
 
-> **Status: integrated 2026-11-19** (session "LOTUS evaluation + integration").
+> **Status: integrated 2026-11-19** (session "LOTUS evaluation + integration");
+> **updated 2026-11-26** with headless visual-verification lessons (§7).
 > Reference for any session that wants to debug the port through an agent.
 > Verified claims are marked *(verified)*; everything else is a proposal.
 > Official support of the upstream project: **Windows 11 x64 only** — on our
@@ -71,19 +72,31 @@ the debug warps of lane D would just not happen.
   `lotus_load({asset:"pinball"})` → `lotus_run_until({frames:600})`
   (leaves the session paused at an exact frame).
 - **Probes**: `lotus_debug {operation: perf|logs|events|threads|backtrace|state_hash}`.
-- **Symbols**: `load_symbols {asset:"elf"}` (8764 symbols, returns the ELF
-  sha256) → `symbolize {addresses:[…]}` resolves DWARF file:line.
+- **Symbols**: `load_symbols {asset:"elf"}` (symbol count changes with every
+  rebuild, returns the ELF sha256) → `symbolize {addresses:[…]}` resolves DWARF
+  file:line; `resolve_symbol {query:"…"}` works for **static** globals too
+  (e.g. `sObjWin`). `resolve_symbol` refuses to work until `load_symbols` has
+  run in the current session, and the symbol table must be reloaded after every
+  rebuild or the addresses will not match the running build.
   Line tables are now real for our code: `build.sh` compiles with **`-g1`**
   (added 2026-11-19; verified `0x18e158` → `platform/3ds/source/gpu_render_3ds.c:543`).
   Rebuild any old ELF before expecting file:line on port frames — libctru's
   own DWARF resolves regardless, which is what made the gap look partial.
-- **Screens**: `lotus_capture({session})` → two `lotus://artifact/…` resources;
-  `capture_scaled {scale:2}` → 800×480 bytes + sha256.
-  **Channel order: the artifacts are named `.bgra` but the pixels are RGBA**
-  (verified: RGBA decodes the boot art correctly, BGRA turns Mudkip yellow) —
-  pin this on a golden frame before any `frame_hash` regression.
-  Screens feed the *user's* eyes verdicts (rule #16): the agent transports the
-  image, never declares the render correct.
+- **Screens**: `lotus_capture({session})` → two `lotus://artifact/…` resources
+  (**first = top screen, second = bottom**); `capture_scaled {scale:2}` →
+  800×480 bytes + sha256. Artifact files live under
+  `platform/tools/lotus-data/sessions/artifacts/<id>.bgra`.
+  Decode the raw bytes as BGRA8 → RGBA before viewing:
+  `a=np.frombuffer(raw,np.uint8).reshape(-1,4); px=np.stack([a[:,2],a[:,1],a[:,0],a[:,3]],1)`
+  then `Image.frombytes("RGBA",(320,h),px.tobytes())`. **The top artifact is
+  320×300 (h=300) while the bottom is 320×240** — forcing the bottom height on
+  the top buffer produces rainbow scanline garbage that looks like a render bug
+  but is only a decode error (verified: the same garble appears in captures from
+  before the change). Pin channel order and sizes on a golden frame before any
+  `frame_hash` regression.
+  Screens feed the *user's* eyes verdicts (rule #16). When the user explicitly
+  grants self-verification (rule #85), decode the capture to a PNG and **view it
+  yourself**; a sub-agent's text description of a capture is not visual proof.
 - **GDB**: `lotus_gdb {operation:"start"}` → `127.0.0.1:<port>` loopback_only →
   `arm-none-eabi-gdb build/pinball_port.elf` + `target remote <addr>`
   *(verified: named frames, `Platform_PresentFrame`)*. The lease is
@@ -106,3 +119,52 @@ human), and `gpu_draws` stays in reserve (it must be armed with
 **Unchanged**: `azahar_debug.sh` and `platform/tools/screenshot.sh` remain our
 harness on our own emulator; `disassemble` via llvm and `surface` (needs a known
 framebuffer address) are the known untested corners.
+
+## 7. Hard-won lessons from the 2026-11-26 roulette session
+
+All verified live on the CITnLO worker unless marked otherwise.
+
+- **Session handles expire when the LOTUS server restarts.** A stale handle
+  fails with `unknown session for this host` — call `lotus_create_session`
+  again. A **primary** session (`card:"pinball"`) keeps guest SD storage across
+  restarts; a secondary is disposable and cannot mount a card already held by
+  another process.
+- **Rebuilding the `.3dsx` does not update a running session.** After
+  `platform/tools/build.sh all` (or `DEBUG=1 … all` for the debug lane), call
+  `lotus_load {asset:"pinball"}` on the session and `load_symbols {asset:"elf"}`
+  again, or the worker runs old code and symbol addresses are from a different
+  ELF. Debug and normal ELFs link at different addresses — always resolve
+  symbols in the **exact ELF of the running build** (memory #67); in the debug
+  ELF `gCurrentPinballGame` was `0x00AC6FBC`, instance `0x00AEA284` after
+  loading the pointer.
+- **Headless input is never delivered** (`input.submitted=0` even while
+  running; input is a windowed-frontend feature). Do not try to tap menus or
+  launch the ball headlessly — reach target states with `pinball_debug.cfg`
+  warps: `mode=none` is a fresh game and reaches the **real area roulette**
+  automatically during the board intro; `mode=bonus_hole` warps to the RUBY
+  center-hole board. Restore the cfg to its commented plain-boot state and
+  rebuild the normal lane afterwards — the deliverable must not be left as a
+  debug build.
+- **`write_memory` works on the CITnLO worker** (the AZAHAR worker has none),
+  so a state can be forced by writing a struct field — but the game writes that
+  field only on transitions, so the value persists across frames. Useful fields
+  of the `gCurrentPinballGame` instance: `portraitDisplayState` at `+0x6C4`
+  (`1` = ROULETTE), `rouletteSubOffset` at `+0x6E0` (`0..31`, the settled reel
+  result is `0`). Forcing a state on a stand-in scene is **not** verification —
+  it does not exercise the real animation (memory #70/#74/#86).
+- For a transient field value, a `run_until {predicate:{kind:"memory"}}` on an
+  exact equality can miss the frame. A bounded `advance({frames:1})` loop that
+  reads the field after each step is reliable (used to stop exactly at
+  `rouletteSubOffset == 0`).
+- **Static arrays are probeable**: `resolve_symbol` found `sObjWin`, and
+  `read_memory` is capped at 4096 bytes per call — read a large table in chunks
+  (`address + n*4096`). Parsing a 16-byte-per-entry struct this way showed which
+  sprite groups were actually staged, which settled a disputed root cause.
+- **Verify the exact frame you are looking at.** A capture of the board with
+  `portraitDisplayState=0` is a normal board scene, not the roulette; and a
+  forced `ps=1` on a board-play scene has an arbitrary `rouletteSubOffset`, so
+  it shows a mid-scroll reel, not the settled result. Read the state fields at
+  the paused frame before trusting any pixel verdict.
+- **A sub-agent's text description of a screenshot is not visual proof.** The
+  primary must decode the artifact to a PNG and view the pixels itself; this is
+  what caught a fix that had been declared verified from narration alone.
