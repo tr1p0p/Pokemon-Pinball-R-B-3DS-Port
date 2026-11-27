@@ -22,15 +22,15 @@
  * Mechanism (a single hook in the game, patches.json src/options.c):
  * Options_HandleInput() case OPTIONS_STATE_MAIN calls
  * PortOptionsPanel_Frame() at the top. The panel:
- *   - draws its 5 rows into gBG0TilemapBuffer (tile lines
- *     20..23, under the GBA window) + a full-width opaque BOX over
+ *   - draws its 6 rows into gBG0TilemapBuffer (tile lines
+ *     20..25, under the GBA window) + a full-width opaque BOX over
  *     lines 20..31 (y160..255 = the whole visible continuation,
  *     including the 16 px band on the bottom screen) + DMA BG0 — the
  *     same technique as the debug menu (trainer.c); text in port tiles
  *     192+ (beyond the 192 tiles of the screen's baked text, max 148
  *     referenced), palette 0: idx 1 = white, idx 2 = outline,
  *     identical to the game's text;
- *   - repositions entries 7..11 of gOptionsCursorPositionTable (free
+ *   - repositions entries 7..12 of gOptionsCursorPositionTable (free
  *     slots in OPTIONS_STATE_MAIN: the EDIT subscreen uses them,
  *     they are restored when entering EDIT);
  *   - consumes A/<-> on its rows (next/previous value,
@@ -39,12 +39,13 @@
  *     UP goes back through vanilla (7-->6), B = vanilla exit. DOWN@6 ->
  *     panel entry intercepted.
  *
- * Rows (cursor slot 7..11, tile y positions 20..24):
+ * Rows (cursor slot 7..12, tile y positions 20..25):
  *   FILTRE   <NET / LINEAIRE / GRILLE>   gPortConfig.filter
  *   ECRAN    <UPSCALE / PIXEL-PERFECT / STRETCHED>  gPortView (live) + cfg
  *   GYRO     <OFF / ON>                  gPortConfig.gyro (step 5)
  *   SECOUSSE <OFF / ON>                  gPortConfig.rumble (step 5)
  *   SHOWFPS  <OFF / ON>                  gPortConfig.showfps (step 5)
+ *   INTERP   <OFF / ON>                  gPortConfig.interpolate (R6)
  *
  * Font: 5×7 string-art glyphs adapted from JVPPBPort src/text.c (CC0),
  * converted to 8×8 4bpp tiles at init (automatic idx2 outline).
@@ -111,13 +112,13 @@ extern const struct Vector16 gOptionsCursorPositionTable_Default[16];
 /* Cursor slots for the port rows (free in OPTIONS_STATE_MAIN: the
  * EDIT subscreen uses 7..12, we restore when entering EDIT). */
 #define PANEL_ROW0 7
-#define PANEL_ROWS 5
+#define PANEL_ROWS 6
 /* BG0 tile line of each row (y = 8 * line): INSIDE the continuation,
- * under the GBA window (y160..199). */
-static const s16 sRowTileLine[PANEL_ROWS] = { 20, 21, 22, 23, 24 };
+ * under the GBA window (y160..207). */
+static const s16 sRowTileLine[PANEL_ROWS] = { 20, 21, 22, 23, 24, 25 };
 /* Main-cursor position (x = vanilla label columns). */
 static const struct Vector16 sRowCoords[PANEL_ROWS] = {
-    { 24, 160 }, { 24, 168 }, { 24, 176 }, { 24, 184 }, { 24, 192 },
+    { 24, 160 }, { 24, 168 }, { 24, 176 }, { 24, 184 }, { 24, 192 }, { 24, 200 },
 };
 
 /* Box: the whole visible continuation (tile lines 20..31 = y160..255
@@ -303,7 +304,7 @@ static void PanelBox(void) {
     }
 }
 
-/* Draws the 5 rows + repositions the cursor table; DMA BG0. */
+/* Draws the 6 rows + repositions the cursor table; DMA BG0. */
 static void PanelDraw(void) {
 #ifdef PORT_BASE_EU
     int i;
@@ -329,6 +330,8 @@ static void PanelDraw(void) {
     PanelText(12, sRowTileLine[3], sOnOff[gPortConfig.rumble & 1]);
     PanelText(3, sRowTileLine[4], "SHOWFPS");
     PanelText(12, sRowTileLine[4], sOnOff[gPortConfig.showfps & 1]);
+    PanelText(3, sRowTileLine[5], "INTERP");
+    PanelText(12, sRowTileLine[5], sOnOff[gPortConfig.interpolate & 1]);
 
     DmaCopy16(3, gBG0TilemapBuffer, BG_VRAM_ADDR_OPTIONS_BG0_TILEMAP,
               MEM_SIZE_OF_TILEMAP_256_BY_256);
@@ -370,6 +373,9 @@ static void PanelCycle(int row, int dir) {
         break;
     case 4:
         gPortConfig.showfps ^= 1;
+        break;
+    case 5:
+        gPortConfig.interpolate ^= 1;
         break;
     }
     Config3DS_Save();

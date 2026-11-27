@@ -203,6 +203,25 @@ volatile int gPortView;
 volatile uint32_t gPortPerfFrameUs;
 volatile uint32_t gPortPerfRenderUs;
 volatile uint32_t gPortPerfBlitUs;
+volatile uint32_t gPortPresentCount;
+
+/* R6: raw (non-averaged) samples of the last presentation, µs. The pacing
+ * decision needs the per-frame value, not the 120-frame average, and the
+ * band split localises the cost inside the GPU present. */
+volatile uint32_t gPortRawFrameUs;
+volatile uint32_t gPortRawRenderUs;
+volatile uint32_t gPortRawBlitUs;
+volatile uint32_t gPortRawBand0Us; /* FrameBegin -> end of band 0 */
+volatile uint32_t gPortRawBand1Us; /* end band 0 -> end band 1 */
+volatile uint32_t gPortRawEndUs;   /* end band 1 -> C3D_FrameEnd wait */
+volatile uint32_t gPortPerfBand0Us;
+volatile uint32_t gPortPerfBand1Us;
+volatile uint32_t gPortPerfEndUs;
+volatile uint32_t gPortPerfScene0Us; /* band 0: GpuRender_DrawScene only */
+volatile uint32_t gPortPerfHud0Us;   /* band 0: GpuRender_DrawHudBoard */
+volatile uint32_t gPortPerfPhoto0Us; /* band 0: table-photo pass */
+volatile uint32_t gPortStatsBand0;  /* gPortGpuStats right after band 0's DrawScene */
+volatile uint32_t gPortPerfGpuWaitUs; /* C3D_FrameBegin(SYNCDRAW): previous frame's GPU work */
 
 /* --- R2 step 4: LCD grid (filter 2) -----------------------------------
  * One overlay per screen: an 8×8 tile (lines every 4 px, alpha 64)
@@ -756,7 +775,11 @@ void Platform_PresentFrame(void) {
     static u64 sPrevFrame = 0;
     static unsigned sLogCount = 0;
     static uint32_t sSumFrame, sSumRender, sSumBlit;
+    static uint32_t sSumBand0, sSumBand1, sSumEnd;
+    static uint32_t sSumScene0, sSumHud0, sSumPhoto0;
+    static uint32_t sSumGpuWait;
     u64 t0, t1, t2, frameUs;
+    u64 tB = 0, tC = 0, tD = 0, tE = 0, tG = 0;
 
     /* R2 part 3: the native camera exists only for GBA+ mode (the A4
      * patch all_board_process2.c reads this flag). Set here, it takes
@@ -797,6 +820,7 @@ void Platform_PresentFrame(void) {
     t0 = svcGetSystemTick();
     frameUs = sPrevFrame ? (t0 - sPrevFrame) / 268 : 0;
     sPrevFrame = t0;
+    ++gPortPresentCount;
 
     /* Bands: shared by both render paths. */
     const int split = port_BoardSplit_Active();
@@ -894,7 +918,9 @@ void Platform_PresentFrame(void) {
          * in the active frame (outside a frame it is synchronous and
          * blocks on gspWaitForPPF). SYNCDRAW = wait for the previous
          * GPU frame (citro3d renderqueue). */
-        C3D_FrameBegin(C3D_FRAME_SYNCDRAW);
+        /* R6 60 fps fix: flags=0 skips the C3D_FRAME_SYNCDRAW wait on the previous frame's GPU-queue sync (~16.5 ms/present, pinned 30 fps); the present stays VBlank-locked — beta limit: a present overrunning one period re-quantizes to 2 VBlanks. */
+        C3D_FrameBegin(0);
+        tG = svcGetSystemTick(); /* GPU wait for the previous frame ends here */
 
         /* R3c: scores relayout textures — lazy init OUTSIDE the frame
          * (citro3d VRAM allocation), only on the scores screens;
@@ -1018,10 +1044,13 @@ void Platform_PresentFrame(void) {
                 C2D_SceneBegin(sTargetTop);
                 GpuRender_DrawScene(0, BAND0_H, TABLE_W, sx0, sy0,
                                     ox0, oy0, 0);
+                tD = svcGetSystemTick();
+                gPortStatsBand0 = gPortGpuStats;
                 /* Timer (rows 11-12 → (216,8)): game DISPCNT restored
                  * for the gate, window = top band. */
                 io[0] = savedDispcnt;
                 GpuRender_DrawHudBoard(0, BAND0_H, sx0, sy0, ox0, oy0, 0);
+                tE = svcGetSystemTick();
 
                 /* --- TABLE PHOTO (option A) — 2 passes / tick (R3b) ---
                  * HERE gVram/registers/OAM are still those of band 0
@@ -1062,6 +1091,9 @@ void Platform_PresentFrame(void) {
                     }
                     C2D_SceneBegin(sTargetTop);
                 }
+
+                /* R6 perf stamp: end of band 0 (draws + photo pass). */
+                tB = svcGetSystemTick();
 
                 /* Band 1: world 232..447 (board: 232 + wobble tilt).
                  * BG0 cut too: score + right pieces extracted from the
@@ -1106,6 +1138,9 @@ void Platform_PresentFrame(void) {
                     }
                     C2D_SceneBegin(sTargetBot); /* current target = photo */
                 }
+
+                /* R6 perf stamp: end of band 1 (draws + photo pass). */
+                tC = svcGetSystemTick();
 
                 /* Full restore for the game. */
                 io[0] = savedDispcnt;
@@ -1390,14 +1425,40 @@ void Platform_PresentFrame(void) {
     sSumFrame += (uint32_t)frameUs;
     sSumRender += (uint32_t)((t1 - t0) / 268);
     sSumBlit += (uint32_t)((t2 - t1) / 268);
+    gPortRawFrameUs = (uint32_t)frameUs;
+    gPortRawRenderUs = (uint32_t)((t1 - t0) / 268);
+    gPortRawBlitUs = (uint32_t)((t2 - t1) / 268);
+    gPortRawBand0Us = tB ? (uint32_t)((tB - t1) / 268) : 0;
+    gPortRawBand1Us = tC ? (uint32_t)((tC - tB) / 268) : 0;
+    gPortRawEndUs = tC ? (uint32_t)((t2 - tC) / 268) : 0;
+    sSumBand0 += gPortRawBand0Us;
+    sSumBand1 += gPortRawBand1Us;
+    sSumEnd += gPortRawEndUs;
+    sSumScene0 += tD ? (uint32_t)((tD - t1) / 268) : 0;
+    sSumHud0 += tE ? (uint32_t)((tE - tD) / 268) : 0;
+    sSumPhoto0 += tB ? (uint32_t)((tB - tE) / 268) : 0;
+    sSumGpuWait += tG ? (uint32_t)((tG - t1) / 268) : 0;
     if (++sLogCount >= 120) {
         gPortPerfFrameUs = sSumFrame / 120;
         gPortPerfRenderUs = sSumRender / 120;
         gPortPerfBlitUs = sSumBlit / 120;
-        printf("PERF frame_us=%u render_us=%u blit_us=%u gpu=%d\n",
-               gPortPerfFrameUs, gPortPerfRenderUs, gPortPerfBlitUs, sGpuReady);
+        gPortPerfBand0Us = sSumBand0 / 120;
+        gPortPerfBand1Us = sSumBand1 / 120;
+        gPortPerfEndUs = sSumEnd / 120;
+        gPortPerfScene0Us = sSumScene0 / 120;
+        gPortPerfHud0Us = sSumHud0 / 120;
+        gPortPerfPhoto0Us = sSumPhoto0 / 120;
+        gPortPerfGpuWaitUs = sSumGpuWait / 120;
+        printf("PERF frame_us=%u render_us=%u blit_us=%u band0_us=%u band1_us=%u end_us=%u scene0_us=%u hud0_us=%u photo0_us=%u gpuwait_us=%u gpu=%d\n",
+               gPortPerfFrameUs, gPortPerfRenderUs, gPortPerfBlitUs,
+               gPortPerfBand0Us, gPortPerfBand1Us, gPortPerfEndUs,
+               gPortPerfScene0Us, gPortPerfHud0Us, gPortPerfPhoto0Us,
+               gPortPerfGpuWaitUs, sGpuReady);
         fflush(stdout);
         sLogCount = 0;
         sSumFrame = sSumRender = sSumBlit = 0;
+        sSumBand0 = sSumBand1 = sSumEnd = 0;
+        sSumScene0 = sSumHud0 = sSumPhoto0 = 0;
+        sSumGpuWait = 0;
     }
 }

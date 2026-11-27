@@ -179,3 +179,66 @@ gain/cost:
 ⚠️ **Q6 first** (see `03` §6): Spheal/Kyogre rewrite BG3 **per frame**
 → BG cooking must be invalidatable per frame (same mechanism as the
 tile cache bank version, to be extended to the strips).
+
+### 6.1 EU interpolation — closed as not applicable (recorded 2026-11-27)
+
+Lever 3 is **not** implemented as a frame-generation feature:
+
+- Presentation is VBlank-locked (`gspWaitForVBlank` is the simulation clock),
+  so simulation ticks and presentations are both at 16.683 ms — there is no
+  gap between the two rates.
+- On a pacer-skipped tick the port deliberately does not wait a VBlank
+  (`platform_3ds.c:321-326` sleeps only the remainder): there is no
+  unsynchronized moment to draw into, and forcing a present there would tear.
+- Therefore the EU `alpha` (`pc/video.c:1088-1116`) is always 256 on the
+  60 Hz path: the lerp is the identity. On a skip it is 0 and the displayed
+  sequence is 0,0,2,2,4,4 — evenly spaced 30 Hz, identical to 0,2,4.
+- The EU gains motion because its host presents at the display rate while the
+  emulator publishes at 59.73 Hz; the port has no such drift.
+- Consequence: the `interpolate` key exists as the roadmap's config surface
+  (`11` §3, R6) and stays **0 = exact reference**; enabling it changes
+  sub-texel positioning only, never cadence. The EU guards `MAX_BG_STEP 40` /
+  `MAX_SPRITE_STEP 32` (`pc/ppu.c:46-49`) are the reason a naive lerp is
+  unsafe, not a fix.
+
+### 6.2 60 FPS presentation — delivered 2026-11-28
+
+**Root cause**: after R1's BG baking freed the CPU budget, presentation was
+still pinned at 29.9 Hz — the lever was not rendering cost but the present
+itself. In the native split GPU path `presenter_3ds.c` opened each frame with
+`C3D_FrameBegin(C3D_FRAME_SYNCDRAW)`, which performs a full
+`C3D_FrameSync` of the previous frame's GPU queue. That wait measured
+**16,520 µs per present**, i.e. the whole 16.7 ms budget, before any draw ran.
+
+**Fix**: `C3D_FrameBegin(0)` in the native split path
+(`platform/3ds/source/presenter_3ds.c`). The present stays VBlank-locked; the
+wait drops to ~3 µs.
+
+**Measured (LOTUS, debug lane, ruby board, native GPU path)**:
+
+| Probe | Before | After |
+|---|---|---|
+| present-to-present interval | 33,440 µs (29.9 Hz) | **16,719 µs (59.69 Hz)** |
+| GPU present cost | 22,833 µs | 6,193 µs |
+| GPU-queue wait at FrameBegin | 16,520 µs | 3 µs |
+| band0 / band1 / FrameEnd | — | 2.5 ms / 2.5 ms / 1.2 ms |
+
+**Proof (LOTUS)**: debug lane on the ruby board ran **600 presents / 600 sim
+ticks / 600 host frames** over a clean window (no frameskip); both screens
+decoded from captures show the real ruby board (79.8 % / 92.0 % non-black).
+Deliverable lane final build: both lanes build clean (78 C files, 0 failures),
+release ELF sha256 `6c00a4aee7eb4498ba20321e24f2dc9da8fd2e15dd79b2135ad81f60ebc4b0ec`,
+boots and renders the title screen correctly on both screens, steady window
+**543 presents / 543 sim ticks over 600 host frames** (1:1). Headless input
+cannot reach a board in the release lane, so the 59.69 Hz figure is measured
+on the debug lane — which shares the identical present code.
+
+**Beta limit**: the present remains VBlank-locked; a present overrunning one
+period re-quantizes to 2 VBlanks (documented beta limit).
+
+**Not a speedup**: sim rate is unchanged (~59.8 Hz both before and after) —
+60 fps is presentation-only, presenting every sim tick, not faster gameplay.
+
+**Interpolation**: closed as not applicable — see §6.1. The `interpolate`
+config key and the 6th options row INTERP were added as the roadmap's config
+surface only; no interpolation code was written.

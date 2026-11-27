@@ -27,6 +27,11 @@ struct PortConfig {
     int rumble; /* GBP patterns -> brief visual shake (OFF, step 4). */
     int showfps; /* shows FPS + GPU drops at the top of the top screen
                   * (step 5). */
+    int interpolate; /* R6 lane: sub-pixel smoothing of the camera/board
+                      * between the two last presented frames (EU
+                      * pc/video.c model). 0 = exact reference (default).
+                      * See arch/04 §6: on the VBlank-locked 3DS path this
+                      * only changes sub-texel positioning, never cadence. */
 };
 
 extern struct PortConfig gPortConfig;

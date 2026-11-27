@@ -94,6 +94,10 @@ int Config3DS_Load(void) {
         gPortConfig.gyro = (strtol(val, NULL, 0) != 0);
         keys++;
     }
+    if (cfgLookup(buf, "interpolate", val, sizeof(val))) {
+        gPortConfig.interpolate = (strtol(val, NULL, 0) != 0) ? 1 : 0;
+        keys++;
+    }
     if (cfgLookup(buf, "rumble", val, sizeof(val))) {
         gPortConfig.rumble = (strtol(val, NULL, 0) != 0);
         keys++;
@@ -125,7 +129,7 @@ void Config3DS_Save(void) {
     }
     fprintf(f, "# Pokemon Pinball 3DS - presentation options (view 0=upscale "
                "1=pixel-perfect 2=stretched, filter 0=net 1=lineaire "
-               "2=grille)\n");
+               "2=grille, interpolate 0=exact 1=smoothed)\n");
     /* view = live source gPortView (pinball.cfg AND the debug knob write
      * this probe — we persist what is displayed). */
     extern volatile int gPortView; /* presenter_3ds.c */
@@ -135,6 +139,7 @@ void Config3DS_Save(void) {
     fprintf(f, "gyro=%d\n", gPortConfig.gyro);
     fprintf(f, "rumble=%d\n", gPortConfig.rumble);
     fprintf(f, "showfps=%d\n", gPortConfig.showfps);
+    fprintf(f, "interpolate=%d\n", gPortConfig.interpolate);
     fclose(f);
     if (rename(tmp, CFG_PATH) != 0)
         printf("cfg: cannot rename %s -> %s\n", tmp, CFG_PATH);
