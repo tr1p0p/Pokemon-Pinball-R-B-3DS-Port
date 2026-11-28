@@ -387,7 +387,8 @@ Full reference: **`docs/doc_eng/LOTUS.md`** (FR mirror `docs/LOTUS.md`).
 - **Not done / known gaps**: full rebuild NOT re-run after the rename
   (path-prefix-only change, build gate green); phase 2 = convert
   `upstream/pokepinballrs` (`33ad42e`) + `upstream/pokepinballrsEU` (`29ae6f4`) to
-  git submodules at the SAME paths (locks stay valid) — user-approved, not started;
+  git submodules at the SAME paths (locks stay valid) — DONE in this session:
+  both decomps are now git submodules at the pinned SHAs;
   phase 3 = tags + Forgejo Releases attaching .3dsx/.cia — not started. EU `.3dsx`
   build needs no ROM; US language packs and MOD builds need clean dumps +
   unpublished IPS.

@@ -383,7 +383,8 @@ source de vérité).
   (changement de préfixe de chemin uniquement, gate de build vert) ; phase 2 =
   convertir `upstream/pokepinballrs` (`33ad42e`) + `upstream/pokepinballrsEU`
   (`29ae6f4`) en submodules git AUX MÊMES chemins (les verrous restent valides) —
-  approuvé par l'utilisateur, pas commencée ; phase 3 = tags + Releases Forgejo
+  FAITE dans cette session : les deux décomps sont maintenant des submodules git
+  aux SHAs épinglés ; phase 3 = tags + Releases Forgejo
   avec .3dsx/.cia — pas commencée. Le build `.3dsx` EU n'a pas besoin de ROM ; les
   packs de langues US et les builds MOD ont besoin de dumps propres + IPS non
   publiés.

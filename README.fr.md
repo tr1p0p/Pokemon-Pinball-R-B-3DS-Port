@@ -49,18 +49,23 @@ présentation et le panneau latéral — voir `docs/doc_eng/HANDOFF.md` et
 
 Ce dépôt contient **uniquement la couche port, les patches, les outils et la
 documentation**. Les sources du jeu vivent dans **deux dépôts publics de
-décompilation amont** qu'il faut cloner dans `upstream/` aux commits exacts épinglés
-dans `platform/common/port/upstream.lock` et `platform/common/port/upstream_eu.lock`
-(le build échoue sinon) :
+décompilation amont**, récupérés en tant que **sous-modules git** épinglés aux
+commits exacts enregistrés dans `platform/common/port/upstream.lock` (`33ad42e`)
+et `platform/common/port/upstream_eu.lock` (`29ae6f4`) — le build échoue sinon :
 
 ```sh
-git clone https://github.com/pret/pokepinballrs upstream/pokepinballrs
-git -C upstream/pokepinballrs checkout 33ad42e8f2afca891831f03179820b96a3fdef6a
-git clone https://github.com/Scannalupi300/pokepinballrsEU upstream/pokepinballrsEU
-git -C upstream/pokepinballrsEU checkout 29ae6f4cb98fd93f686fde2c62818289d99a0f15
+git clone --recurse-submodules https://forge.enmarge.art/tripop/pokemon-pinball-RB-3DS-Port.git
 ```
 
-`upstream/` est dans le `.gitignore` (matériel de référence, non versionné ici).
+Pour un clone existant :
+
+```sh
+git submodule update --init
+```
+
+`git submodule status` affiche un préfixe d'espace quand un sous-module est à son
+épingle. Le reste de `upstream/` reste dans le `.gitignore` (autres dépôts de
+référence, non versionnés ici).
 
 ## Installation (clone vierge → build)
 

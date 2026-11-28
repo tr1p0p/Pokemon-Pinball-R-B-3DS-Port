@@ -1,6 +1,6 @@
 # upstream.lock — pinned upstream (B0, docs arch/05 §5, arch/09:124).
 # Strict loader: platform/tools/rom_identity.py check
-#   - the decomp (upstream/…, never committed here) must be EXACTLY at this commit;
+#   - the decomp is a git submodule pinned to this commit (content comes from upstream, not vendored here); a mismatch is still caught by rom_identity check;
 #   - its built ROM (pokepinballrs.gba) must be bit-identical to the USA oracle.
 # Mismatch -> hard error, never accepted by default.
 # EU twin: upstream_eu.lock (S2, 2026-11-09 — language source of truth).

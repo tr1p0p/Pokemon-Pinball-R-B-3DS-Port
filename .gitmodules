@@ -1,0 +1,6 @@
+[submodule "upstream/pokepinballrs"]
+	path = upstream/pokepinballrs
+	url = https://github.com/pret/pokepinballrs
+[submodule "upstream/pokepinballrsEU"]
+	path = upstream/pokepinballrsEU
+	url = https://github.com/Scannalupi300/pokepinballrsEU

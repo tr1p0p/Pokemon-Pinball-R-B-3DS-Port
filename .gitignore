@@ -24,8 +24,11 @@ platform/tools/*.AppImage
 platform/tools/lotus/
 platform/tools/lotus-data/
 
-# Reference material (nested git repos, ~944 MB incl. ROMs) — not versioned.
-upstream/
+# Upstream reference repos (~944 MB incl. ROMs, incl. baseroms) — only the two
+# pinned decomps are git submodules; the other reference repos stay untracked.
+upstream/*
+!upstream/pokepinballrs
+!upstream/pokepinballrsEU
 
 # Project ROMs (root)
 *.gba

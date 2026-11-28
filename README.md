@@ -46,19 +46,25 @@ list. Roadmap: `docs/doc_eng/arch/11-roadmap-beta.md`.
 ## Getting the source
 
 This repository contains the **port layer, patches, tools and docs ONLY**. The
-game sources live in two **public upstream decomp repositories** that must be
-cloned into `upstream/` at the exact commits pinned in
-`platform/common/port/upstream.lock` and `platform/common/port/upstream_eu.lock`
-(the build hard-fails otherwise):
+game sources live in two **public upstream decomp repositories**, fetched as
+**git submodules** pinned at the exact commits recorded in
+`platform/common/port/upstream.lock` (`33ad42e`) and
+`platform/common/port/upstream_eu.lock` (`29ae6f4`) — the build hard-fails
+otherwise:
 
 ```sh
-git clone https://github.com/pret/pokepinballrs upstream/pokepinballrs
-git -C upstream/pokepinballrs checkout 33ad42e8f2afca891831f03179820b96a3fdef6a
-git clone https://github.com/Scannalupi300/pokepinballrsEU upstream/pokepinballrsEU
-git -C upstream/pokepinballrsEU checkout 29ae6f4cb98fd93f686fde2c62818289d99a0f15
+git clone --recurse-submodules https://forge.enmarge.art/tripop/pokemon-pinball-RB-3DS-Port.git
 ```
 
-`upstream/` is gitignored (reference material, not versioned here).
+For an existing clone:
+
+```sh
+git submodule update --init
+```
+
+`git submodule status` shows a leading-space prefix when a submodule sits at its
+pin. The rest of `upstream/` stays gitignored (other reference repos, not
+versioned here).
 
 ## Setup (fresh clone → build)
 
