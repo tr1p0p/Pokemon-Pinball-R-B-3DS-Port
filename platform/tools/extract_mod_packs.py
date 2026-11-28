@@ -91,9 +91,9 @@ def extract(rom: bytes, reg: dict, out_dir: Path) -> list[dict]:
     # ---- mon_portraits: head = vanilla portrait, tail = US post-block anchor
     m = reg["mon_portraits"]
     pb, mstride, mn = m["start"], m["stride"], m["count"]
-    inc = (ROOT / "Refs/pokepinballrs/data/graphics/mon_portraits.inc").read_text()
+    inc = (ROOT / "upstream/pokepinballrs/data/graphics/mon_portraits.inc").read_text()
     order = re.findall(r'\.incbin "graphics/mon_portraits/(.+?)_portrait\.4bpp"', inc)
-    decomp = ROOT / "Refs/pokepinballrs"
+    decomp = ROOT / "upstream/pokepinballrs"
     vanilla = [(i, (decomp / f"graphics/mon_portraits/{name}_portrait.4bpp").read_bytes())
                for i, name in enumerate(order)]
     if rom[pb:pb + mstride] != vanilla[0][1]:
@@ -147,7 +147,7 @@ def extract(rom: bytes, reg: dict, out_dir: Path) -> list[dict]:
 def coverage(rom: bytes) -> None:
     """Decomp asset coverage → mod (method M1): proof that content-based
     extraction is feasible there; the residue = content to extract in D."""
-    decomp = ROOT / "Refs/pokepinballrs"
+    decomp = ROOT / "upstream/pokepinballrs"
     files = index_assets(decomp)
     both = lz = other = 0
     for p in files:

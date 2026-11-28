@@ -1,6 +1,6 @@
 # upstream_eu.lock — pinned EU decomp (S2, docs arch/07 §0, arch/05 §B0).
 # Strict loader: platform/tools/rom_identity.py check
-#   - the EU decomp (Refs/…, never committed here) must be EXACTLY at this commit;
+#   - the EU decomp (upstream/…, never committed here) must be EXACTLY at this commit;
 #   - its built ROM (pokepinballrs_eu.gba) must be bit-identical to the EU oracle
 #     (rom.EU = sha1 b8b7881e…, verified by upstream `make compare`).
 # Role: source of truth for EU data/languages (build 1.0 stays on the
@@ -8,7 +8,7 @@
 # by default.
 
 schema    = 1
-decomp    = "Refs/pokepinballrsEU"
+decomp    = "upstream/pokepinballrsEU"
 commit    = "29ae6f4cb98fd93f686fde2c62818289d99a0f15"
 built_rom = "pokepinballrs_eu.gba"
 oracle    = "EU"

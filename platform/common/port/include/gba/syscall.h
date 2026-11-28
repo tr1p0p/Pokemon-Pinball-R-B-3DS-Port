@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * OVERLAY — do not edit by hand.
- * Replaces Refs/pokepinballrs/include/gba/syscall.h for the native port.
+ * Replaces upstream/pokepinballrs/include/gba/syscall.h for the native port.
  *
  * Content identical to the decomp's, except for two differences:
  *   1. The BIOS functions are implemented in C by the port

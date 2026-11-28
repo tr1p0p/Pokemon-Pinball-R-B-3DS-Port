@@ -4,7 +4,7 @@ Checks that the port layer's DMA flags match exactly those of the
 reference decomp.
 
 Both files define the same constants:
-  - Refs/pokepinballrs/include/gba/io_reg.h   (reference, readable by the decomp)
+  - upstream/pokepinballrs/include/gba/io_reg.h   (reference, readable by the decomp)
   - platform/common/port/gba_dma_flags.h        (controlled copy for the port layer)
 
 The duplication is needed so that the port layer does not include
@@ -19,7 +19,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-DECOMP = REPO / "Refs/pokepinballrs/include/gba/io_reg.h"
+DECOMP = REPO / "upstream/pokepinballrs/include/gba/io_reg.h"
 PORT = REPO / "platform/common/port/gba_dma_flags.h"
 
 DEF_RE = re.compile(r"^#define\s+(DMA_[A-Z0-9_]+)\s+(0x[0-9a-fA-F]+|\d+)\s*$")

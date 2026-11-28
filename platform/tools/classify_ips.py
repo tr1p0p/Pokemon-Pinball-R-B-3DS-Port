@@ -42,7 +42,7 @@ PRESERVED_MIN = 0.90  # "preserved layout" threshold (signal, WARN if incoherent
 
 def text_range() -> tuple[int, int]:
     """File .text range (decomp map) = addresses - 0x08000000 (ROM)."""
-    path = ROOT / "Refs/pokepinballrs/pokepinballrs.map"
+    path = ROOT / "upstream/pokepinballrs/pokepinballrs.map"
     for line in path.read_text().splitlines():
         m = re.match(r"^\.text\s+0x([0-9a-f]+)\s+0x([0-9a-f]+)$", line)
         if m:

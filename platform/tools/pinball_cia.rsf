@@ -1,5 +1,5 @@
 # pinball_cia.rsf — ROM Spec for makerom (gist format jakcron 9f9f02ff,
-# read via Refs/3dbrew content/Makerom.md). Homebrew Application, CIA installable.
+# read via upstream/3dbrew content/Makerom.md). Homebrew Application, CIA installable.
 BasicInfo:
   Title                   : Pokemon Pinball RS 3DS
   ProductCode             : PINBALL-3DS

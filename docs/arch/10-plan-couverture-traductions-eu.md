@@ -4,7 +4,7 @@
 B2b livrée, `HANDOFF` §1). Companion : `06` (données/langues), `07`
 (extraction EU), `09` (session d'extraction).*
 
-> **Mise à jour S2 (2026-11-09)** : le décomp EU (`Refs/pokepinballrsEU`,
+> **Mise à jour S2 (2026-11-09)** : le décomp EU (`upstream/pokepinballrsEU`,
 > byte-exact, épinglé `upstream_eu.lock` — `07` §0) répond une grande partie
 > des étapes 1-3 **par lecture de source** : `.sav`/champ langue confirmé
 > (§1 n°5), ordre des banques par symbole par langue, e-reader complet,
@@ -25,7 +25,7 @@ B2b livrée, `HANDOFF` §1). Companion : `06` (données/langues), `07`
 
 Échelle du problème : US = 8,4 Mo / EU = 16,8 Mo → **+8,4 Mo de couches**
 (banques ×5 langues : art, chaînes, tables). Les refs
-`Refs/board-sprites-fr-ref/` montrent la cible (board + modes entièrement
+`upstream/board-sprites-fr-ref/` montrent la cible (board + modes entièrement
 traduits dans l'EU français). Provenance à confirmer : quelques textes de ces
 images (« RACCOURCI », « SCARHINO ») ne sont pas en ASCII dans la ROM EU →
 probablement de l'art (pixels) ; si un asset introuvable même en art = hors

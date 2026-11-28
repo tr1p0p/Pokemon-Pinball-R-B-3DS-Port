@@ -2,7 +2,7 @@
  * field_select_layout_3ds.h — R3b: field select, 2 thumbnails side by
  * side, expressed as ONE layout table (modeled on JVPPBPort).
  *
- * SOURCE OF TRUTH: Refs/jvppbport/JVPPBPort/src/layouts.c L254-382
+ * SOURCE OF TRUTH: upstream/jvppbport/JVPPBPort/src/layouts.c L254-382
  * (MakeFieldSelectLayout): FS_MARGIN 8, 2 photos laid side by side,
  * orange frame FS_ORANGE 2 px, unchosen map dimmed FS_DIM 110/256,
  * game name tabs, Ball Speed box, border of 3 × 4 bars.

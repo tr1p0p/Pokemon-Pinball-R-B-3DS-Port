@@ -4,7 +4,7 @@
  *
  * bonus_layout_3ds.h — lane R3a deliverable 3: presentation of the BONUS boards.
  *
- * Model: JVPPBPort Refs/jvppbport/JVPPBPort/src/layouts.c L1031-1048
+ * Model: JVPPBPort upstream/jvppbport/JVPPBPort/src/layouts.c L1031-1048
  * (BONUS_X 8 / BONUS_Y 254 / BONUS_DIM 77/256, BONUS_FRAME 0xFFE6E6E6,
  * sBonusPieces + sBonusLayout) + MakeBonusImage L1067 (2 px frame) +
  * dispatch L1123-1130 (STATE_GAME_MAIN/IDLE + selectedField >=

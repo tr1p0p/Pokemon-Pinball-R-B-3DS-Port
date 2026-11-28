@@ -4,7 +4,7 @@
 
 ## 1. Principe
 
-Le décomp (`Refs/pokepinballrs`) n'est **jamais modifié**. Le build recopie ses
+Le décomp (`upstream/pokepinballrs`) n'est **jamais modifié**. Le build recopie ses
 77 `.c` dans `build/overlay/` puis les corrige par **substitutions exactes** :
 
 - `platform/tools/apply_port_patches.py` — copie décomp → overlay, applique les patchs ;

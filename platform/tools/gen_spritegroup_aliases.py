@@ -8,7 +8,7 @@ only known at link time. So they cannot be defined in C; we define them in
 a linker script fragment, as an expression over the C symbol `gMain`.
 
 The source of truth is the offset table commented in
-`Refs/pokepinballrs/include/main.h` :
+`upstream/pokepinballrs/include/main.h` :
 
     /*0x2F8*/ struct SpriteGroup spriteGroups[NUM_SPRITE_GROUPS];
     /*Note: spriteGroups is 100 groups of size B8. Extends to 4AD7.
@@ -35,7 +35,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-DECOMP = REPO / "Refs" / "pokepinballrs"
+DECOMP = REPO / "upstream" / "pokepinballrs"
 OUT = REPO / "platform" / "tools" / "spritegroup_aliases.ld"
 
 # Offset of the spriteGroups array in struct Main.
@@ -50,7 +50,7 @@ BASE = "us"
 if "--base" in sys.argv:
     _b = sys.argv[sys.argv.index("--base") + 1]
     if _b == "eu":
-        DECOMP = REPO / "Refs" / "pokepinballrsEU"
+        DECOMP = REPO / "upstream" / "pokepinballrsEU"
         OUT = REPO / "platform" / "tools" / "spritegroup_aliases_eu.ld"
         SPRITEGROUPS_OFFSET = 0x2FC
         BASE = "eu"

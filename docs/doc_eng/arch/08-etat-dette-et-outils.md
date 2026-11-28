@@ -166,6 +166,6 @@ batching if Old3DS (R6) → A7 native HUD + view_policy (Axis 4) → sound (agbp
 - **Azahar capture without stealing focus**: internal Ctrl+P →
   `~/.local/share/azahar-emu/screenshots/` (run `AZAHAR_QT_PLATFORM=xcb`
   for xdotool — window "Azahar <ver>", not "Qt Selection Owner").
-- References: `Refs/emerald-3ds` (native video engine + builder), `Refs/gbarecomp`
-  (static recompilation, IPS launcher), `Refs/zelda-tmc-3ds` (VirtuaPPU,
-  Citro3D patterns, dual-region EU), `Refs/Pinball-NS` (GBC split), `Refs/3dbrew`.
+- References: `upstream/emerald-3ds` (native video engine + builder), `upstream/gbarecomp`
+  (static recompilation, IPS launcher), `upstream/zelda-tmc-3ds` (VirtuaPPU,
+  Citro3D patterns, dual-region EU), `upstream/Pinball-NS` (GBC split), `upstream/3dbrew`.

@@ -103,7 +103,7 @@ fallback. PERF : `gPortPerfFrameUs/RenderUs/BlitUs` (moyennes 120 frames).
 **Projection D15 (2026-11-08)** : bandes centrées à l'échelle **uniforme**
 `k = 240/232` — haut ≈265×240 (marge 67,6), bas top-aligné ≈265×223,5
 (marge basse 16,5 sous le drain) ; même k sur les 2 écrans ⇒ couture
-alignée, aspect = `Refs/img/`. Non-split : FIT aspect 1.5× en haut, miroir
+alignée, aspect = `upstream/img/`. Non-split : FIT aspect 1.5× en haut, miroir
 remplissage en bas. Fallback PPU : même projection centrée (fenêtre 240).
 
 **Modes ECRAN + filtres + overlays (lane R2, 2026-11-13)** :
@@ -156,7 +156,7 @@ gain/coût :
    tuiles a déjà l'invalidation `memcmp` + version de banque ; le fallback
    PPU produit déjà des bandes texturées = structure à réutiliser). Quads
    ~1700 → ~10-100. **C'est le levier 30→60.** 1-2 sessions.
-3. **Interpolation balle/caméra (prior art `Refs/pokepinballrsEU/pc/video.c`,
+3. **Interpolation balle/caméra (prior art `upstream/pokepinballrsEU/pc/video.c`,
    2026-11-09)** : leur native build publie des frames dans un pool (5 slots)
    et un thread de rendu affiche **entre deux ticks de jeu** la balle et la
    caméra aux positions interpolées (`alpha` temps-réel sur la période

@@ -16,7 +16,7 @@
     **every** target of `build.sh` (except `clean`) via
     `rom_identity.py check`;
   - `platform/common/port/upstream_eu.lock` — **S2 (2026-11-09)**: EU decomp
-    pinned (commit `29ae6f4c…`, `Refs/pokepinballrsEU`, `make compare`
+    pinned (commit `29ae6f4c…`, `upstream/pokepinballrsEU`, `make compare`
     byte-exact == `rom.EU` `b8b7881e…` verified) — **source of truth for
     data/languages** (`07` §0); same strict verification at every build,
     oracle declared in the lock (`oracle = "EU"`);
@@ -32,7 +32,7 @@
 - `patches.json` remains the **source** patch file (94), distinct
   from the ROM patches.
 
-## 2. Studied references (`Refs/`, sessions 2026-10-29 / 2026-10-30)
+## 2. Studied references (`upstream/`, sessions 2026-10-29 / 2026-10-30)
 
 ### 2.1 emerald-3ds — 4 pillars
 
@@ -69,7 +69,7 @@ refusal (at 3 SHA-1 verification levels).
 
 ### 2.3 pokepinballrsEU — the EU decomp (integrated S2, 2026-11-09)
 
-`Refs/pokepinballrsEU`: decompilation of the EU release (BPPP), **byte-exact
+`upstream/pokepinballrsEU`: decompilation of the EU release (BPPP), **byte-exact
 rebuild** (`make compare` == `b8b7881e…`, verified on our side), 848 functions
 in C, **no binary blobs** — texts/tables of the 5 languages in source
 (`data/src/*.inc`), per-language symbols (`_En/_Fr/…`), in-house diff/xref
@@ -221,7 +221,7 @@ layer D, it does not replace identity nor code porting:
   pack, game language screen); **US stays under `BASE=us`**: complete patch
   wall (161/0), `MOD=` variant (mandatory with `MOD=`), non-regression
   bench (`07` §0 detail S3, `upstream_eu.lock`). Unchanged rule:
-  **no RE when the source exists** — read `Refs/pokepinballrsEU/`
+  **no RE when the source exists** — read `upstream/pokepinballrsEU/`
   first (chars, tables, bank order, save structs).
 - **Known constraints**: our 94 3DS patches touch the same board files
   as the mod (per-file merge rule from the first F4 item);

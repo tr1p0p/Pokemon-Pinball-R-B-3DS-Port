@@ -41,7 +41,7 @@ NM = "/opt/devkitpro/devkitARM/bin/arm-none-eabi-nm"
 ELF = os.path.join(ROOT, "build/pinball_port.elf")
 GDB_PORT = 34567
 ORACLE_PORT = 19843
-ORACLE_BIN = os.path.join(ROOT, "Refs/gbarecomp/build/oracle/gbarecomp_oracle")
+ORACLE_BIN = os.path.join(ROOT, "upstream/gbarecomp/build/oracle/gbarecomp_oracle")
 
 # Regions: name -> size. Port side addrs via nm; oracle side GBA base.
 REGION_SIZE = {"vram": 0x18000, "palbg": 0x200, "palobj": 0x200,

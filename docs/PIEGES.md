@@ -1,6 +1,6 @@
 # PIÈGES GBA — ce que gbarecomp nous apprend (et ce qu'on exclut)
 
-> Source : `Refs/gbarecomp/` (GBARecomp, © Matthew Stanley, **PolyForm
+> Source : `upstream/gbarecomp/` (GBARecomp, © Matthew Stanley, **PolyForm
 > Noncommercial 1.0**). Analyse du 2026-10-27.
 >
 > **Licence** : PolyForm NC = incompatible GPL-3.0-or-later → **aucun code
@@ -141,7 +141,7 @@ gaps : `ArcTan2`/`Sqrt`/`LZ77` vs **393 216 points de dump matériel**
 `gbarecomp_oracle` = pont TCP JSON autour de **libmgba** (ROM-agnostique,
 utilisable avec Pinball RS USA). Port `127.0.0.1:19843`.
 
-Recipe de build (Fedora 44, cmake 4.3) — dans `Refs/gbarecomp/` :
+Recipe de build (Fedora 44, cmake 4.3) — dans `upstream/gbarecomp/` :
 ```bash
 # 1. sous-module recompilateur (URL relative = public finalement)
 git submodule update --init external/arm-recomp-core
@@ -165,12 +165,12 @@ cmake --build build --target gbarecomp_oracle -j"$(nproc)"
 
 ### Lancement + BIOS
 ```bash
-Refs/gbarecomp/build/oracle/gbarecomp_oracle \
+upstream/gbarecomp/build/oracle/gbarecomp_oracle \
   --rom "Pokemon Pinball - Ruby & Sapphire (USA).gba" \
   --bios /home/tripop/.config/retroarch/system/gba_bios.bin --port 19843
 ```
 - BIOS réel **hash vérifié** : SHA-1 `300c20df6731a33952ded8c436f7f186d25d3492`
-  (identique à `Refs/gbarecomp/bios/README.md`). Sans fichier → boot HLE
+  (identique à `upstream/gbarecomp/bios/README.md`). Sans fichier → boot HLE
   (`boot=HLE skip`), ça marche aussi (`--bios ""`).
 - **Validé le 2026-10-27** : screenshot frame 600 = écran titre Pinball
   (lanceur + Treecko) ✓.

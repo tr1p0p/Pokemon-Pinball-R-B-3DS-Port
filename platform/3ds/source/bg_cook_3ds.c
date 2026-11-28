@@ -16,7 +16,7 @@
  * the A/B gPortCooked 0↔1 must be pixel-identical apart from seam
  * artifacts. The per-tile path remains the full fallback.
  *
- * DIRTINESS PER LINE (rowKey model from Refs/pokepinballrsEU/pc/ppu.c) :
+ * DIRTINESS PER LINE (rowKey model from upstream/pokepinballrsEU/pc/ppu.c) :
  *   key = FNV(BGCNT + tilemap row entries + bytes of the referenced
  *   tiles + BG palette version) tagged with the row index ;
  *   only a row whose key changes is re-baked. Re-reading the content each

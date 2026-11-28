@@ -18,7 +18,7 @@ extern "C" {
 #endif
 
 /* GBA DMA flags — same values as those in
- * Refs/pokepinballrs/include/gba/io_reg.h (lines 630-650), which remain the
+ * upstream/pokepinballrs/include/gba/io_reg.h (lines 630-650), which remain the
  * reference used by the decompiled code. See gba_dma_flags.h for the
  * detail and the reason for this controlled duplication. */
 #include "port/gba_dma_flags.h"

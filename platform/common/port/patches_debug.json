@@ -1,7 +1,7 @@
 {
   "src/main.c": [
     {
-      "note": "LANE D (DEBUG=1): direct warp at boot. We replace the InitGameBoyPlayer() call (intro/GB Player, an anchor the EU build shares with PcHook_SkipBootScreens of Refs/pokepinballrsEU/pc/hooks.c) with Port_DebugBoot(): if sdmc:/3ds/pinball_debug.cfg is present and valid, it sets field/isBonusField/language and jumps straight to STATE_GAME_MAIN (SetMainGameState, like ApplyRunHeader) — otherwise it returns 0 and the intro runs exactly as in a standard build. TO BE APPLIED ONLY with DEBUG=1 (the insert is inert without -DPORT_DEBUG).",
+      "note": "LANE D (DEBUG=1): direct warp at boot. We replace the InitGameBoyPlayer() call (intro/GB Player, an anchor the EU build shares with PcHook_SkipBootScreens of upstream/pokepinballrsEU/pc/hooks.c) with Port_DebugBoot(): if sdmc:/3ds/pinball_debug.cfg is present and valid, it sets field/isBonusField/language and jumps straight to STATE_GAME_MAIN (SetMainGameState, like ApplyRunHeader) — otherwise it returns 0 and the intro runs exactly as in a standard build. TO BE APPLIED ONLY with DEBUG=1 (the insert is inert without -DPORT_DEBUG).",
       "old": "    InitGame();\n    InitGameBoyPlayer();",
       "new": "    InitGame();\n#ifdef PORT_DEBUG\n    extern int Port_DebugBoot(void);\n    if (!Port_DebugBoot())\n        InitGameBoyPlayer();\n#else\n    InitGameBoyPlayer();\n#endif",
       "eu": {

@@ -162,6 +162,6 @@ FastCells si Old3DS (R6) → A7 HUD natif + view_policy (Axe 4) → son (agbplay
 - **Capture Azahar sans vol de focus** : Ctrl+P interne →
   `~/.local/share/azahar-emu/screenshots/` (lancer `AZAHAR_QT_PLATFORM=xcb`
   pour xdotool — fenêtre « Azahar <ver> », pas « Qt Selection Owner »).
-- Références : `Refs/emerald-3ds` (moteur vidéo natif + builder), `Refs/gbarecomp`
-  (recompilation statique, IPS launcher), `Refs/zelda-tmc-3ds` (VirtuaPPU,
-  patterns Citro3D, dual-region EU), `Refs/Pinball-NS` (split GBC), `Refs/3dbrew`.
+- Références : `upstream/emerald-3ds` (moteur vidéo natif + builder), `upstream/gbarecomp`
+  (recompilation statique, IPS launcher), `upstream/zelda-tmc-3ds` (VirtuaPPU,
+  patterns Citro3D, dual-region EU), `upstream/Pinball-NS` (split GBC), `upstream/3dbrew`.

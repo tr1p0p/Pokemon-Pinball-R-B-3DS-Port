@@ -14,10 +14,10 @@
  *                    ▼                                          ▼
  *           TOP screen 400×240                    BOTTOM screen 320×240
  *      split: bands 232/216 at UNIFORM scale VIEW_K=240/232, centered
- *      (aspect Refs/img, decision 2026-11-08); non-split: FIT aspect
+ *      (aspect upstream/img, decision 2026-11-08); non-split: FIT aspect
  *      on top (fill mirror at the bottom).
  *
- * Pattern taken from TMC (Refs/zelda-tmc-3ds/platform/3ds/source/
+ * Pattern taken from TMC (upstream/zelda-tmc-3ds/platform/3ds/source/
  * platform_gpu_3ds.c, GPL-3.0-or-later — same code family):
  *   - targets via C2D_CreateScreenTarget (LANDSCAPE coordinates handled
  *     by citro2d's tilted projection — no manual rotation);
@@ -97,7 +97,7 @@ static int sHsInit;
 #define BAND0_BYTES (FRAME_W * BAND0_H * 4)
 #define BAND1_BYTES (FRAME_W * BAND1_H * 4)
 
-/* UNIFORM scale for the 2 screens (decision 2026-11-08, aspect = Refs/img):
+/* UNIFORM scale for the 2 screens (decision 2026-11-08, aspect = upstream/img):
  * k = 240/232 ⇒ the top band fills its height; the same scale on both
  * sides keeps the seam aligned and the table undistorted
  * (256×448 → 264.8×462.8). Side margins 67.6 (top) / 27.6 (bottom);
@@ -667,7 +667,7 @@ static int gpuInit(void) {
  *     vertically centered.
  *  2 STRETCHED: sx = 320/232 ≈ 1.379 → the bottom exactly fills its
  *     width by showing only columns 0..232: it crops ONLY the launch
- *     chute (cols 232..256 measured on Refs/img = slide rail + mechanism
+ *     chute (cols 232..256 measured on upstream/img = slide rail + mechanism
  *     + right border). As long as the ball is in the chute
  *     (ballInLaunchChute / launcherCharging) we return to sx = 320/256
  *     (no cropping) → the launch stays visible on both screens, then
@@ -693,7 +693,7 @@ static void boardGeom(int band, float *sx, float *sy, float *ox, float *oy) {
                         || gCurrentPinballGame->launcherCharging);
         /* 320/208 ≈ 1.538: the bottom keeps only columns 24..232 =
          * 24 columns of decor border on the left + 232..256 (launch
-         * chute) on the right — the only 2 croppable zones (Refs/img:
+         * chute) on the right — the only 2 croppable zones (upstream/img:
          * the top of the table and the chute are already off-screen).
          * During the launch we return to 320/256 = nothing cropped, the
          * chute and the slide rail stay visible. */

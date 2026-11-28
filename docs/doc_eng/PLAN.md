@@ -35,7 +35,7 @@ modern compiler (`arm-none-eabi-gcc`), and we reimplement the GBA hardware
             └───────────────┘            └───────────────┘
 ```
 
-`Refs/pokepinballrs/` stays **unchanged**: it is the reference oracle. The port
+`upstream/pokepinballrs/` stays **unchanged**: it is the reference oracle. The port
 applies patches during the copy (`platform/tools/apply_port_patches.py`),
 never in the original.
 
@@ -64,7 +64,7 @@ rewritten is the **camera** and the **sprite placement**.
 
 ### 2.2 Reference chain (the oracle)
 
-`Refs/pokepinballrs` recompiles **bit-for-bit identical** with agbcc:
+`upstream/pokepinballrs` recompiles **bit-for-bit identical** with agbcc:
 
 ```
 sha1 = 9fec81ce2c5df589e0371a0bf2f92a5fe8db730b
@@ -76,7 +76,7 @@ with its own fixes.
 
 ### 2.3 The PPU of zelda-tmc-3ds
 
-`Refs/zelda-tmc-3ds/src/port/ppu/` (VirtuaPPU, GPL-3.0-or-later) is **vendored** into
+`upstream/zelda-tmc-3ds/src/port/ppu/` (VirtuaPPU, GPL-3.0-or-later) is **vendored** into
 `platform/common/ppu/`. It covers exactly Pinball's profile:
 
 - mode 0, 4 text BGs, tilemaps 256×512 (`size_flag = 3` → 64×64 tiles) ✔
@@ -129,7 +129,7 @@ double buffering, the mandatory cache flush before transfer.
 | **D12** | Licence **GPL-3.0-or-later** | imposed by VirtuaPPU |
 | **D13** | **Priority target: 3DS + USA ROM** (8 MB, one language, sha1 `9fec81ce…`). The European ROM (16 MB, 5 languages) comes only **after** a stable version. **DS target not a priority.** | the decompilation covers the USA ROM and its behavior is verifiable bit-for-bit ; the European ROM is not covered by the decomp (no multi-language strings) |
 | **D14** | Boards on two screens: GBA contract preserved, mod **boards ported to source** (detail: `arch/03` §6) | a modified binary does not contain our patches: recomp = split lost except by re-implementation via binary |
-| **D15** | **Static view (2026-11-08)**: table canvas **256×448** (32 columns, model `Refs/jvppbport/` CC0), bands centered at **uniform scale k=240/232** (same scale on both screens), **HUD extracted** from the BG0 map lines (score rows 62-63 → table bottom rows 420..435, timer rows 11-12 → (216,8) top screen), popups = screen layer at world spot (**P2**), priorities = game registers (no forcing) | captures `Refs/img/` = verified rendering target ; user choice = aspect of the captures (no 400/320 stretching) ; D7/XBRZ2_CROP remains an optional mode (Axis 4) |
+| **D15** | **Static view (2026-11-08)**: table canvas **256×448** (32 columns, model `upstream/jvppbport/` CC0), bands centered at **uniform scale k=240/232** (same scale on both screens), **HUD extracted** from the BG0 map lines (score rows 62-63 → table bottom rows 420..435, timer rows 11-12 → (216,8) top screen), popups = screen layer at world spot (**P2**), priorities = game registers (no forcing) | captures `upstream/img/` = verified rendering target ; user choice = aspect of the captures (no 400/320 stretching) ; D7/XBRZ2_CROP remains an optional mode (Axis 4) |
 
 ---
 
@@ -236,7 +236,7 @@ dimensions, mode ; output: source/target rectangles) → testable on the host, l
 **Decision (2026-11-08, D15)**: the current mode is neither `FIT` (fill
 each screen, nor the common scale) nor `PIXEL_1X`: it is **the uniform
 scale `k = 240/232`** (height of the upper band) applied to the 2
-screens, table centered ⇒ seam aligned, aspect = `Refs/img/`.
+screens, table centered ⇒ seam aligned, aspect = `upstream/img/`.
 `view_policy.c` (common/view) is not wired into this path: reconcile
 in Axis 4 (add a `UNIFORM` mode there).
 
@@ -336,7 +336,7 @@ replaced this axis (enabled 2026-11-28; see the D11 note and §8 below).
 **Path chosen on 2026-10-27: `agbplay_core`** (no MP2K conversion, no
 GBA PSG emulation).
 
-1. Vendor `Refs/zelda-tmc-3ds/src/third_party/agbplay_core/` into
+1. Vendor `upstream/zelda-tmc-3ds/src/third_party/agbplay_core/` into
    `platform/common/audio/agbplay_core/` (+ `LICENSE`, `COPYING.LESSER`).
 2. The API is **m4-compatible** (`m4aSoundInit`, `m4aSongNumStart`,
    `m4aMPlayAllStop`, `SoundMixer`, `Rom::LoadFromBufferRef`) ⇒ the game calls
@@ -384,7 +384,7 @@ platform/
 ├── tests/            host tests (no SDK) : BIOS, view policy, split
 └── tools/            generators : io_reg, patches, DMA flag verification
 docs/                 PLAN, ARCHITECTURE, HANDOFF, decisions
-Refs/                 unchanged references
+upstream/             unchanged references
 ```
 
 ---

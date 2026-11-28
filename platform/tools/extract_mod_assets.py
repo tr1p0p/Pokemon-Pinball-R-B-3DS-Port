@@ -33,7 +33,7 @@ import apply_rom_patch
 from build_asset_index import find_all, index_assets
 
 ASSETS_TOML = ROOT / "platform/tools/plus_assets.toml"
-DECOMP = ROOT / "Refs/pokepinballrs"
+DECOMP = ROOT / "upstream/pokepinballrs"
 
 
 def load_plus_assets() -> dict:

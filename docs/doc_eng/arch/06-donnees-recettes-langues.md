@@ -9,7 +9,7 @@
 |---|---|
 | Data model | **Build-time + ABI hybrid**: base assets embedded (build without ROM, current state preserved); optional ROM extraction **at build time**; but **recipe format + emerald-3ds engine ABI adopted right now** → future migration to `.pak` on the player side = transport change, not a rewrite. |
 | EU languages | **Runtime multi-language packs**: a single build; the packs (texts + translated art) are data files loaded at runtime; fallback = bit-exact embedded English. |
-| EU source of truth **(S2, 2026-11-09)** | EU decomp `Refs/pokepinballrsEU` (byte-exact `b8b7881e…`, pinned in `upstream_eu.lock`): charmap, per-language tables, bank order, save structs — **the packs remain extracted from the ROM**, the source serves as map and truth (`07` §0); no RE when the source exists. |
+| EU source of truth **(S2, 2026-11-09)** | EU decomp `upstream/pokepinballrsEU` (byte-exact `b8b7881e…`, pinned in `upstream_eu.lock`): charmap, per-language tables, bank order, save structs — **the packs remain extracted from the ROM**, the source serves as map and truth (`07` §0); no RE when the source exists. |
 | IPS code mods | **Documented skeleton only** (`mods/<hack>/`, `05` §M4) — no work until it becomes a priority. |
 
 ## 2. Data in 3 tiers
@@ -54,7 +54,7 @@ Each data file = `{path, size, crc32, ops}` applied left to right:
    **bit-identical** in the target ROM → table `{asset → (offset, size, crc)}`.
    **Measured: 1435/1476 = 97.2 % auto-matchable** EU↔USA at constant delta per segment (see `07` §3).
 2. Unmatched remainder (translated texts, restructured tables) → **read in the
-   EU source** (`Refs/pokepinballrsEU`, `07` §0) then located in the ROM
+   EU source** (`upstream/pokepinballrsEU`, `07` §0) then located in the ROM
    (anchor/stride); M2/M3 = fallback for ROMs without a source.
 3. One `Z` op for assets stored as LZ77 in the ROM (13 files `*_board_bg_tiles`).
 4. Self-verified recipe (§3) + entry in the ABI.
@@ -88,7 +88,7 @@ Everything else (board art, portraits bar exceptions, sounds) is
   convention as the port data). Single load at boot or on language change —
   no hot-swap.
 - **Language choice**: 3DS system language (`osGetSystemLanguage`, e.g.
-  `Refs/3ds-examples/get_system_language`) + in-game override.
+  `upstream/3ds-examples/get_system_language`) + in-game override.
 - ⚠️ sewing into the game code (dex/e-reader/titles) — to do **before** B3,
   outside of visual stabilization sessions (do not mix regressions).
 

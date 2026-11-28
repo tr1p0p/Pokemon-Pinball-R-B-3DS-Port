@@ -5,7 +5,7 @@
  * Header for the reimplemented GBA BIOS calls.
  *
  * The SIGNATURES are deliberately identical to those in
- * Refs/pokepinballrs/include/gba/syscall.h, so that the overlay
+ * upstream/pokepinballrs/include/gba/syscall.h, so that the overlay
  * platform/common/port/include/gba/syscall.h can declare these
  * functions without prototype conflict.
  *

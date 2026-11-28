@@ -137,7 +137,7 @@ def main() -> int:
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--usa", default=rom_file("USA"))
     ap.add_argument("--eu", default=rom_file("EU"))
-    ap.add_argument("--decomp", default=root / "Refs/pokepinballrs")
+    ap.add_argument("--decomp", default=root / "upstream/pokepinballrs")
     ap.add_argument("--profiles", default=root / "platform/common/port/rom_profiles.toml")
     ap.add_argument("--regions", default=root / "platform/tools/eu_regions.toml")
     ap.add_argument("--out", default=root / "build/lang_banks_audit.json")

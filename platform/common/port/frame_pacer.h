@@ -1,7 +1,7 @@
 /* frame_pacer.h — frameskip pacer: the simulation stays anchored to the
  * GBA rate (59.7275 Hz) even when rendering costs more than one period.
  *
- * Port of the TMC model (Refs/zelda-tmc-3ds/platform/3ds/source/
+ * Port of the TMC model (upstream/zelda-tmc-3ds/platform/3ds/source/
  * old3ds_frame_pacer.c, line 92 "BeginTick"): each game tick
  * measures the time elapsed since the previous one, accumulates a
  * presentation debt and decides PRESENT or SKIP. Skipped tick = no rendering and no

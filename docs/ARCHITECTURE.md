@@ -7,7 +7,7 @@ l'architecture a son fichier dans `docs/arch/`. Ce fichier = carte du projet.*
 
 ## 1. Le projet en une phrase
 
-**Port natif 3DS** (pas un émulateur) : la décompilation pret `Refs/pokepinballrs`
+**Port natif 3DS** (pas un émulateur) : la décompilation pret `upstream/pokepinballrs`
 est recompilée pour l'ARM11 ; la couche `platform/` remplace le hardware GBA
 (mémoire, DMA, entrées, rendu GPU Pica200) et compose la table 240×448 sur les 2
 écrans 3DS (split à Y=232).

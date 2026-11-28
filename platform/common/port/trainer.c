@@ -5,7 +5,7 @@
  * LANE D — debug build (DEBUG=1): direct warp to a board + training
  * modes, described in the EU ref README (« Training: straight to
  * any bonus stage, or to a table in Catch, Hatch, Evolution, Travel or… »).
- * Port of the Training from Refs/pokepinballrsEU/pc/hooks.c (SetTrainingHeader
+ * Port of the Training from upstream/pokepinballrsEU/pc/hooks.c (SetTrainingHeader
  * L212, StartTrainingMode L229, start condition PcHook_LoopTop L485)
  * and of its menu pc/ui.c BuildTraining/BuildTrainingModes.
  *

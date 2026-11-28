@@ -13,7 +13,7 @@
 #   5. LINKING of the port's ELF;
 #   6. building the `.3dsx` + `.smdh` (3DS target).
 #
-# The reference agbcc toolchain (Refs/pokepinballrs) stays INTACT and
+# The reference agbcc toolchain (upstream/pokepinballrs) stays INTACT and
 # serves as an oracle: this script never modifies it, it works on a
 # copy in build/.
 #
@@ -52,8 +52,8 @@ cd "$REPO_ROOT"
 # Overlays AND objects PER BASE: never mix .o files between bases.
 BASE="${BASE:-eu}"
 case "$BASE" in
-    us) DECOMP="$REPO_ROOT/Refs/pokepinballrs" ;;
-    eu) DECOMP="$REPO_ROOT/Refs/pokepinballrsEU" ;;
+    us) DECOMP="$REPO_ROOT/upstream/pokepinballrs" ;;
+    eu) DECOMP="$REPO_ROOT/upstream/pokepinballrsEU" ;;
     *)  echo "[x] Unknown BASE: $BASE (expected: us|eu)" >&2; exit 1 ;;
 esac
 BUILD="$REPO_ROOT/build"
@@ -615,7 +615,7 @@ build_3dsx() {
 # ---------------------------------------------------------------------------
 # makerom (not supplied by devkitPro here : ~/.local/bin/makerom) + a minimal
 # ROM Spec (platform/tools/pinball_cia.rsf, gist format jakcron 9f9f02ff via
-# Refs/3dbrew). Without makerom : warning + exit 0 (the .3dsx remains the delivery).
+# upstream/3dbrew). Without makerom : warning + exit 0 (the .3dsx remains the delivery).
 build_cia() {
     log "Building the .cia"
 

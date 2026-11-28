@@ -3,8 +3,8 @@
 
 The mod packs (extract_mod_packs.py) carry the added-species dex entries in
 the US format (struct PokedexEntry 0x23C, US glyph codes — see
-Refs/pokepinballrs/src/pokedex.c). The EU base uses the multilingual struct
-(0xAAC, Refs/pokepinballrsEU/src/pokedex.c):
+upstream/pokepinballrs/src/pokedex.c). The EU base uses the multilingual struct
+(0xAAC, upstream/pokepinballrsEU/src/pokedex.c):
 
     0x000  u16 dexNum[3]
     0x006  u16 height[2][4]     [0] imperial (EN), [1] metric (FR/DE/IT/ES)
@@ -59,8 +59,8 @@ DEX_NUM_DIGITS = 3
 LANGS = ["EN", "FR", "DE", "IT", "ES"]
 NAME_LANGS = ["EN", "FR", "DE"]   # name[3]: IT/ES reuse the EN slot
 
-US_DEX_INC = "Refs/pokepinballrs/data/pokedex_entries/dex.inc"
-EU_DEX_INC = "Refs/pokepinballrsEU/data/src/pokedex_entries.inc"
+US_DEX_INC = "upstream/pokepinballrs/data/pokedex_entries/dex.inc"
+EU_DEX_INC = "upstream/pokepinballrsEU/data/src/pokedex_entries.inc"
 
 
 def fail(msg: str) -> "SystemExit":

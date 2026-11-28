@@ -1,24 +1,24 @@
 # 07 — Extraction de la ROM Europe : stratégie par décompilation (gbarecomp) vs base décomp US
 
 *Doc dédié — session 2026-10-30. Partie B, dépend de B0/B2 (`06` §6).*
-*Références : `Refs/gbarecomp/` (pipeline de recompilation statique), `Refs/pokepinballrs/` (base US), `Refs/emerald-3ds/builder/` (format recettes).*
+*Références : `upstream/gbarecomp/` (pipeline de recompilation statique), `upstream/pokepinballrs/` (base US), `upstream/emerald-3ds/builder/` (format recettes).*
 *Mise à jour **S2 — 2026-11-09** : le décomp EU existe et est intégré (§0) —
 M2 est remplacée, gbarecomp repositionné sur les forks fermés.*
 
 **Objectif** : récupérer fichiers / sprites / code-langues de la ROM EU
 (`(En,Fr,De,Es,It)`, `sha1 b8b7881e…`, 16 Mo) pour la couche langues runtime
-(`06` §5), en comparant avec la base décompilée US (`Refs/pokepinballrs`,
+(`06` §5), en comparant avec la base décompilée US (`upstream/pokepinballrs`,
 USA mono-langue, `sha1 9fec81ce…`).
 
 ---
 
-## 0. Mise à jour S2 (2026-11-09) — la source EU existe : `Refs/pokepinballrsEU`
+## 0. Mise à jour S2 (2026-11-09) — la source EU existe : `upstream/pokepinballrsEU`
 
 **Le décomp de la release EU existe, a été vérifié et épinglé** — il remplace en
 grande partie les méthodes M2/M3 de §3.
 
 - **Vérifié byte-exact chez nous** (2026-11-09) : `make compare` dans
-  `Refs/pokepinballrsEU` → `pokepinballrs_eu.gba` = `b8b7881e…` = `rom.EU`.
+  `upstream/pokepinballrsEU` → `pokepinballrs_eu.gba` = `b8b7881e…` = `rom.EU`.
   848 fonctions en C, **aucun blob binaire** : textes/tables des 5 langues en
   source (`data/src/*.inc`), pointeurs symboliques, symboles par langue
   (`_En/_Fr/_De/_It/_Es` + groupes `_EnFr`…), macros `LANG5_SWITCH`,
@@ -135,7 +135,7 @@ Sur les 1476 assets générés du décomp (≥ 256 o, `.4bpp/.gbapal/.lz/.bin…
 
 ## 2. La base de décompilée US — ce qu'elle apporte
 
-`Refs/pokepinballrs` : cible **USA rev0 mono-langue** (aucun define
+`upstream/pokepinballrs` : cible **USA rev0 mono-langue** (aucun define
 `GAME_LANGUAGE`, README = un seul sha1). Elle apporte :
 
 1. Le **code source nommé** (logique identique EU/USA, même jeu) ;
@@ -157,7 +157,7 @@ restructurées). → §3.
 
 ### 3.1 Pourquoi gbarecomp
 
-`Refs/gbarecomp` est un **recompilateur statique GBA générique** : il découvre les
+`upstream/gbarecomp` est un **recompilateur statique GBA générique** : il découvre les
 blocs de code d'une ROM, les relève en C (`fn_arm_<hex>` / `fn_thumb_<hex>`, un
 symbole par fonction), avec vérification d'identité `[identity].sha1` **une config
 par binaire**. Il ne dépend d'aucun support officiel du jeu pour le *lifting* (son

@@ -6,7 +6,7 @@
  * + the whole title screen expressed as ONE table of the layout engine
  * (modeled on field_select_layout_3ds.c).
  *
- * Reference mechanism: JVPPBPort Refs/jvppbport/JVPPBPort/src/titlescreen.c
+ * Reference mechanism: JVPPBPort upstream/jvppbport/JVPPBPort/src/titlescreen.c
  * L51-80 (NO_SAVE/SAVED_LAST_ITEM, MENU_EXIT_CHOSEN, MenuPos,
  * DrawExitItem). Here the game already handles all the GBA side (cursor,
  * bounds, flippers on TITLE_EXIT_Y); only these two port hooks are
@@ -24,7 +24,7 @@
  *     line ~320, see titleBuild), hence the presenter diff that picks the
  *     target based on the y.
  *
- * THE WHOLE TITLE SCREEN — SOURCE OF TRUTH Refs/jvppbport/JVPPBPort/src/
+ * THE WHOLE TITLE SCREEN — SOURCE OF TRUTH upstream/jvppbport/JVPPBPort/src/
  * layouts.c :
  *   L119-121  TITLE_LOGO_Y 48, TITLE_PRESS_START_Y 368, TITLE_MENU_Y 256
  *   L123-130  sTitlePieces : logo (BG1), menu box (OBJ), PRESS START

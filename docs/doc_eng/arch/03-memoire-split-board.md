@@ -88,7 +88,7 @@ converted** (in debt: `to_be_split` 632/672/674/711, `pichu_entity` 283/391,
 
 ## 5. NoSplit goal (reaffirmed 2026-10-28)
 
-Like `Refs/Pinball-NS` (GBC "full table" mod): the whole table = **one**
+Like `upstream/Pinball-NS` (GBC "full table" mod): the whole table = **one**
 continuous field**; on 3DS, the 2 screens compose the world 0..447 (bands 232/216,
 D2) — exactly the behavior of the previous PPU build. Reference architecture
 (session "Autopsie Pinball-NS single field", `ses_e809088a7ffeu7G9muCZiazQsC`):

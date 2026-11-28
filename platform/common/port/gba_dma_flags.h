@@ -5,7 +5,7 @@
  * Flags of the GBA DMA channels.
  *
  * These values are identical to those in
- * Refs/pokepinballrs/include/gba/io_reg.h (lines 630-650). They are
+ * upstream/pokepinballrs/include/gba/io_reg.h (lines 630-650). They are
  * duplicated here so that the port layer does not have to include
  * the full io_reg.h header, which depends on the decomp.
  *

@@ -5,7 +5,7 @@
  * table_photo_3ds.c — lane R3a deliverable 4: table photo (option A).
  *
  * One target per field (0/1), created lazily on the first
- * TablePhoto_Capture — TMC pattern Refs/zelda-tmc-3ds/platform/3ds/source/
+ * TablePhoto_Capture — TMC pattern upstream/zelda-tmc-3ds/platform/3ds/source/
  * platform_gpu_3ds.c:299-307: C3D_TexInitVRAM (VRAM, pow2) +
  * C3D_RenderTargetCreateFromTex(..., -1) = no depth buffer (the native
  * presenter runs with C3D_DepthTest(false, GPU_ALWAYS,

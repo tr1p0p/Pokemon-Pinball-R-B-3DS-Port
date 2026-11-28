@@ -35,7 +35,7 @@ compilateur moderne (`arm-none-eabi-gcc`), et on réimplémente le matériel GBA
             └───────────────┘            └───────────────┘
 ```
 
-`Refs/pokepinballrs/` reste **inchangé** : c'est l'oracle de référence. Le port
+`upstream/pokepinballrs/` reste **inchangé** : c'est l'oracle de référence. Le port
 applique des correctifs lors de la copie (`platform/tools/apply_port_patches.py`),
 jamais dans l'original.
 
@@ -64,7 +64,7 @@ réécrire, c'est la **caméra** et le **placement des sprites**.
 
 ### 2.2 Chaîne de référence (l'oracle)
 
-`Refs/pokepinballrs` se recompile **bit-à-bit identique** avec agbcc :
+`upstream/pokepinballrs` se recompile **bit-à-bit identique** avec agbcc :
 
 ```
 sha1 = 9fec81ce2c5df589e0371a0bf2f92a5fe8db730b
@@ -76,7 +76,7 @@ ses propres corrections.
 
 ### 2.3 Le PPU de zelda-tmc-3ds
 
-`Refs/zelda-tmc-3ds/src/port/ppu/` (VirtuaPPU, GPL-3.0-or-later) est **vendoré** dans
+`upstream/zelda-tmc-3ds/src/port/ppu/` (VirtuaPPU, GPL-3.0-or-later) est **vendoré** dans
 `platform/common/ppu/`. Il couvre exactement le profil de Pinball :
 
 - mode 0, 4 BG texte, tilemaps 256×512 (`size_flag = 3` → 64×64 tuiles) ✔
@@ -129,7 +129,7 @@ le double buffering, le nettoyage de cache obligatoire avant transfert.
 | **D12** | Licence **GPL-3.0-or-later** | imposée par VirtuaPPU |
 | **D13** | **Cible prioritaire : 3DS + ROM USA** (8 Mo, une langue, sha1 `9fec81ce…`). La ROM Europe (16 Mo, 5 langues) ne vient qu'**après** une version stable. **Cible DS non prioritaire.** | la décompilation couvre la ROM USA et son comportement est vérifiable bit-à-bit ; la ROM Europe n'est pas couverte par la décomp (pas de strings multi-langues) |
 | **D14** | Boards sur deux écrans : contrat GBA conservé, boards mod **portés en source** (détail : `arch/03` §6) | un binaire modifié ne contient pas nos patchs : recomp = split perdu sauf ré-implantation par binaire |
-| **D15** | **Vue statique (2026-11-08)** : canvas table **256×448** (32 colonnes, modèle `Refs/jvppbport/` CC0), bandes centrées à **l'échelle uniforme k=240/232** (même échelle sur les 2 écrans), **HUD extrait** des lignes de map BG0 (score rows 62-63 → bas de table rangées 420..435, timer rows 11-12 → (216,8) écran haut), popups = couche écran au spot monde (**P2**), priorités = registres jeu (aucune force) | captures `Refs/img/` = cible de rendu vérifiée ; choix utilisateur = aspect des captures (pas d'étirage 400/320) ; D7/XBRZ2_CROP reste un mode optionnel (Axe 4) |
+| **D15** | **Vue statique (2026-11-08)** : canvas table **256×448** (32 colonnes, modèle `upstream/jvppbport/` CC0), bandes centrées à **l'échelle uniforme k=240/232** (même échelle sur les 2 écrans), **HUD extrait** des lignes de map BG0 (score rows 62-63 → bas de table rangées 420..435, timer rows 11-12 → (216,8) écran haut), popups = couche écran au spot monde (**P2**), priorités = registres jeu (aucune force) | captures `upstream/img/` = cible de rendu vérifiée ; choix utilisateur = aspect des captures (pas d'étirage 400/320) ; D7/XBRZ2_CROP reste un mode optionnel (Axe 4) |
 
 ---
 
@@ -236,7 +236,7 @@ cible, mode ; sortie : rectangles source/cible) → testable sur l'hôte, comme 
 **Décision (2026-11-08, D15)** : le mode courant n'est ni `FIT` (remplir
 chaque écran, ni l'échelle commune) ni `PIXEL_1X` : c'est **l'échelle
 uniforme `k = 240/232`** (hauteur de la bande haute) appliquée aux 2
-écrans, table centrée ⇒ couture alignée, aspect = `Refs/img/`.
+écrans, table centrée ⇒ couture alignée, aspect = `upstream/img/`.
 `view_policy.c` (common/view) n'est pas branché sur ce chemin : réconcilier
 en Axe 4 (y ajouter un mode `UNIFORM`).
 
@@ -332,7 +332,7 @@ en Axe 4 (y ajouter un mode `UNIFORM`).
 **Voie choisie le 2026-10-27 : `agbplay_core`** (pas de conversion MP2K, pas
 d'émulation du PSG GBA).
 
-1. Vendoriser `Refs/zelda-tmc-3ds/src/third_party/agbplay_core/` dans
+1. Vendoriser `upstream/zelda-tmc-3ds/src/third_party/agbplay_core/` dans
    `platform/common/audio/agbplay_core/` (+ `LICENSE`, `COPYING.LESSER`).
 2. L'API est **m4-compatible** (`m4aSoundInit`, `m4aSongNumStart`,
    `m4aMPlayAllStop`, `SoundMixer`, `Rom::LoadFromBufferRef`) ⇒ le jeu appelle
@@ -380,7 +380,7 @@ platform/
 ├── tests/            tests hôte (sans SDK) : BIOS, politique de vue, split
 └── tools/            générateurs : io_reg, patches, vérification des drapeaux DMA
 docs/                 PLAN, ARCHITECTURE, HANDOFF, décisions
-Refs/                 références inchangées
+upstream/             références inchangées
 ```
 
 ---

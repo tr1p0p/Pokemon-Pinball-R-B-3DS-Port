@@ -16,8 +16,8 @@ from typing import Any, Dict, List, Optional
 # =========================
 # Repo root = 3 niveaux au-dessus de ce script (platform/tools/gfx_segmenting)
 _ROOT = Path(__file__).resolve().parents[3]
-SPLIT_GFX_PY = _ROOT / "Refs/pokepinballrs/tools/gbagfx/oam_helper_scripts/split_gfx.py"
-GBAGFX_BIN   = _ROOT / "Refs/pokepinballrs/tools/gbagfx/gbagfx"
+SPLIT_GFX_PY = _ROOT / "upstream/pokepinballrs/tools/gbagfx/oam_helper_scripts/split_gfx.py"
+GBAGFX_BIN   = _ROOT / "upstream/pokepinballrs/tools/gbagfx/gbagfx"
 JSON_FILENAME = "gfx_segments.json"
 PYTHON_TOOL = "python3"
 # =========================

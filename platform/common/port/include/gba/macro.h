@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * GENERATED OVERLAY — do not edit by hand.
- * Source: Refs/pokepinballrs/include/gba/macro.h
+ * Source: upstream/pokepinballrs/include/gba/macro.h
  * Regenerate: python3 platform/tools/gen_port_overlays.py
  *
  * Key difference: DmaSet / DmaCopyXX / DmaFillXX are redirected

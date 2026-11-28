@@ -299,7 +299,7 @@ Une exemption **n'est pas** un TODO : elle enregistre une raison examinée.
 
 ```bash
 # 1. Le jeu n'a toujours pas de flottant (doit sortir 2 hits : les typedef)
-grep -rE "\b(float|double)\b" Refs/pokepinballrs/src/ Refs/pokepinballrs/include/
+grep -rE "\b(float|double)\b" upstream/pokepinballrs/src/ upstream/pokepinballrs/include/
 
 # 2. Les tests hotes passent
 gcc -O2 -Wall -Wextra -std=c11 -o /tmp/t_bios -I platform/common \
@@ -314,7 +314,7 @@ gcc -O2 -Wall -Wextra -std=c11 -o /tmp/t_view -I platform/common \
 python3 platform/tools/check_dma_flags.py
 
 # 4. La chaine de reference est toujours bit-identique
-cd Refs/pokepinballrs && make -j$(nproc) && sha1sum pokepinballrs.gba
+cd upstream/pokepinballrs && make -j$(nproc) && sha1sum pokepinballrs.gba
 # attendu : 9fec81ce2c5df589e0371a0bf2f92a5fe8db730b
 ```
 
@@ -323,10 +323,10 @@ cd Refs/pokepinballrs && make -j$(nproc) && sha1sum pokepinballrs.gba
 ## 8. Références
 
 - `PRATIQUES.md` (projet T2K) — source de ce document.
-- `Refs/3dbrew/` — documentation hardware 3DS (ARM11, GPU, HID, DSP).
-- `Refs/zelda-tmc-3ds/docs/` — pitfalls PICA200/Citro2D mesurés sur
+- `upstream/3dbrew/` — documentation hardware 3DS (ARM11, GPU, HID, DSP).
+- `upstream/zelda-tmc-3ds/docs/` — pitfalls PICA200/Citro2D mesurés sur
   le terrain (`OLD3DS-HANDOFF.md`, `perf-render-threads-*.md`,
   `gpu-rasterizer-parity-notes.md`).
-- `Refs/pokepinballrs/DEBUG.md` — chaîne de débogage GBA.
+- `upstream/pokepinballrs/DEBUG.md` — chaîne de débogage GBA.
 - `retrointernals/gba-bios-reference` — comportement bit-exact du BIOS GBA
   (`ArcTan`, `ArcTan2`, `Div`, `Sqrt`, `LZ77`).

@@ -2,7 +2,7 @@
  * field_select_layout_3ds.c — R3b: field select, 2 thumbnails side by
  * side, expressed as ONE layout table (modeled on JVPPBPort).
  *
- * SOURCE OF TRUTH: Refs/jvppbport/JVPPBPort/src/layouts.c L254-382
+ * SOURCE OF TRUTH: upstream/jvppbport/JVPPBPort/src/layouts.c L254-382
  * (MakeFieldSelectLayout) — constants, pieces, border, frames, dim.
  * The composing engine is platform/3ds/source/layout_engine_3ds.c.
  *

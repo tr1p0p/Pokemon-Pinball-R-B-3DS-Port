@@ -49,18 +49,18 @@ présentation et le panneau latéral — voir `docs/doc_eng/HANDOFF.md` et
 
 Ce dépôt contient **uniquement la couche port, les patches, les outils et la
 documentation**. Les sources du jeu vivent dans **deux dépôts publics de
-décompilation amont** qu'il faut cloner dans `Refs/` aux commits exacts épinglés
+décompilation amont** qu'il faut cloner dans `upstream/` aux commits exacts épinglés
 dans `platform/common/port/upstream.lock` et `platform/common/port/upstream_eu.lock`
 (le build échoue sinon) :
 
 ```sh
-git clone https://github.com/pret/pokepinballrs Refs/pokepinballrs
-git -C Refs/pokepinballrs checkout 33ad42e8f2afca891831f03179820b96a3fdef6a
-git clone https://github.com/Scannalupi300/pokepinballrsEU Refs/pokepinballrsEU
-git -C Refs/pokepinballrsEU checkout 29ae6f4cb98fd93f686fde2c62818289d99a0f15
+git clone https://github.com/pret/pokepinballrs upstream/pokepinballrs
+git -C upstream/pokepinballrs checkout 33ad42e8f2afca891831f03179820b96a3fdef6a
+git clone https://github.com/Scannalupi300/pokepinballrsEU upstream/pokepinballrsEU
+git -C upstream/pokepinballrsEU checkout 29ae6f4cb98fd93f686fde2c62818289d99a0f15
 ```
 
-`Refs/` est dans le `.gitignore` (matériel de référence, non versionné ici).
+`upstream/` est dans le `.gitignore` (matériel de référence, non versionné ici).
 
 ## Installation (clone vierge → build)
 
@@ -81,8 +81,8 @@ git -C Refs/pokepinballrsEU checkout 29ae6f4cb98fd93f686fde2c62818289d99a0f15
    basé sur agbcc) :
 
    ```sh
-   make -C Refs/pokepinballrs tools && make -C Refs/pokepinballrs -j$(nproc)
-   make -C Refs/pokepinballrsEU tools && make -C Refs/pokepinballrsEU -j$(nproc)
+   make -C upstream/pokepinballrs tools && make -C upstream/pokepinballrs -j$(nproc)
+   make -C upstream/pokepinballrsEU tools && make -C upstream/pokepinballrsEU -j$(nproc)
    ```
 
 4. **Builder** :
@@ -154,7 +154,7 @@ docs/               originaux français + miroirs anglais dans docs/doc_eng/
 platform/tools/build.sh   point d'entrée du build
 ```
 
-`build/`, `Refs/`, `roms/`, `saves/` sont locaux et ignorés par git.
+`build/`, `upstream/`, `roms/`, `saves/` sont locaux et ignorés par git.
 
 ## Documentation
 

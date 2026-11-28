@@ -7,7 +7,7 @@ the architecture has its own file in `docs/arch/`. This file = project map.*
 
 ## 1. The project in one sentence
 
-**Native 3DS port** (not an emulator): the pret decompilation of `Refs/pokepinballrs`
+**Native 3DS port** (not an emulator): the pret decompilation of `upstream/pokepinballrs`
 is recompiled for the ARM11; the `platform/` layer replaces the GBA hardware
 (memory, DMA, inputs, Pica200 GPU rendering) and composes the 240×448 table on the 2
 3DS screens (split at Y=232).

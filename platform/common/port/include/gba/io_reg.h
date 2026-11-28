@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * GENERATED OVERLAY — do not edit by hand.
- * Source: Refs/pokepinballrs/include/gba/io_reg.h
+ * Source: upstream/pokepinballrs/include/gba/io_reg.h
  * Regenerate: python3 platform/tools/gen_port_io_reg.py
  *
  * The REG_* accessors are redirected to the software I/O memory

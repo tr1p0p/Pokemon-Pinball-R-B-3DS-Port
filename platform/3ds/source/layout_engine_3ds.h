@@ -2,7 +2,7 @@
  * layout_engine_3ds.h — layout engine, ported from JVPPBPort onto the
  * native Pica200 rendering (lane R3).
  *
- * SOURCE OF TRUTH: Refs/jvppbport/JVPPBPort/include/jvppbport.h L88-140
+ * SOURCE OF TRUTH: upstream/jvppbport/JVPPBPort/include/jvppbport.h L88-140
  * + src/ppu.c PortRenderBegin (L1113) / LayoutBegin (L700) /
  * LayoutScanline (L744) + src/layouts.c (the tables).
  *

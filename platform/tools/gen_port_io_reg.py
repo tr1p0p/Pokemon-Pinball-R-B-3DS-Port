@@ -2,7 +2,7 @@
 """
 Generates the GBA header overlay for the native 3DS/DS port.
 
-Input: Refs/pokepinballrs/include/gba/io_reg.h
+Input: upstream/pokepinballrs/include/gba/io_reg.h
 Output: platform/common/port/include/gba/io_reg.h
 
 Principle:
@@ -26,7 +26,7 @@ import sys
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
-SRC_IO_REG = REPO / "Refs/pokepinballrs/include/gba/io_reg.h"
+SRC_IO_REG = REPO / "upstream/pokepinballrs/include/gba/io_reg.h"
 OUT_IO_REG = REPO / "platform/common/port/include/gba/io_reg.h"
 
 # 32-bit registers (32-bit access) and 8-bit ones.
@@ -39,7 +39,7 @@ HEADER = """/*
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * GENERATED OVERLAY — do not edit by hand.
- * Source: Refs/pokepinballrs/include/gba/io_reg.h
+ * Source: upstream/pokepinballrs/include/gba/io_reg.h
  * Regenerate: python3 platform/tools/gen_port_io_reg.py
  *
  * The REG_* accessors are redirected to the software I/O memory

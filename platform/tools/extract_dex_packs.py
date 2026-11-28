@@ -58,7 +58,7 @@ def sha1_of(path: Path) -> str:
 
 def load_encoding() -> dict[int, str]:
     """The dexEncoding table of the upstream (tools/preproc/asm_file.cpp) — single source."""
-    src = (repo_root() / "Refs/pokepinballrs/tools/preproc/asm_file.cpp").read_text()
+    src = (repo_root() / "upstream/pokepinballrs/tools/preproc/asm_file.cpp").read_text()
     block = src.split("dexEncoding =")[1].split("};")[0]
     enc = {}
     for m in re.finditer(r'\{ "(.*?)", 0x([0-9A-Fa-f]+) \}', block):
@@ -94,7 +94,7 @@ def masked_find(hay: bytes, words: tuple[int, ...]) -> int:
 
 def entry_count(root: Path) -> int:
     """Number of dex entries = max dexEntryN in the upstream map."""
-    text = (root / "Refs/pokepinballrs/pokepinballrs.map").read_text()
+    text = (root / "upstream/pokepinballrs/pokepinballrs.map").read_text()
     return max(int(m) for m in re.findall(r"dexEntry(\d+)\s*$", text, re.M))
 
 
@@ -214,7 +214,7 @@ def main() -> int:
     # check: tile-by-tile alignment of the US sheet (EU insertions
     # accepted, modified content bounded) — self-check of the bounds.
     sheet = eu[sheet_start:sheet_start + sheet_size]
-    us_sheet = (root / "Refs/pokepinballrs/graphics/pokedex/text_glyphs.4bpp").read_bytes()
+    us_sheet = (root / "upstream/pokepinballrs/graphics/pokedex/text_glyphs.4bpp").read_bytes()
     if us[us_sheet_start:us_sheet_start + len(us_sheet)] != us_sheet:
         sys.exit("[x] US sheet: rom map != decomp file")
     i = j = matched = modified = inserted = 0

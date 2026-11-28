@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: GPL-3.0-or-later
  *
  * GENERATED OVERLAY — do not edit by hand.
- * Source: Refs/pokepinballrs/include/gba/gba_c_defines.h
+ * Source: upstream/pokepinballrs/include/gba/gba_c_defines.h
  * Regenerate: python3 platform/tools/gen_port_overlays.py
  *
  * Differences from the decomp:

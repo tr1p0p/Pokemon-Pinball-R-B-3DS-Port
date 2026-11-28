@@ -9,7 +9,7 @@
 |---|---|
 | Modèle de données | **Hybride build-time + ABI** : assets de base embarqués (build sans ROM, état actuel conservé) ; extraction ROM optionnelle **au build** ; mais **format de recettes + engine ABI d'emerald-3ds adoptés dès maintenant** → migration future vers `.pak` chez le joueur = changement de transport, pas de réécriture. |
 | Langues EU | **Packs runtime multi-langues** : un seul build ; les packs (textes + art traduits) sont des fichiers de données chargés à l'exécution ; fallback = anglais embarqué bit-exact. |
-| Source de vérité EU **(S2, 2026-11-09)** | décomp EU `Refs/pokepinballrsEU` (byte-exact `b8b7881e…`, épinglé `upstream_eu.lock`) : charmap, tables par langue, ordre des banques, structs save — **les packs restent extraits de la ROM**, la source sert de carte et de vérité (`07` §0) ; pas de RE quand la source existe. |
+| Source de vérité EU **(S2, 2026-11-09)** | décomp EU `upstream/pokepinballrsEU` (byte-exact `b8b7881e…`, épinglé `upstream_eu.lock`) : charmap, tables par langue, ordre des banques, structs save — **les packs restent extraits de la ROM**, la source sert de carte et de vérité (`07` §0) ; pas de RE quand la source existe. |
 | Mods IPS code | **Squelette documenté seulement** (`mods/<hack>/`, `05` §M4) — aucun travail tant que non prioritaire. |
 
 ## 2. La donnée en 3 tiers
@@ -54,7 +54,7 @@ Chaque fichier de données = `{path, size, crc32, ops}` appliquées de gauche à
    table `{asset → (offset, size, crc)}`. **Mesuré : 1435/1476 = 97,2 % auto-matchables**
    EU↔USA à delta constant par segment (voir `07` §3).
 2. Résidu non matché (textes traduits, tables restructurées) → **lu dans la
-   source EU** (`Refs/pokepinballrsEU`, `07` §0) puis localisé dans la ROM
+   source EU** (`upstream/pokepinballrsEU`, `07` §0) puis localisé dans la ROM
    (ancre/stride) ; M2/M3 = secours pour les ROMs sans source.
 3. Un op `Z` pour les assets stockés LZ77 en ROM (13 fichiers `*_board_bg_tiles`).
 4. Recette auto-vérifiée (§3) + entrée dans l'ABI.
@@ -88,7 +88,7 @@ reste dans le tier A embarqué.
   de chemin que les données port). Chargement unique au boot ou au changement de
   langue — pas de hot-swap.
 - **Choix de langue** : langue système 3DS (`osGetSystemLanguage`, ex.
-  `Refs/3ds-examples/get_system_language`) + surcharge en jeu.
+  `upstream/3ds-examples/get_system_language`) + surcharge en jeu.
 - ⚠️ couture dans le code jeu (dex/e-reader/titres) — à faire **avant** B3, en
   dehors des sessions de stabilisation visuelle (ne pas mélanger les régressions).
 

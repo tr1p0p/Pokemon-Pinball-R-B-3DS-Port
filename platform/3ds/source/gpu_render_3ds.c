@@ -2,7 +2,7 @@
  * gpu_render_3ds.c — native Pica200 render engine (Axe R).
  *
  * Replaces CPU rasterization (VirtuaPPU) with a direct GPU compositor,
- * emerald-3ds model (Refs/emerald-3ds/3ds_port/src/3ds_video.c) :
+ * emerald-3ds model (upstream/emerald-3ds/3ds_port/src/3ds_video.c) :
  *   - 1024x1024 RGBA5551 atlas (linear heap), 16384 8x8 slots, Morton order,
  *     overwritten at C3D_FrameEnd (no per-tile flush) ;
  *   - tiles decoded 4/8 bpp + palette on demand ; invalidation via

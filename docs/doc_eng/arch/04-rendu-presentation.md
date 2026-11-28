@@ -103,7 +103,7 @@ fallback. PERF: `gPortPerfFrameUs/RenderUs/BlitUs` (120-frame averages).
 **D15 projection (2026-11-08)**: centered strips at **uniform** scale
 `k = 240/232` — top ≈265×240 (margin 67.6), bottom top-aligned ≈265×223.5
 (bottom margin 16.5 under the drain); same k on the 2 screens ⇒ aligned
-seam, aspect = `Refs/img/`. Non-split: FIT aspect 1.5× on top, mirror
+seam, aspect = `upstream/img/`. Non-split: FIT aspect 1.5× on top, mirror
 fill on bottom. PPU fallback: same centered projection (240 window).
 
 **SCREEN modes + filters + overlays (lane R2, 2026-11-13)**:
@@ -156,7 +156,7 @@ gain/cost:
    has `memcmp` + bank version invalidation; the PPU fallback already
    produces textured strips = structure to reuse). Quads
    ~1700 → ~10-100. **This is the 30→60 lever.** 1-2 sessions.
-3. **Ball/camera interpolation (prior art `Refs/pokepinballrsEU/pc/video.c`,
+3. **Ball/camera interpolation (prior art `upstream/pokepinballrsEU/pc/video.c`,
    2026-11-09)**: their native build publishes frames into a pool (5 slots)
    and a render thread displays, **between two game ticks**, the ball and the
    camera at interpolated positions (`alpha` real-time over the

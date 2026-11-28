@@ -17,7 +17,7 @@ import sys
 from PIL import Image
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-GFX = os.path.join(ROOT, "Refs", "pokepinballrs", "graphics", "stage", "ruby")
+GFX = os.path.join(ROOT, "upstream", "pokepinballrs", "graphics", "stage", "ruby")
 BAND_SPLIT = 232 // 8
 BOARD_ROWS = 56
 LINE_BYTES = 1024

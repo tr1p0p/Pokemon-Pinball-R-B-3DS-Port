@@ -38,9 +38,9 @@ PALS_PER_GROUP = 16                     # pal slots per group (15 + shadow)
 PALS_STRIDE = 32
 # vanilla group 0 addresses (label comments only), per base
 BASES = {
-    "us": dict(src="Refs/pokepinballrs/data/rom_1.s",
+    "us": dict(src="upstream/pokepinballrs/data/rom_1.s",
                gfx=0x084C596C, pals=0x39AB8C),
-    "eu": dict(src="Refs/pokepinballrsEU/data/rom_1.s",
+    "eu": dict(src="upstream/pokepinballrsEU/data/rom_1.s",
                gfx=0x086FADCC, pals=0x0857172C),
 }
 

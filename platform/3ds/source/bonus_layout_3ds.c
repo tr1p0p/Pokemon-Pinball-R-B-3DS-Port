@@ -5,7 +5,7 @@
  * bonus_layout_3ds.c — lane R3a deliverable 3: presentation of the BONUS
  * boards, re-expressed as ONE layout table (model: field_select_layout_3ds).
  *
- * SOURCE OF TRUTH: Refs/jvppbport/JVPPBPort/src/layouts.c
+ * SOURCE OF TRUTH: upstream/jvppbport/JVPPBPort/src/layouts.c
  *   L1031-1037: comment + BONUS_X 8 / BONUS_Y 254 / BONUS_DIM 77 /
  *                BONUS_FRAME 0xFFE6E6E6
  *   L1041-1043: sBonusPieces — the whole GBA screen placed at (8, 254)

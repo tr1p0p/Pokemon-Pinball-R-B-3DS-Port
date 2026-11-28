@@ -88,7 +88,7 @@ clamps `>=180` de `portrait_display`, `groudon/kyogre/rayquaza` — voir
 
 ## 5. Objectif NoSplit (réaffirmé 2026-10-28)
 
-Comme `Refs/Pinball-NS` (mod GBC « table complète ») : la table entière = **un seul
+Comme `upstream/Pinball-NS` (mod GBC « table complète ») : la table entière = **un seul
 champ continu** ; sur 3DS, les 2 écrans composent le monde 0..447 (bandes 232/216,
 D2) — exactement le comportement du build PPU antérieur. Architecture de référence
 (session « Autopsie Pinball-NS single field », `ses_e809088a7ffeu7G9muCZiazQsC`) :

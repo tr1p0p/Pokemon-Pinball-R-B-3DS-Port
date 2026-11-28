@@ -47,18 +47,18 @@ list. Roadmap: `docs/doc_eng/arch/11-roadmap-beta.md`.
 
 This repository contains the **port layer, patches, tools and docs ONLY**. The
 game sources live in two **public upstream decomp repositories** that must be
-cloned into `Refs/` at the exact commits pinned in
+cloned into `upstream/` at the exact commits pinned in
 `platform/common/port/upstream.lock` and `platform/common/port/upstream_eu.lock`
 (the build hard-fails otherwise):
 
 ```sh
-git clone https://github.com/pret/pokepinballrs Refs/pokepinballrs
-git -C Refs/pokepinballrs checkout 33ad42e8f2afca891831f03179820b96a3fdef6a
-git clone https://github.com/Scannalupi300/pokepinballrsEU Refs/pokepinballrsEU
-git -C Refs/pokepinballrsEU checkout 29ae6f4cb98fd93f686fde2c62818289d99a0f15
+git clone https://github.com/pret/pokepinballrs upstream/pokepinballrs
+git -C upstream/pokepinballrs checkout 33ad42e8f2afca891831f03179820b96a3fdef6a
+git clone https://github.com/Scannalupi300/pokepinballrsEU upstream/pokepinballrsEU
+git -C upstream/pokepinballrsEU checkout 29ae6f4cb98fd93f686fde2c62818289d99a0f15
 ```
 
-`Refs/` is gitignored (reference material, not versioned here).
+`upstream/` is gitignored (reference material, not versioned here).
 
 ## Setup (fresh clone → build)
 
@@ -79,8 +79,8 @@ git -C Refs/pokepinballrsEU checkout 29ae6f4cb98fd93f686fde2c62818289d99a0f15
    agbcc-based `rom` goal):
 
    ```sh
-   make -C Refs/pokepinballrs tools && make -C Refs/pokepinballrs -j$(nproc)
-   make -C Refs/pokepinballrsEU tools && make -C Refs/pokepinballrsEU -j$(nproc)
+   make -C upstream/pokepinballrs tools && make -C upstream/pokepinballrs -j$(nproc)
+   make -C upstream/pokepinballrsEU tools && make -C upstream/pokepinballrsEU -j$(nproc)
    ```
 
 4. **Build**:
@@ -149,7 +149,7 @@ docs/               French originals + English mirrors in docs/doc_eng/
 platform/tools/build.sh   build entry point
 ```
 
-`build/`, `Refs/`, `roms/`, `saves/` are local-only and gitignored.
+`build/`, `upstream/`, `roms/`, `saves/` are local-only and gitignored.
 
 ## Documentation
 

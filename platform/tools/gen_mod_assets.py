@@ -8,7 +8,7 @@ the override file from the pack extract_mod_assets.py already wrote:
 
 hatch_group5_pal is size_mismatch: PLUS truncated the file 416 -> 224 B
 (plus_size vs expected_size), so its override = mod head (224 B) + the
-vanilla tail Refs file [224:416] = 416 B: layout-neutral, zero address
+vanilla tail upstream file [224:416] = 416 B: layout-neutral, zero address
 shift in the decomp's gMonHatchSpriteGroup5_Pals block.
 
 Then repoint the .incbin lines that pull the vanilla files, operating on the
@@ -49,8 +49,8 @@ ROM1 = GEN / "data/rom_1.s"
 
 # BASE (us|eu) -> pinned decomp tree (vanilla tail + .inc carrier lookup).
 DECOMP = {
-    "us": ROOT / "Refs/pokepinballrs",
-    "eu": ROOT / "Refs/pokepinballrsEU",
+    "us": ROOT / "upstream/pokepinballrs",
+    "eu": ROOT / "upstream/pokepinballrsEU",
 }
 
 # EU: each toml asset (keyed by name) expands to the EU file(s) it replaces.

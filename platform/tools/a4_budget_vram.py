@@ -5,7 +5,7 @@ Reproduces the evidence from docs/a4_vram_budget.md and answers with NUMBERS:
 does the placement policy «blocks2-3 = BG3(band) dedup + BG1(band) dedup,
 block1 = BG2 + HUD + free» hold under 32 KB for each band?
 
-Inputs (real ROM, Refs/pokepinballrs) :
+Inputs (real ROM, upstream/pokepinballrs) :
   bg3 map : ruby_board_bg3_tilemap.bin   (slot encoding = (d+10)%22 ignored:
             art of (d,c) = line_ram[d][c] proven, flags = map entry flip)
   bg1 map : ruby_board_bg1_tilemap.bin   (idx 704..1015 = lines 22..31)
@@ -17,7 +17,7 @@ Output: table + verdict OK/GAP per band. Exit 1 on gap (test tool).
 import struct, sys, os
 
 ROOT = os.path.join(os.path.dirname(__file__), "..", "..")
-G = os.path.join(ROOT, "Refs", "pokepinballrs", "graphics", "stage", "ruby")
+G = os.path.join(ROOT, "upstream", "pokepinballrs", "graphics", "stage", "ruby")
 
 BAND_SPLIT = 232 // 8          # 29 map lines for the top band
 BOARD_ROWS = 448 // 8          # 56

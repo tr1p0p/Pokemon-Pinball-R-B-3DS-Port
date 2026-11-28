@@ -25,7 +25,7 @@ platform/tools/lotus/
 platform/tools/lotus-data/
 
 # Reference material (nested git repos, ~944 MB incl. ROMs) — not versioned.
-Refs/
+upstream/
 
 # Project ROMs (root)
 *.gba

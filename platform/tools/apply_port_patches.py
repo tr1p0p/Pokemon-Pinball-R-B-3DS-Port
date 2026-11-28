@@ -2,7 +2,7 @@
 """
 Merges the reference decomp with the port patches.
 
-The decomp (Refs/pokepinballrs/ US or Refs/pokepinballrsEU/ EU) is the
+The decomp (upstream/pokepinballrs/ US or upstream/pokepinballrsEU/ EU) is the
 bit-exact reference: it must NEVER be modified. The 3DS/DS port, on the
 other hand, compiles with a modern compiler (arm-none-eabi-gcc), stricter
 than agbcc on several points:

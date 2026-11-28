@@ -1,11 +1,11 @@
 # 01 — Vision & key decisions
 
 *Extract from `docs/ARCHITECTURE.md` §1 and §4 — updated in session 2026-10-30.*
-*References: `docs/PLAN.md` (decisions D1-D13, §4-6), `Refs/emerald-3ds/docs/ARCHITECTURE.md` (model).*
+*References: `docs/PLAN.md` (decisions D1-D13, §4-6), `upstream/emerald-3ds/docs/ARCHITECTURE.md` (model).*
 
 ## 1. Vision
 
-A native **port**, not an emulator: the pret decompilation (`Refs/pokepinballrs`,
+A native **port**, not an emulator: the pret decompilation (`upstream/pokepinballrs`,
 same author as pokeemerald) is recompiled for the ARM11 and runs **as is**.
 The `platform/` layer provides what the GBA hardware did: GBA RAM (registers,
 VRAM, OAM, palettes), DMA/inputs, and above all the **rendering**.
@@ -53,7 +53,7 @@ Two principles:
 
 | Invariant | Why |
 |---|---|
-| `Refs/` is **never** modified — the decomp is the bit-exact base | regenerability, oracle |
+| `upstream/` is **never** modified — the decomp is the bit-exact base | regenerability, oracle |
 | The code that runs = **only** the C of the recompiled decomp | no emulation, no ROM running |
 | The base build **consumes no ROM** (assets = PNG/WAV from the decomp) | dev without ROM, clear provenance |
 | A ROM only serves as an **extraction source** or an oracle — never rewritten | gbarecomp/emerald rule |
