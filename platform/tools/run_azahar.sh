@@ -6,7 +6,8 @@
 # 103 MB) — it fixes several GDB stub bugs. DO NOT use
 # $HOME/Apps/azahar.AppImage (20 juil, 101 MB): its GDB is broken.
 set -u
-APP="${1:-/home/tripop/Dev/Pokemon-pinball-ds/build/3ds/pinball.3dsx}"
+REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+APP="${1:-$REPO_ROOT/build/3ds/pinball.3dsx}"
 PORT="${2:-34567}"
 LOG="/tmp/opencode/azahar_$$.log"
 AZAHAR="$HOME/Apps/azahar.appimage"

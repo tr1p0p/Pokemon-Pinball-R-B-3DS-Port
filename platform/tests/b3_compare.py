@@ -31,8 +31,9 @@ import socket
 import subprocess
 import sys
 import time
+from pathlib import Path
 
-ROOT = "/home/tripop/Dev/Pokemon-pinball-ds"
+ROOT = str(Path(__file__).resolve().parents[2])
 OUTDIR = "/tmp/opencode/b3/dumps"
 GDB = "/opt/devkitpro/devkitARM/bin/arm-none-eabi-gdb"
 OBJDUMP = "/opt/devkitpro/devkitARM/bin/arm-none-eabi-objdump"
