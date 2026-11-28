@@ -24,9 +24,8 @@ platform/tools/*.AppImage
 platform/tools/lotus/
 platform/tools/lotus-data/
 
-# External references (nested git repos) — visible to prompts,
-# not versioned here: the project has not been pushed yet (user's choice).
-#Refs/
+# Reference material (nested git repos, ~944 MB incl. ROMs) — not versioned.
+Refs/
 
 # Project ROMs (root)
 *.gba
@@ -35,4 +34,12 @@ platform/tools/lotus-data/
 
 *.sps
 saves/
-.cortexkit/magic-context/
+
+# Project ROMs (explicit dir — extension patterns alone would let e.g. a .zip through)
+roms/
+
+# Personal / local-only
+.hexiel/
+.hexiel-wt/
+.cortexkit/
+nano
