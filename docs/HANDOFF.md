@@ -346,3 +346,44 @@ source de vérité).
   pas notre appimage (mémoire #46) — recouper avant de croire.
 - **Non adopté** : scénarios/matrix/fork/rewind/movie, `gpu_draws` (réserve).
   `azahar_debug.sh` + `screenshot.sh` inchangés.
+
+## 9. Publication Forgejo + renom `Refs/` → `upstream/` — 2026-11-28
+
+- **Repo publié** : https://forge.enmarge.art/tripop/pokemon-pinball-RB-3DS-Port
+  — branche `main` (le local `master` la tracke ; push via
+  `git push origin master:main`), 56 commits ; le stub d'init Forgejo (1 commit,
+  `753872de`) a été remplacé par force-push.
+- **SSH** : le push passe via `forgejo@forge.enmarge.art:…` — le Forgejo YunoHost
+  n'a AUCUN utilisateur `git` (cause racine du refus précédent) ; la clé publique
+  doit être collée dans le profil Forgejo sous la forme complète
+  `ssh-ed25519 AAAA… comment`, PAS l'empreinte SHA256 (empreinte →
+  `extractTypeFromBase64Key: invalid key format: illegal base64 data at input
+  byte 6`).
+- **Paquet de publication** (commits `4c8f94a` correctifs de chemins, `19f6a61`
+  docs) : LICENSE (GPL-3.0-or-later, texte intégral), README.md + README.fr.md,
+  CREDITS.md, manuel joueur `docs/MANUAL.md` + `docs/doc_eng/MANUAL.md`,
+  `.gitignore` durci (`upstream/`, ROMs, `.hexiel/`, `nano` — dépots imbriqués et
+  contenu de jeu structurellement non téléchargeables), correctifs de chemins
+  codés en dur dans `platform/tests/b3_compare.py` et
+  `platform/tools/run_azahar.sh`.
+- **`Refs/` → `upstream/` (commit `eb9e828`)** : 198 occurrences dans 73 fichiers
+  suivis — racines DECOMP de `build.sh`, les DEUX fichiers `upstream.lock` (ce
+  sont la vraie source lue par `rom_identity.py` — `rom_identity.py` lui-même n'a
+  aucun chemin codé en dur), 16 scripts d'outils dont les formes 3 composantes
+  `os.path.join(ROOT, "Refs", …)`, `.gitignore`, chaînes de commentaires
+  `patches.json`, commentaires de code, READMEs, docs vivantes
+  (ARCHITECTURE/PLAN/PRATIQUES/PIEGES/arch/01-08,10,11 + miroirs doc_eng). Les
+  journaux datés (SESSION-*, TODO, entrées HANDOFF antérieures, arch/09,
+  a4_vram_budget) gardent `Refs/` volontairement. Répertoire physique renommé sur
+  le disque ; `python3 platform/tools/rom_identity.py check` vert ensuite (les 2
+  verrous résolvent à `upstream/`, SHAs conformes, ROMs+patchs mod vérifiés) ;
+  py_compile propre sur tous les scripts touchés ; CRLF de `segment_gfx.py`
+  préservé.
+- **Non fait / lacunes connues** : rebuild complet PAS relancé après le renom
+  (changement de préfixe de chemin uniquement, gate de build vert) ; phase 2 =
+  convertir `upstream/pokepinballrs` (`33ad42e`) + `upstream/pokepinballrsEU`
+  (`29ae6f4`) en submodules git AUX MÊMES chemins (les verrous restent valides) —
+  approuvé par l'utilisateur, pas commencée ; phase 3 = tags + Releases Forgejo
+  avec .3dsx/.cia — pas commencée. Le build `.3dsx` EU n'a pas besoin de ROM ; les
+  packs de langues US et les builds MOD ont besoin de dumps propres + IPS non
+  publiés.

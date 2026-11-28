@@ -356,3 +356,38 @@ Full reference: **`docs/doc_eng/LOTUS.md`** (FR mirror `docs/LOTUS.md`).
   not our appimage (memory #46) — cross-check before trusting.
 - **Not adopted**: scenarios/matrix/fork/rewind/movie, `gpu_draws` (reserve).
   `azahar_debug.sh` + `screenshot.sh` unchanged.
+
+## 9. Forgejo publication + `Refs/` → `upstream/` rename — 2026-11-28
+
+- **Repo published**: https://forge.enmarge.art/tripop/pokemon-pinball-RB-3DS-Port
+  — branch `main` (local `master` tracks it; push with `git push origin master:main`),
+  56 commits; the Forgejo init stub (1 commit, `753872de`) was replaced by force-push.
+- **SSH**: push works via `forgejo@forge.enmarge.art:…` — the YunoHost Forgejo has
+  NO `git` user (root cause of the earlier refusal); the public key must be added
+  in the Forgejo profile as the full `ssh-ed25519 AAAA… comment` line, NOT the
+  SHA256 fingerprint (fingerprint → `extractTypeFromBase64Key: invalid key format:
+  illegal base64 data at input byte 6`).
+- **Publication package** (commits `4c8f94a` path fixes, `19f6a61` docs): LICENSE
+  (GPL-3.0-or-later, full text), README.md + README.fr.md, CREDITS.md, player
+  manual `docs/MANUAL.md` + `docs/doc_eng/MANUAL.md`, hardened `.gitignore`
+  (`upstream/`, ROMs, `.hexiel/`, `nano` — nested repos and game content
+  structurally unuploadable), hardcoded-path fixes in `platform/tests/b3_compare.py`
+  and `platform/tools/run_azahar.sh`.
+- **`Refs/` → `upstream/` (commit `eb9e828`)**: 198 occurrences in 73 tracked files
+  — `build.sh` DECOMP roots, BOTH `upstream.lock` files (they are the real source
+  `rom_identity.py` reads — `rom_identity.py` itself has no hardcoded path), 16 tool
+  scripts incl. 3-component `os.path.join(ROOT, "Refs", …)` forms, `.gitignore`,
+  `patches.json` comment strings, code comments, READMEs, living docs
+  (ARCHITECTURE/PLAN/PRATIQUES/PIEGES/arch/01-08,10,11 + doc_eng mirrors). Dated
+  logs (SESSION-*, TODO, HANDOFF entries predating this, arch/09, a4_vram_budget)
+  intentionally keep `Refs/`. Physical directory renamed on disk;
+  `python3 platform/tools/rom_identity.py check` green afterwards (both locks
+  resolve at `upstream/`, SHAs match, ROMs+mod patches verified); py_compile clean
+  on all touched scripts; `segment_gfx.py` CRLF preserved.
+- **Not done / known gaps**: full rebuild NOT re-run after the rename
+  (path-prefix-only change, build gate green); phase 2 = convert
+  `upstream/pokepinballrs` (`33ad42e`) + `upstream/pokepinballrsEU` (`29ae6f4`) to
+  git submodules at the SAME paths (locks stay valid) — user-approved, not started;
+  phase 3 = tags + Forgejo Releases attaching .3dsx/.cia — not started. EU `.3dsx`
+  build needs no ROM; US language packs and MOD builds need clean dumps +
+  unpublished IPS.
