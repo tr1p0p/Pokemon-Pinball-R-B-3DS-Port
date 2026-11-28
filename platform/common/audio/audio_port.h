@@ -17,13 +17,13 @@
 
 #define PORT_AUDIO_RATE 48000 /* Hz, stereo s16 output */
 
-/* Audio chain flag — MEASUREMENT 2026-11-07: PortAudioFrame
- * (RunPsg + per-tick mixing) costs ~17 ms/frame (50 ms instead of
- * 33.4 → 20 FPS instead of 30): the chain is compiled but wired
- * nowhere until the audio session has optimized PSG mixing.
- * m4a_port (SoundMain) stays active: the game calls it itself and fits
- * in the budget. Toggle = 1. */
-#define PORT_AUDIO_ENABLED 0
+/* Audio chain flag: 1 — the native-rate transport is active. PortAudioFrame()
+ * consumes the m4a engine's PCM FIFO and PSG channels at the engine's NATIVE
+ * rate (~gSoundInfo.pcmFreq ≈ 13379 Hz; gSoundInfo.pcmSamplesPerVBlank
+ * samples per game tick), and the 3DS NDSP output resamples it to 48 kHz. The
+ * old 48 kHz timer/FIFO-phase emulation (~17 ms/frame) is replaced by
+ * native-rate consumption (see audio.c). */
+#define PORT_AUDIO_ENABLED 1
 
 /* audio.c (mixing) — always declared (audio.c defines them); the
  * call sites go through the macros below, no-ops when disabled. */
@@ -42,8 +42,12 @@ void PortAudioRestartDma(void); /* called by m4a_port.c (m4aSoundVSync) */
 /* m4a_port.c: DirectSound channel dump (JVPPBPORT_PCMDUMP) */
 void PortDumpSoundChannels(void *fileHandle);
 
-/* audio_out_*.c (platform output) */
-int PortAudioOutput_Init(void); /* 1 = sound device ready */
+/* audio_out_*.c (platform output). PortAudioOutput_Init fails gracefully when
+ * there is no DSP hardware (ndspInit fails), leaving the game running silent;
+ * Push/Pad are no-ops then. */
+bool PortAudioOutput_Init(void); /* true = sound device ready */
+bool PortAudioOutput_Ready(void); /* init succeeded */
+void PortAudioOutput_Exit(void); /* tear down NDSP on shutdown */
 int PortAudioOutput_QueuedFrames(void); /* frames queued in the device */
 void PortAudioOutput_Push(const s16 *pcm, int frames); /* stereo s16 */
 void PortAudioOutput_Pad(int frames); /* pushes silence (anti-underrun) */

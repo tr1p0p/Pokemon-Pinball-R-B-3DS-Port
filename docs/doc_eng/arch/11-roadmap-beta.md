@@ -14,7 +14,7 @@ rendering references (`Refs/jvppbport/`, `Refs/pokepinballrsEU/pc/`).*
   94-patch port wall carried to both bases, PPU oracle + differential harness;
 - ROM/IPS identity (classes A/B/C), content-based extraction (98.2 %), US
   `lang_data` packs (re-enableable), `MOD=plus_v1_1_6` variants (BASE=us);
-- complete m4a audio (adapted JVPPBPort chain), constant 30 fps.
+- complete m4a audio (adapted JVPPBPort chain, `m4a_port.c`), constant 30 fps; native-rate NDSP output chain enabled 2026-11-28 (`audio_out_3ds.c`) and validated (dropped_frames=0, ~59.3 fps unaffected).
 
 **Beta N3DS findings (2026-11-09, sub-agent audits)**:
 | Finding | Diagnosis | Handling |

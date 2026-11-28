@@ -125,7 +125,7 @@ double buffering, the mandatory cache flush before transfer.
 | **D8** | HUD: **3 modes implemented**, choice in the options ; default = **bottom screen** (like the GBA game) | the player keeps their bearings |
 | **D9** | Touch: **not used** | the 2 buttons remain the flippers ; no reassignment |
 | **D10** | 3DS gyro → the game's 3 tilt axes | natural mapping ; optional gimmick, absent on DS |
-| **D11** | Sound via **`agbplay_core`** (MP2K, LGPL-3.0) mixed on CPU then sent to the 3DS **DSP**, no PSG emulation | the API is m4-compatible ⇒ the game calls `m4aSongNumStart` unmodified ; same format as the 249 tracks ; the DSP is made for this (`3dbrew` documents `dsp::DSP`) |
+| **D11** | Sound via **`agbplay_core`** (MP2K, LGPL-3.0) mixed on CPU then sent to the 3DS **DSP**, no PSG emulation — **superseded 2026-11-28**: the GBA m4a engine runs unchanged and the native-rate output chain is NDSP (`audio_out_3ds.c`, 224 samples/VBlank → `pcmFreq 13379.75 Hz`) | the API is m4-compatible ⇒ the game calls `m4aSongNumStart` unmodified ; same format as the 249 tracks ; the DSP is made for this (`3dbrew` documents `dsp::DSP`) |
 | **D12** | Licence **GPL-3.0-or-later** | imposed by VirtuaPPU |
 | **D13** | **Priority target: 3DS + USA ROM** (8 MB, one language, sha1 `9fec81ce…`). The European ROM (16 MB, 5 languages) comes only **after** a stable version. **DS target not a priority.** | the decompilation covers the USA ROM and its behavior is verifiable bit-for-bit ; the European ROM is not covered by the decomp (no multi-language strings) |
 | **D14** | Boards on two screens: GBA contract preserved, mod **boards ported to source** (detail: `arch/03` §6) | a modified binary does not contain our patches: recomp = split lost except by re-implementation via binary |
@@ -329,6 +329,10 @@ in Axis 4 (add a `UNIFORM` mode there).
 
 ### Axis 7 — Sound via `agbplay_core` (D11) ⬜
 
+⚠ superseded 2026-11-28: `agbplay_core` was not used — the JVPPBPort m4a
+engine (`m4a_port.c`) + the native-rate NDSP output chain (`audio_out_3ds.c`)
+replaced this axis (enabled 2026-11-28; see the D11 note and §8 below).
+
 **Path chosen on 2026-10-27: `agbplay_core`** (no MP2K conversion, no
 GBA PSG emulation).
 
@@ -389,7 +393,7 @@ Refs/                 unchanged references
 
 **Resolved on 2026-10-27**:
 
-1. ~~**Audio path**~~ → **`agbplay_core`** (path b), mixed towards the 3DS DSP.
+1. ~~**Audio path**~~ → **NDSP native-rate chain**: GBA m4a engine unchanged (`m4a_port.c`, 224 samples/VBlank, `pcmFreq 13379.75 Hz`), output via `audio_out_3ds.c` (enabled 2026-11-28).
 2. ~~**Priority target**~~ → **3DS + USA ROM** first. The multilingual
    European ROM will come **after** a stable version. The decomp does not contain
    the European strings: we would then have to re-link the assets with the European

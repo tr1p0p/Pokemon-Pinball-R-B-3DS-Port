@@ -26,7 +26,7 @@ Two principles:
 - **Camera removed**: absolute world (`cameraYOffset = 0`), `baseY` in world coordinates.
 - **xBRZ / view_policy = Axe 4** (upscaling: single axis, no mixed policy).
 - **HUD 3 modes (D8)**, default = bottom strip; A7 = native HUD at end of run.
-- **Audio: agbplay_core** (no reimplemented m4a).
+- **Audio: NDSP native-rate output chain** (supersedes `agbplay_core`: GBA m4a engine unchanged via `m4a_port.c`, enabled 2026-11-28).
 - **Target: 3DS + USA ROM** as the bit-exact reference (Europe is the languages
   layer, see `07-extraction-eu-gbarecomp.md`).
 - **PRATIQUES.md is authoritative**: whole hot paths, no floating-point division,

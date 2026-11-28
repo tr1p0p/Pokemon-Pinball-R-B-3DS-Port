@@ -198,11 +198,15 @@ build_assets() {
     fi
 
     # The .4bpp / .1bpp / .8bpp / .gbapal / .lz / .rl and the .bin files
-    # are produced by the graphics_rules.mk / audio_rules.mk rules.
+    # (graphics + data + sound) are produced by the graphics_rules.mk /
+    # audio_rules.mk rules. The sound .bin blobs are gitignored and generated
+    # from their .wav sources (audio_rules.mk WAV2AGB rules); assemble_data
+    # .incbins them, so a clean checkout must produce them too. Only missing
+    # ones are built (make skips existing .bin files and unchanged wavs).
     make -C "$DECOMP" -j"$JOBS" \
         $(cd "$DECOMP" && find graphics -type f -name '*.json' \
             -printf '%p\n' | sed 's#^#graphics_rules: #' >/dev/null 2>&1; \
-           find graphics data -type f \( -name '*.4bpp' -o -name '*.1bpp' \
+           find graphics data sound -type f \( -name '*.4bpp' -o -name '*.1bpp' \
             -o -name '*.8bpp' -o -name '*.gbapal' -o -name '*.lz' \
             -o -name '*.rl' -o -name '*.bin' \) -printf '%p\n')
 }

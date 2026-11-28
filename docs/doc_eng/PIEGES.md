@@ -121,13 +121,13 @@ to them one day.
 
 | gbarecomp Pitfall | Why excluded for us |
 |---|---|
-| DMA cycle-stealing (GBATEK cost `1N+(n−1)S`, +42 cycles/frame, FIFO) | No cycle counter in the port; DMA is an immediate memcpy. Pace = 59.94 Hz VBlank. Furthermore the sound goes through the 3DS DSP (D11), not the GBA Direct Sound FIFOs |
+| DMA cycle-stealing (GBATEK cost `1N+(n−1)S`, +42 cycles/frame, FIFO) | No cycle counter in the port; DMA is an immediate memcpy. Pace = 59.94 Hz VBlank. Furthermore the sound goes through the 3DS DSP (NDSP native-rate chain, enabled 2026-11-28), not the GBA Direct Sound FIFOs |
 | WAITCNT / prefetch / boot skew +42→2 | Same: no waitstate emulation (no `GBAMemoryStall`) |
 | `movs pc,lr` cost = 3 cycles (LP-005) | No ARM pipeline modeled |
 | R8-R12 banking (LP-006) | The game runs on real ARM (devkitARM), not an interpreter |
 | HALT-wake latency 7 cycles (MC-HP-002) | No HALT: `VBlankIntrWait` = real `gspWaitForVBlank()`, IRQ handlers called explicitly (`Port_IntrMain_Call*`) |
 | Open-bus prefetch latch during HALT | Same, no HALT/BIOS executed |
-| FIFO audio drift (LP-001/002) | 3DS DSP (Axis 7 = agbplay_core), no GBA DMA mixing |
+| FIFO audio drift (LP-001/002) | 3DS DSP (Axis 7 = NDSP native-rate chain, `audio_out_3ds.c`), no GBA DMA mixing; drift corrector capped at ±1% |
 
 Our port layer **already** has its bit-exact evidence where gbarecomp has
 gaps: `ArcTan2`/`Sqrt`/`LZ77` vs **393 216 hardware dump points**

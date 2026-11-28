@@ -812,7 +812,7 @@ Short measurements: FPS = Azahar status bar ("App: N FPS") on `azahar_debug.sh s
 - ~~**C**: 3DS presentation (citro2d, 2 512×256 textures, TEV ABGR)~~ — **✅ done (section above)**
 - **D**: 2-pass sharp-bilinear zoom (decision Q5)
 - **E**: camera/scroll/HUD/registers (§4.2 of the PLAN)
-- **F**: gyro, audio (agbplay_core), packaging
+- **F**: gyro, packaging, audio (delivered 2026-11-28 via NDSP native-rate chain — previously listed as agbplay_core)
 
 ## In parallel / deferred
 

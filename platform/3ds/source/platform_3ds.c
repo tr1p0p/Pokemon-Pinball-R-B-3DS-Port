@@ -262,6 +262,8 @@ void Platform_Shutdown(void) {
      *    "Target deletion waits for queued GPU work before buffers
      *    are freed") — BEFORE the gfxExit() of main_3ds.c. */
     virtuappu_mode1_shutdown_workers();
+    if (PortAudioOutput_Ready())
+        PortAudioOutput_Exit();
     Platform3DS_Presenter_Exit();
 }
 

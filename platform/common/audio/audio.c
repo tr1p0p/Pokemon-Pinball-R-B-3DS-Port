@@ -5,20 +5,22 @@
 //
 // The GBA makes sound two ways, and the game uses both:
 //   - DirectSound: two 8-bit sample streams (FIFO A and B), fed by DMA from a
-//     buffer that the m4a mixer fills (m4a_port.c). Here we read that buffer
-//     at the same rate the GBA's timer 0 would, holding each sample until the
-//     next one (as the hardware does).
+//     buffer that the m4a mixer fills (m4a_port.c). On this port the mixer's
+//     output is consumed at the mixer's NATIVE rate (~13379 Hz, one game
+//     tick), not at the GBA's 48 kHz timer — see PortAudioFrame.
 //   - The four Game Boy channels ("PSG": two square waves, a wave channel, and
 //     noise). The m4a engine plays some instruments and sound effects on them
 //     by writing their registers. Here they are emulated from those registers.
 // Both are mixed the way the GBA mixes them (levels as in the mGBA emulator),
 // clipped to the GBA's 10-bit output, passed through a DC-blocking filter like
-// the GBA's output capacitor, and sent out at 48 kHz stereo.
+// the GBA's output capacitor, and pushed at the native rate (NDSP resamples
+// to 48 kHz).
 //
-// Everything is counted in GBA CPU cycles (16,777,216 per second; 280,896 per
-// frame). Once per frame, PortAudioFrame() produces that frame's sound —
-// called by game_loop.c before the VBlank services (m4aSoundVSync may then
-// restart the sound DMA, exactly as on the GBA).
+// Once per game tick (~59.7-60 Hz), PortAudioFrame() consumes the engine's
+// native-rate PCM FIFO (one pcmSamplesPerVBlank sample per tick) and the PSG
+// channels, producing one native-rate frame of stereo s16. It is called by
+// game_loop.c before the VBlank services (m4aSoundVSync may then restart the
+// sound DMA, exactly as on the GBA).
 //
 // Register writes can't be watched as they happen, so the Game Boy channels
 // read their registers once per frame (the m4a engine also only writes them
@@ -34,8 +36,9 @@
 //     pointer fits the GBA's 32-bit address register, so no hook in m4a.c
 //     is needed (upstream had PortAudioSetDmaSource because PC pointers
 //     don't fit).
-//   - Output goes through PortAudioOutput_* instead of SDL's queue; the
-//     queue pacing (target depth, underrun pad) is kept, in frames.
+//   - Output goes through PortAudioOutput_* instead of SDL's queue; the queue
+//     pacing (target depth, underrun pad) lives in the platform output
+//     (audio_out_3ds.c), not here.
 //
 // Debug switches (kept from upstream; env vars are empty on the 3DS, so
 // they stay off unless set):
@@ -52,12 +55,15 @@
 #include "global.h"
 #include "port/gba_mem.h"
 #include "audio_port.h"
+#include "gba/m4a_internal.h"
+
+// The engine's sound state (defined in the game's m4a.c; its pcmFreq /
+// pcmSamplesPerVBlank / divFreq describe the native rate this port consumes).
+extern struct SoundInfo gSoundInfo;
 
 #define CYCLES_PER_SECOND 16777216
-#define CYCLES_PER_FRAME  280896
-#define OUTPUT_RATE 48000
+#define OUTPUT_RATE 48000  // kept for the debug WAV header (JVPPBPORT_WAV)
 #define SEQUENCER_CYCLES (CYCLES_PER_SECOND / 512)  // length, sweep and envelope clock
-#define QUEUE_TARGET_FRAMES 4
 
 #define IO8(off)  (((u8 *)gIoMem)[(off)])
 #define IO16(off) (((u16 *)gIoMem)[(off) >> 1])
@@ -90,7 +96,6 @@ static const u8 sDuty[4][8] = {
     {0, 1, 1, 1, 1, 1, 1, 0},
 };
 
-static bool8 sQueueAudio;
 static FILE *sWav;
 static u32 sWavBytes;
 static FILE *sPcmDump;
@@ -99,8 +104,9 @@ static u32 sFrames;
 static struct PsgChannel sPsg[4];
 static u32 sSequencerTimer = SEQUENCER_CYCLES;
 static u32 sSequencerStep;
-static u32 sDmaCycles;           // cycles since the sound DMA last restarted
-static double sOutputPhase;      // fraction of an output sample carried between frames
+// FIFO sample position consumed since the sound DMA last restarted (one sample
+// per engine sample per tick, wrapping at the 1584-sample FIFO).
+static u32 sDmaCycles;
 static float sDcLeft, sDcRight, sDcInLeft, sDcInRight;
 
 // ---------------------------------------------------------------------------
@@ -404,6 +410,17 @@ static s32 DirectSoundSample(int dma, u32 samplePos)
 // ---------------------------------------------------------------------------
 // Output
 
+/* PSG per-channel gain (Defect 2): with NR50=0x77 and the mixer's psgShift
+ * (2), level 15 scales to 15 * PSG_GAIN * (1 + 7) / 4, which must stay ≤ 127
+ * (the reference per-channel max) so the s32 mix and the final s16 clamp only
+ * see the reference worst case (DS 508 + 4×127 = 1016 → ×64 → clamped at
+ * s16). Lower NR50 values scale proportionally through the (1 + bit) factor. */
+#define PSG_GAIN 4
+_Static_assert(PSG_GAIN * (1 + 7u) / (1 << 2) * 15 <= 127,
+              "PSG_GAIN per-channel peak exceeds the reference 127");
+_Static_assert((508 + 4 * 127) * 64 <= INT32_MAX,
+              "worst-case mix after x64 would overflow s32");
+
 static void WriteWavHeader(void)
 {
     u32 header[11] = {
@@ -446,17 +463,16 @@ void PortAudioInit(bool8 fast)
         fflush(stdout);
         return;
     }
-    // Fast-forward makes frames faster than real time; don't pile them up.
-    sQueueAudio = !fast;
+    // fast-forward is no longer applied: the port consumes the engine at its
+    // native rate and NDSP resamples (queue pacing is handled in audio_out_3ds.c).
 }
 
 static s16 FinishSample(float v, float *dcIn, float *dcOut)
 {
-    // The GBA adds a bias of 0x200 and clips to 0-0x3FF (10 bits).
-    if (v > 0x1FF)
-        v = 0x1FF;
-    if (v < -0x200)
-        v = -0x200;
+    // No mid-chain clip (the GBA's 10-bit clip is replaced by the final s16
+    // clamp, matching the reference: the wide mix domain is summed, the DC
+    // blocker stands in for the GBA's output capacitor, and only the final
+    // stage clips). See PSG_GAIN / the per-channel bound below.
     // DC blocker (about 15 Hz), standing in for the output capacitor. Same
     // strength as mGBA's (its blip_buf output filter). The Game Boy channels
     // only output positive levels, so this matters for how they sound.
@@ -470,20 +486,22 @@ static s16 FinishSample(float v, float *dcIn, float *dcOut)
     return (s16)v;
 }
 
-// Produces one frame of sound. Called once per frame, before the VBlank
-// interrupt (which may restart the sound DMA).
+// Produces one native-rate frame of sound (one game tick): gSoundInfo's
+// pcmSamplesPerVBlank samples of PCM FIFO consumed at the mixer's native rate
+// (~13379 Hz), each mixed with the PSG channels stepped at that rate,
+// clipped/DC-blocked and pushed to the platform (NDSP resamples to 48 kHz).
+// Called once per tick, before the VBlank interrupt (which may restart the
+// sound DMA, exactly as on the GBA).
 void PortAudioFrame(void)
 {
-    static s16 out[OUTPUT_RATE / 50 * 2];
-    double perFrame = (double)OUTPUT_RATE * CYCLES_PER_FRAME / CYCLES_PER_SECOND;
-    u16 timerReload = IO16(REG_OFFSET_TM0CNT_L);
-    u32 cyclesPerSample = 0x10000 - timerReload;
+    // Max pcmSamplesPerVBlank in the engine's table is 448; 2 samples per
+    // channel, so 2*448 = 896 frames of staging.
+    static s16 out[2 * 448];
     u16 cntH = IO16(REG_OFFSET_SOUNDCNT_H);
     u8 nr50 = IO8(REG_OFFSET_NR50), nr51 = IO8(REG_OFFSET_NR51);
     bool8 masterOn = (IO8(REG_OFFSET_SOUNDCNT_X) & 0x80) != 0;
     int psgShift = 4 - (cntH & 3);
-    int n, i;
-    u32 cycle = 0;
+    int n, i, ch;
 
     sFrames++;
     if (sPcmDump)
@@ -496,35 +514,19 @@ void PortAudioFrame(void)
     }
     ReadPsgRegisters();
 
-    // Keep about QUEUE_TARGET_FRAMES frames waiting in the output queue by
-    // playing up to 0.5% faster or slower (the frame timer and the sound
-    // card's clock drift apart slowly).
-    if (sQueueAudio)
-    {
-        double queued = (double)PortAudioOutput_QueuedFrames() / perFrame;
-        double adjust = (QUEUE_TARGET_FRAMES - queued) / QUEUE_TARGET_FRAMES;
-
-        if (sFrames % 60 == 0 && getenv("JVPPBPORT_AUDIO_TRACE"))
-            printf("audio: frame %u, %.1f frames queued\n", sFrames, queued);
-
-        if (adjust > 1)
-            adjust = 1;
-        if (adjust < -1)
-            adjust = -1;
-        perFrame *= 1 + 0.005 * adjust;
-    }
-    sOutputPhase += perFrame;
-    n = (int)sOutputPhase;
-    sOutputPhase -= n;
+    // One sample per engine sample at the native rate (gSoundInfo.pcmFreq).
+    // RunPsg steps the channels for the true cycles-per-engine-sample (jvppbport
+    // passes true cycles-per-output-sample — PSG periods are in GBA CPU cycles,
+    // so this must be 2x divFreq to keep the PSG clock at the engine rate).
+    u32 psgCyc = (16777216u + gSoundInfo.pcmFreq / 2) / gSoundInfo.pcmFreq;
+    n = (int)gSoundInfo.pcmSamplesPerVBlank;
 
     for (i = 0; i < n; i++)
     {
-        u32 next = (u32)((u64)CYCLES_PER_FRAME * (i + 1) / n);
         float psg[4];
         float left = 0, right = 0;
-        int ch;
 
-        RunPsg(next - cycle, psg);
+        RunPsg(psgCyc, psg);
         if (masterOn)
         {
             for (ch = 0; ch < 4; ch++)
@@ -534,13 +536,21 @@ void PortAudioFrame(void)
                 if (nr51 & (1 << ch))
                     right += psg[ch];
             }
-            left = left * 8 * (1 + ((nr50 >> 4) & 7)) / (1 << psgShift);
-            right = right * 8 * (1 + (nr50 & 7)) / (1 << psgShift);
+            /* PSG per-channel gain (Defect 2): level 15 with NR50=0x77 must
+             * stay at the reference 127 units per channel (the ×16 factor
+             * became ×8 — the reference geometry sums DS 508 + 4×127 = 1016
+             * and only the final s16 clamp clips it). NR50 is honored as a
+             * linear multiplier; the old extra NR50/CGB gain is gone. */
+            left = left * PSG_GAIN * (1 + ((nr50 >> 4) & 7)) / (1 << psgShift);
+            right = right * PSG_GAIN * (1 + (nr50 & 7)) / (1 << psgShift);
 
-            if (cyclesPerSample && (IO16(REG_OFFSET_TM0CNT_H) & TIMER_ENABLE))
+            if (IO16(REG_OFFSET_TM0CNT_H) & TIMER_ENABLE)
             {
-                // The sample playing in the middle of this output sample.
-                u32 pos = (sDmaCycles + (cycle + next) / 2) / cyclesPerSample;
+                // The FIFO sample feeding the DirectSound channels at this
+                // native sample. sDmaCycles advances one sample per engine
+                // sample, so pos is the current FIFO sample (DirectSoundSample
+                // wraps at the 1584-sample FIFO).
+                u32 pos = sDmaCycles;
                 s32 a = (DirectSoundSample(1, pos) * 4) >> !(cntH & 0x0004);
                 s32 b = (DirectSoundSample(2, pos) * 4) >> !(cntH & 0x0008);
 
@@ -552,31 +562,10 @@ void PortAudioFrame(void)
         }
         out[i * 2] = FinishSample(left, &sDcInLeft, &sDcLeft);
         out[i * 2 + 1] = FinishSample(right, &sDcInRight, &sDcRight);
-        cycle = next;
+        sDmaCycles++;  // one consumed FIFO sample per engine sample
     }
-    sDmaCycles += CYCLES_PER_FRAME;
 
-    if (sQueueAudio)
-    {
-        int queued = PortAudioOutput_QueuedFrames();
-
-        // Far behind (long stall): drop instead of lagging — stop pushing
-        // until the device has drained (upstream cleared SDL's queue; DSP
-        // buffers can't be cancelled, draining is equivalent here).
-        if (queued <= (int)(4 * perFrame * QUEUE_TARGET_FRAMES * 3))
-        {
-            // Nearly run dry (at the start, or after a slow frame): pad with
-            // silence back up to the target, rather than crackle.
-            if (queued < (int)perFrame)
-            {
-                int pad = (int)(perFrame * (QUEUE_TARGET_FRAMES - 1)) - queued;
-
-                if (pad > 0)
-                    PortAudioOutput_Pad(pad);
-            }
-            PortAudioOutput_Push(out, n);
-        }
-    }
+    PortAudioOutput_Push(out, n);
     if (sWav)
     {
         fwrite(out, 4, n, sWav);
