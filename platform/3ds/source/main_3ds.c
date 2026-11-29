@@ -49,6 +49,11 @@
  * through the SRAM -> gPortSram patch. Explicit size = same as gba_ram.c. */
 extern u8 gPortSram[0x10000];
 
+/* Save-write guard (platform/common/port/gba_ram.c) — the only writer is
+ * the training guard (lane D); it keeps this symbol alive in non-DEBUG
+ * builds (see PortSramFlush). */
+extern int gPortSramGuard;
+
 /* Game save signature ("POKEPINAGB", data/rom_2.s). */
 extern const u8 gSaveFileSignature[10];
 
@@ -80,8 +85,10 @@ static bool16 savCopyIsValid(const u8 *copy) {
  * re-validates itself (save.c) and rejects whatever remains.
  * Location: sdmc:/3ds/pinball.sav (emulator side:
  * ~/.local/share/azahar-emu/sdmc/3ds/pinball.sav).
- * shortcut: cold copy on every boot, the real persistence of the game's
- * writes (gPortSram = RAM only) is still to do (P1). */
+ * shortcut: cold copy on every boot, the skip-if-unchanged fingerprint
+ * (u32 FNV-1a hash) avoids rewriting a byte-identical window; upgrade =
+ * compare the bytes (SaveGameToSram does not bump saveChangeCounter, so a
+ * counter bump alone is not a fingerprint). */
 static void loadUserSav(void) {
     archiveMountSdmc(); /* mounts sdmc: (ignored if already mounted) */
     FILE *f = fopen("sdmc:/3ds/pinball.sav", "rb");
@@ -113,6 +120,66 @@ static void loadUserSav(void) {
     }
     printf("sav: %u bytes loaded (valid US format, copy %d)\n",
            (unsigned)n, validCopy + 1);
+}
+
+/* PortSramFlush (lane R7-P1): persist the persistent 32 KB window of the
+ * emulated SRAM (gPortSram, first 0x8000 bytes; the 64 KB stays in RAM)
+ * to sdmc:/3ds/pinball.sav atomically — the Config3DS_Save model
+ * (tmp + fopen "wb" + fwrite + fclose + rename), each failure diagnosed
+ * (PRATIQUES P5). The window is fingerprinted with an FNV-1a u32 hash;
+ * if it matches the last SUCCESSFUL flush, the disk is not touched.
+ *
+ * Refused while training (gPortSramGuard != 0) — trainer.c sets the guard
+ * in ApplyWarp() (lane D). The guard is ALSO the keeper of this symbol
+ * in non-DEBUG builds: its only writer today is the training guard, so a
+ * non-DEBUG ELF keeps it. */
+static u32 sLastFlushHash = 0;
+
+int PortSramFlush(const char *reason) {
+    if (gPortSramGuard != 0) {
+        printf("sav: flush refused (training guard)\n");
+        return 1;
+    }
+
+    /* FNV-1a over the persistent window (32 KB = 8192 u32 words). */
+    u32 h = 2166136261u; /* FNV-1a offset basis (32-bit; prime stays 16777619u) */
+    for (size_t off = 0; off < 0x8000; off += 4) {
+        u32 word;
+        memcpy(&word, gPortSram + off, 4); /* safe unaligned read */
+        h ^= word;
+        h *= 16777619u;
+    }
+    if (h == sLastFlushHash)
+        return 0; /* skipped: byte-identical to the last successful flush */
+
+    /* Atomic write (Config3DS_Save model): tmp + fopen "wb" + fwrite +
+     * fclose + rename. Each failure prints a diagnostic (P5). */
+    archiveMountSdmc(); /* mounts sdmc: (ignored if already mounted) */
+    const char *tmpPath = "sdmc:/3ds/pinball.sav.tmp";
+    const char *path = "sdmc:/3ds/pinball.sav";
+    FILE *f = fopen(tmpPath, "wb");
+    if (f == NULL) {
+        printf("sav: flush failed: cannot open %s\n", tmpPath);
+        return 1;
+    }
+    size_t w = fwrite(gPortSram, 1, 0x8000, f);
+    if (w != 0x8000) {
+        printf("sav: flush failed: %u of 32768 bytes written\n", (unsigned)w);
+        fclose(f);
+        return 1;
+    }
+    if (fclose(f) != 0) {
+        printf("sav: flush failed: close %s\n", tmpPath);
+        return 1;
+    }
+    if (rename(tmpPath, path) != 0) {
+        printf("sav: flush failed: rename %s -> %s\n", tmpPath, path);
+        return 1;
+    }
+
+    sLastFlushHash = h;
+    printf("sav: flushed 32768 bytes (%s)\n", reason);
+    return 0;
 }
 
 /* gPortFrameCounter (the game clock) is defined in platform_3ds.c,

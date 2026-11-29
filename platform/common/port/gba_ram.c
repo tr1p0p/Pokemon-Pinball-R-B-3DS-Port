@@ -148,12 +148,13 @@ u8 gMPlayInfo_SE3[0x40] __attribute__((aligned(16)));
  * save reads/writes (save.c, save_and_restore_game.c,
  * titlescreen.c) therefore land here.
  * 64 KB = max size of a GBA cartridge (Pinball only uses ~0x800).
- * Currently not persistent (RAM only): saves live for the
- * duration of the session — persistence = axis 8 (packaging, FS archives). */
+ * The FIRST 0x8000 bytes are persistent (lane R7-P1: flushed to
+ * sdmc:/3ds/pinball.sav by PortSramFlush); the rest stays in RAM. */
 u8 gPortSram[0x10000];
 
 /* Save write guard (lane D): != 0 → no flush of sdmc:/3ds/
  * pinball.sav. Set by trainer.c at the training warp ("nothing is saved
- * in training mode"); the R7 flush must test this flag before writing
- * (arch/11, lane R7 — P1). */
+ * in training mode"); the R7 flush tests it before writing. The guard is
+ * the keeper of this symbol in non-DEBUG builds — only the training guard
+ * writes it today (arch/11, lane R7 — P1). */
 int gPortSramGuard = 0;

@@ -98,6 +98,13 @@ static int sGameStarted = 0;
 /* Entry point of the decompiled game (src/main.c). */
 extern void AgbMain(void);
 
+/* R3a title menu EXIT (title_layout_3ds.c); declared in the 3DS header
+ * (not on this file's include path) the same way the other externs are. */
+extern int Port_TitleExitRequested(void);
+
+/* R7-P1: persist the persistent SRAM window periodically (main_3ds.c). */
+extern int PortSramFlush(const char *reason);
+
 /* ---------------------------------------------------------------------
  * Port_FrameHook — called by the game loop, at the end of each
  * frame, after the game has written its display registers.
@@ -137,6 +144,14 @@ void Port_FrameHook(void) {
         longjmp(sPlatformContext, 1);
     }
 
+    /* 3b. Title EXIT (R7-P1): consume Port_TitleExitRequested() (R3a
+     *    title menu EXIT). Non-zero => longjmp to the resume point so the
+     *    R3a title menu EXIT becomes a clean exit that reaches
+     *    Platform_Shutdown() (which flushes the SRAM window). */
+    if (Port_TitleExitRequested() != 0) {
+        longjmp(sPlatformContext, 1);
+    }
+
     /* 4. Audio (P2): mixing of the GBA frame (registers freshly
      *    written by the game, reading the m4a PCM buffer) — BEFORE
      *    CallVBlank, because m4aSoundVSync (called in the game's VBlank)
@@ -156,6 +171,21 @@ void Port_FrameHook(void) {
     Port_IntrMain_BeginFrame();
     Port_IntrMain_CallVBlank();
     Port_IntrMain_CallVCount();
+
+    /* 6. Periodic SRAM flush (R7-P1): persist the SRAM window every
+     *    30 s of frames (30 s at the port's ~60 fps = 1800 ticks of
+     *    gPortTickCounter; the skip-if-unchanged rule inside
+     *    PortSramFlush() decides).
+     *    gPortTickCounter is 1 per frame (incremented once, at the top of
+     *    Port_FrameHook — every game-loop iteration, presented or skipped).
+     *    Fire only at 1800, 3600, ... — NOT at tick 0: the first flush
+     *    would rewrite the save BEFORE the game's SaveFile_LoadGameData()
+     *    has loaded its own .sav, destroying a recoverable save with
+     *    32 KB of zeros.
+     *    (This block has no #ifdef PORT_DEBUG guard and is reached on the
+     *    normal frame path.) */
+    if (gPortTickCounter >= 1800 && gPortTickCounter % 1800 == 0)
+        PortSramFlush("periodic");
 
 #ifdef PORT_DEBUG
     /* Lane D: arming of the native debug menu (SELECT+up+R combo), start of

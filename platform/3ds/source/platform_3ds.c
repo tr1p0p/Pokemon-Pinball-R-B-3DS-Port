@@ -21,6 +21,7 @@
 #include "cpu/mode1.h"
 
 extern void Platform3DS_Presenter_Exit(void); /* presenter_3ds.c */
+extern int PortSramFlush(const char *reason); /* main_3ds.c */
 #include "audio_port.h"
 #include "cpu/mode1.h"
 
@@ -257,7 +258,13 @@ void Platform_Init(void) {
 
 void Platform_Shutdown(void) {
     /* Clean shutdown (N3DS beta 2026-11-09: crash at HOME).
-     * 1. join the PPU workers (VirtuaPPU fallback; harmless otherwise);
+     * Flush first: HOME-exit AND suspend already route through
+     * Platform_PumpServices() returning 0 → Port_FrameHook() longjmp →
+     * main() → Platform_Shutdown(), and polling APT (already done)
+     * covers both — no aptHook plumbing added. GPU/presenter teardown
+     * stays last (presenter_3ds.c: GPU teardown must be last). */
+    PortSramFlush("shutdown");
+    /* 1. join the PPU workers (VirtuaPPU fallback; harmless otherwise);
      * 2. tear down the GPU while waiting for in-flight commands (emerald:
      *    "Target deletion waits for queued GPU work before buffers
      *    are freed") — BEFORE the gfxExit() of main_3ds.c. */

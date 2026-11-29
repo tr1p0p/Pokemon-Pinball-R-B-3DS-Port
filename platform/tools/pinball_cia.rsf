@@ -22,10 +22,11 @@ AccessControlInfo:
   ReleaseKernelMajor            : "02"
   ReleaseKernelMinor            : "33"
   UseExtSaveData                : false
-  # FS:USER — DirectSdmc = read of sdmc:/3ds/pinball.sav (main_3ds.c).
-  # Add DirectSdmcWrite on the day of P1 persistence.
+  # FS:USER — DirectSdmc = read of sdmc:/3ds/pinball.sav (main_3ds.c);
+  # DirectSdmcWrite = the flush of that file (main_3ds.c PortSramFlush).
   FileSystemAccess:
    - DirectSdmc
+   - DirectSdmcWrite
   MemoryType                    : Application
   SystemMode                    : 64MB # 64MB(Default)/96MB/80MB/72MB/32MB
   IdealProcessor                : 0

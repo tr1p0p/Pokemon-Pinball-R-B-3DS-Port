@@ -13,9 +13,9 @@
  * missing:
  *
  *   - Port_TitleExitInput(): the key is consumed by the game, we only
- *     set the state + log. NO SRAM write: the clean exit
- *     (snapshot-save + .tmp/rename) belongs to lane R7, which will read
- *     Port_TitleExitRequested();
+ *     set the state + log. The clean exit (snapshot-save + .tmp/rename)
+ *     is done by lane R7: Port_FrameHook() consumes Port_TitleExitRequested()
+ *     and longjmp's to Platform_Shutdown() (which flushes the SRAM window);
  *   - Port_TitleExitDraw()  : runs during the game logic, outside the
  *     C3D frame → no C2D/citro2d here, only {visible, y}
  *     (+ the table geometry, integers). The real drawing (citro2d
