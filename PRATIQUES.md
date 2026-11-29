@@ -479,30 +479,6 @@ Exclude: `t2k_pc/**`, `t2k_core/third_party/**`, `t2k_core/tools/**`,
 
 ---
 
-## 9. CIA home-menu identity (build-blocking)
-
-Every new CIA build MUST ship the home-menu publisher **`TSEngine Devs`**, never
-`TSEngine`. `TSEngine` is the engine's internal/source name (README, LICENSE,
-NOTICE); it is not what the console shows. The three SMDH strings are authored
-in the `t2k_3ds/Makefile` identity block:
-
-| Field | Makefile var | Required value |
-|---|---|---|
-| short | `APP_TITLE` | `T2K` |
-| long (shown on hover) | `APP_DESCRIPTION` | `Psychedelic Tube Shooter` |
-| publisher | `APP_AUTHOR` | `TSEngine Devs` |
-
-This is enforced, not assumed. `tools/build_production.sh` reads each field from
-the Makefile and `tools/check_cia_smdh.py` re-reads the SMDH out of the BUILT
-`.cia` and fails if any populated language slot disagrees. So a CIA whose
-publisher says `TSEngine` (or anything other than the table above) cannot pass a
-production build. Do not change `APP_AUTHOR` back to `TSEngine`, and do not
-"align" the publisher to the engine name — the rename to `TSEngine Devs` is the
-decision (user, 2026-09-27). Changing `APP_UNIQUE_ID` is a separate, larger
-decision (it forks the install into a second title) and is out of scope here.
-
----
-
 ## 10. C++ implementation constraints — "C with classes"
 
 Scope is §8. This is the **language** half of DOCTRINE.md "Performance doctrine

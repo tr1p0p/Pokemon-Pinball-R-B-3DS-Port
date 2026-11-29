@@ -123,10 +123,7 @@ MOD=plus_v1_1_6 ./platform/tools/build.sh all # mod PLUS (voir tableau ci-dessus
 
 ## Installation sur 3DS
 
-- **`.3dsx`** : copier dans `sdmc:/3ds/pinball.3dsx`, lancer depuis le
-  Homebrew Menu.
-- **`.cia`** : installer via FBI.
-- La configuration est enregistrée dans `sdmc:/3ds/pinball.cfg`.
+Mode d'usage : voir [README.md # Play on your 3DS](../README.md#play-on-your-3ds).
 
 Instructions complètes : `docs/doc_eng/MANUAL.md` (EN) / `docs/MANUAL.md` (FR).
 

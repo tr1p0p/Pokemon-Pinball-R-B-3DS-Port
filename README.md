@@ -32,6 +32,32 @@ list. Roadmap: `docs/doc_eng/arch/11-roadmap-beta.md`.
 - `.3dsx` and `.cia` outputs.
 - 60 fps presentation (59.7 Hz GBA cadence).
 
+## Play on your 3DS
+
+**Title: Pokemon Pinball RS 3DS**
+
+Pick up one of the built files from your publish, or build it from the pinned
+upstream decomp sources:
+
+- **`.3dsx`** — copy `build/3ds/pinball.3dsx` to `sdmc:/3ds/pinball.3dsx` and
+  launch it from the Homebrew Menu (Homebrew Launcher).
+- **`.cia`** — install with **FBI**; build with `./platform/tools/build.sh cia`
+  (needs `makerom`).
+
+The default **`BASE=eu` build needs no ROM dump at all**: all game data is
+rebuilt from the public decomp sources at build time, so the game runs entirely
+from the homebrew file.
+
+On the SD card the game touches:
+
+- `sdmc:/3ds/pinball.sav` — the GBA-format save; you can bring your own
+  Pokémon Pinball GBA save over it.
+- `sdmc:/3ds/pinball.cfg` — the port settings (created at first boot).
+
+Not reproducible from the published repo alone: the PLUS mod lane
+(`MOD=plus_v1_1_6`) needs a clean USA dump plus an unpublished IPS file, and
+`BASE=us` language packs need clean EU+USA dumps (see `platform/tools/README_mod.md`).
+
 ## Requirements (build machine)
 
 - Linux
@@ -121,9 +147,7 @@ MOD=plus_v1_1_6 ./platform/tools/build.sh all # PLUS mod (see table above)
 
 ## Install on 3DS
 
-- **`.3dsx`**: copy to `sdmc:/3ds/pinball.3dsx`, launch from the Homebrew Menu.
-- **`.cia`**: install with FBI.
-- Configuration is saved to `sdmc:/3ds/pinball.cfg`.
+Player-facing install and setup: see [Play on your 3DS](#play-on-your-3ds).
 
 Full instructions: `docs/doc_eng/MANUAL.md` (EN) / `docs/MANUAL.md` (FR).
 
