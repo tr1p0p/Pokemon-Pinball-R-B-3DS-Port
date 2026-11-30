@@ -134,6 +134,25 @@ esac
 # Variant stack: mod OR debug (never both — see above).
 EXTRA_PATCHES="${MOD_PATCHES:-$DEBUG_PATCHES}"
 
+# --- PLAYER lane (zero-filled GBA-ROM stubs + generated fixup tables) -------
+# PLAYER=1: the embedded GBA data objects (rom_1/rom_2/sound_data*/rom_tail)
+# are replaced by same-label zero-filled .bss stubs plus a generated fixup
+# table the runtime refills from the player's own GBA ROM (gen_rom_fixups.py).
+# Everything else is unchanged; the embedded lane stays 100% untouched when
+# PLAYER is unset. PLAYER and DEBUG are mutually exclusive (hard guard below).
+PLAYER="${PLAYER:-0}"
+if [ -n "$PLAYER" ]; then
+    case "$PLAYER" in
+        0|1) ;;
+        *) echo "[x] Unknown PLAYER: $PLAYER (expected: 0|1)" >&2
+            exit 1 ;;
+    esac
+    if [ "$DEBUG" != "0" ]; then
+        echo "[x] PLAYER=1 incompatible with DEBUG=$DEBUG" >&2
+        exit 1
+    fi
+fi
+
 PREFIX="arm-none-eabi-"
 CC="${PREFIX}gcc"
 CPP="${PREFIX}cpp"
@@ -387,6 +406,41 @@ assemble_data() {
             || die "Assembly failed $src"
         data_count=$((data_count+1))
     done
+
+    # PLAYER lane: replace the embedded data objects with same-label zero stubs.
+    if [ -n "$PLAYER" ]; then
+        # regenerate the (base-independent) stubs + the fixup table for the given BASE
+        # (gen_rom_fixups.py self-checks the per-base chunks); assemble stubs once.
+        python3 "$REPO_ROOT/platform/tools/gen_rom_fixups.py" "$BASE" || die "gen_rom_fixups.py $BASE"
+        # assemble the stub objects (same labels as the original .o) into the build data tree.
+        for name in rom_1 rom_2 sound_data sound_data_2; do
+            if [ -f "$BUILD/player/data/$name.s" ]; then
+                ( cd "$DECOMP" && "$DECOMP/tools/preproc/preproc" "$BUILD/player/data/$name.s" charmap.txt \
+                    | "$CPP" -x assembler-with-cpp -std=gnu11 -I "$COMMON_INC" -I "$PORT_INC" \
+                       -iquote "$OVERLAY/include" -I "$OVERLAY/include" \
+                    | "$AS" $ARCH_AS -o "$OBJ/data/$name.o" ) \
+                    || die "Assembly failed player stub $name"
+                    data_count=$((data_count+1))
+            fi
+        done
+        if [ -f "$BUILD/player/data/rom_tail.s" ]; then
+            ( cd "$DECOMP" && "$DECOMP/tools/preproc/preproc" "$BUILD/player/data/rom_tail.s" charmap.txt \
+                | "$CPP" -x assembler-with-cpp -std=gnu11 -I "$COMMON_INC" -I "$PORT_INC" \
+                   -iquote "$OVERLAY/include" -I "$OVERLAY/include" \
+                | "$AS" $ARCH_AS -o "$OBJ/data/rom_tail.o" ) \
+                || die "Assembly failed player stub rom_tail"
+                data_count=$((data_count+1))
+        fi
+        # assemble ONLY the per-BASE fixup table for $BASE (stubs above are base-independent).
+        if [ -f "$BUILD/player/data/rom_fixups_$BASE.s" ]; then
+            ( cd "$DECOMP" && "$DECOMP/tools/preproc/preproc" "$BUILD/player/data/rom_fixups_$BASE.s" charmap.txt \
+                | "$CPP" -x assembler-with-cpp -std=gnu11 -I "$COMMON_INC" -I "$PORT_INC" \
+                   -iquote "$OVERLAY/include" -I "$OVERLAY/include" \
+                | "$AS" $ARCH_AS -o "$OBJ/data/rom_fixups_$BASE.o" ) \
+                || die "Assembly failed player fixup table $BASE"
+                data_count=$((data_count+1))
+        fi
+    fi
 
     log "Data objects assembled: $data_count data"
 }
