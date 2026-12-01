@@ -47,12 +47,6 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
-# optional
-BANNER_ARG=()
-if [ -f "$REPO_ROOT/platform/3ds/assets/banner.bnr" ]; then
-    BANNER_ARG=(-banner "$REPO_ROOT/platform/3ds/assets/banner.bnr")
-fi
-
 # Decompilation BASE (us|eu): EU = DEFAULT (S3, 2026-11-09) — native
 # multilingual base (arch/07 §0); US = patch wall + non-regression
 # reference. MOD= works on both bases (R5 item 3).
@@ -215,6 +209,30 @@ CFLAGS_COMMON="-std=gnu11 -O3 -g1 -ffunction-sections -fdata-sections \
 log()  { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[!]\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31m[x]\033[0m %s\n' "$*" >&2; exit 1; }
+
+# Optional banner for the .cia/.3ds: prefer a PNG (converted via bannertool),
+# otherwise use a ready-made .bnr as-is; with neither, no -banner is passed.
+BANNER_ARG=()
+BANNER_PNG="$REPO_ROOT/platform/3ds/assets/banner.png"
+BANNER_BNR="$REPO_ROOT/platform/3ds/assets/banner.bnr"
+if [ -f "$BANNER_PNG" ]; then
+    mkdir -p "$BUILD/3ds"
+    BANNER_OUT="$BUILD/3ds/pinball.bnr"
+    # bannertool requires a tune; feed it a short silent WAV (stdlib wave).
+    BANNER_AUDIO="$BUILD/3ds/pinball_banner_silent.wav"
+    python3 - "$BANNER_AUDIO" <<'PY'
+import sys, wave
+with wave.open(sys.argv[1], "wb") as w:
+    w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050)
+    w.writeframes(b"\0\0" * 2205)
+PY
+    "$REPO_ROOT/platform/tools/bin/bannertool" makebanner \
+        -i "$BANNER_PNG" -a "$BANNER_AUDIO" -o "$BANNER_OUT" \
+        || die "bannertool failed to create $BANNER_OUT from $BANNER_PNG"
+    BANNER_ARG=(-banner "$BANNER_OUT")
+elif [ -f "$BANNER_BNR" ]; then
+    BANNER_ARG=(-banner "$BANNER_BNR")
+fi
 
 # ---------------------------------------------------------------------------
 # 1. Assets
