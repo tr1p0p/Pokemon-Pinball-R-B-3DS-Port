@@ -59,7 +59,7 @@
 #include "gpu_render_3ds.h"   /* Axis R: native Pica200 render engine */
 #include "high_scores_layout_3ds.h" /* R3c: 2 stacked lists */
 #include "pokedex_layout_3ds.h" /* R3d: full-height pokédex */
-#include "title_layout_3ds.h" /* R3a: state {visible, y} of the EXIT row */
+#include "title_layout_3ds.h" /* R3a: title screen layout table */
 #include "bonus_layout_3ds.h" /* R3a: bonus boards presentation */
 #include "table_photo_3ds.h"  /* R3a: table photo (option A) */
 #include "field_select_layout_3ds.h" /* R3b: 2 field select thumbnails */
@@ -122,8 +122,8 @@ static int sHsInit;
  * hinge, fixed: the top screen carries lines 0..239 (GBA window
  * 0..159 + continuation 160..239 where the port panel lives, lines
  * 152..183), the bottom screen carries 240..447 — jvppbport
- * PortRenderBegin model. R3a: STATE_TITLE shares this canvas (EXIT row
- * at line 176, outside the GBA window). R3b: STATE_FIELD_SELECT too (2
+ * PortRenderBegin model. R3a: STATE_TITLE shares this canvas.
+ * R3b: STATE_FIELD_SELECT too (2
  * portrait thumbnails, 48..232). OTHER SCENES = SCREEN modes (PORT_VIEW_*).
  * The board (split) path is never concerned. */
 #define GBA_VIEW_OX ((400.0f - (float)FRAME_W) * 0.5f)  /* margin 80 top */
@@ -378,58 +378,6 @@ static void fpsDraw(C3D_RenderTarget *target) {
     C2D_DrawText(&sFpsText, C2D_WithColor, 4.0f, 4.0f, 0.5f, 0.4f, 0.4f,
                  C2D_Color32(255, 240, 0, 255));
 }
-
-/* --- R3a: EXIT row of the title menu (word "EXIT" under the box) ------
- * The {visible, y} state is set by Port_TitleExitDraw() (called by the
- * game DURING the logic, outside the C3D frame — no C2D on that side,
- * see title_layout_3ds.c). Read + ack here, every frame: the game
- * re-sets the state as long as the box is open, so a stale state does
- * not survive the menu closing.
- * Geometry: the row of the title table sits on the canvas line returned by
- * Port_TitleExitTake (title_layout_3ds.c, layouts.c TitleExitLayout) — under
- * the hinge, i.e. on the BOTTOM screen. (x, y) -> top (x + GBA_VIEW_OX, y)
- * or bottom (x + GBA_CONT_OX, y - 240), the same centring as the engine.
- * Same pattern as fpsDraw() (system
- * citro2d font, re-parsing 4 glyphs/frame = negligible). */
-#if PORT_R3_TITLE_EXIT
-static C2D_TextBuf sExitBuf;
-static C2D_Text sExitText;
-
-static void titleExitDraw(C3D_RenderTarget *top, C3D_RenderTarget *bot) {
-    int y;
-    float w;
-    float ox;
-    C3D_RenderTarget *target;
-
-    if (!Port_TitleExitTake(&y))
-        return;
-    if (!sExitBuf)
-        sExitBuf = C2D_TextBufNew(32);
-    if (!sExitBuf)
-        return;
-    C2D_TextBufClear(sExitBuf);
-    if (!C2D_TextParse(&sExitText, sExitBuf, "EXIT"))
-        return;
-    C2D_TextGetDimensions(&sExitText, 0.4f, 0.4f, &w, NULL);
-    /* Canvas 256x448 cut at the hinge: lines 0..239 top screen, 240..447
-     * bottom. The EXIT row of the title table lands below the hinge, so the
-     * word must follow the row on its own screen. dx 8 of the pieces gives
-     * GBA_VIEW_OX (72+8) / GBA_CONT_OX (32+8): same centring as the engine. */
-    if (y >= GBA_CONT_TOP_H) {
-        target = bot;
-        ox = GBA_CONT_OX;
-        y -= GBA_CONT_TOP_H;
-    } else {
-        target = top;
-        ox = GBA_VIEW_OX;
-    }
-    C2D_SceneBegin(target);
-    /* canvas (120 - width/2, y) -> screen (+ ox on x). */
-    C2D_DrawText(&sExitText, C2D_WithColor,
-                 ox + 120.0f - w * 0.5f, (float)y, 0.5f,
-                 0.4f, 0.4f, C2D_Color32(0xFF, 0xFF, 0xFF, 255));
-}
-#endif /* PORT_R3_TITLE_EXIT */
 
 /* --- R2 part 3: GBA+ mode — bonus screen (bottom, TMC model) ----------
  * The top carries the native GBA window (see the branch in the split);
@@ -1212,9 +1160,9 @@ void Platform_PresentFrame(void) {
                 }
             } else if (gMain.mainState == STATE_TITLE
                        && TitleLayout_Draw(sTargetTop, sTargetBot)) {
-                /* R3a — TITLE SCREEN: one layout table (layouts.c sTitleLayout
-                 * + TitleExitLayout) REPLACES the whole vanilla scene, like
-                 * field select / pokedex. Drawing done in the condition;
+                /* R3a — TITLE SCREEN: one layout table (layouts.c sTitleLayout)
+                 * REPLACES the whole vanilla scene, like field select /
+                 * pokedex. Drawing done in the condition;
                  * false = OOM → the canvas branch below (vanilla) takes
                  * over, still readable. */
             } else if (gMain.mainState == STATE_OPTIONS
@@ -1225,10 +1173,7 @@ void Platform_PresentFrame(void) {
                  * flip. The port panel (options_panel_3ds.c) lives in the
                  * 152..183 continuation and must stay visible at all
                  * times. R3a deliverable 2: the TITLE screen joins this
-                 * canvas — the EXIT row (TITLE_EXIT_Y 176) is OUTSIDE the
-                 * GBA window (0..159), hence invisible in "classic
-                 * scenes" (FRAME_H 160 lines): it lives in the 160..239
-                 * continuation. R3b: STATE_FIELD_SELECT joins this canvas
+                 * canvas. R3b: STATE_FIELD_SELECT joins this canvas
                  * in turn — 2 portrait thumbnails (H 184) spill out of
                  * the GBA window 0..159. Only these 3 mainState change
                  * branch; the 3 SCREEN modes stay those of the other
@@ -1399,9 +1344,6 @@ void Platform_PresentFrame(void) {
             }
             if (gPortConfig.showfps)
                 fpsDraw(sTargetTop);
-#if PORT_R3_TITLE_EXIT
-            titleExitDraw(sTargetTop, sTargetBot);
-#endif
         }
 
         /* C3D_FrameEnd(0): FLUSH skips the linear heap flush (citro3d

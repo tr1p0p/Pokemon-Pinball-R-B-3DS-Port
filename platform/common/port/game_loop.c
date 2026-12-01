@@ -98,10 +98,6 @@ static int sGameStarted = 0;
 /* Entry point of the decompiled game (src/main.c). */
 extern void AgbMain(void);
 
-/* R3a title menu EXIT (title_layout_3ds.c); declared in the 3DS header
- * (not on this file's include path) the same way the other externs are. */
-extern int Port_TitleExitRequested(void);
-
 /* R7-P1: persist the persistent SRAM window periodically (main_3ds.c). */
 extern int PortSramFlush(const char *reason);
 
@@ -141,14 +137,6 @@ void Port_FrameHook(void) {
      *    read the next frame's keys, APT events.
      *    Returns 0 if the application must terminate (HOME menu). */
     if (!Platform_PumpServices()) {
-        longjmp(sPlatformContext, 1);
-    }
-
-    /* 3b. Title EXIT (R7-P1): consume Port_TitleExitRequested() (R3a
-     *    title menu EXIT). Non-zero => longjmp to the resume point so the
-     *    R3a title menu EXIT becomes a clean exit that reaches
-     *    Platform_Shutdown() (which flushes the SRAM window). */
-    if (Port_TitleExitRequested() != 0) {
         longjmp(sPlatformContext, 1);
     }
 

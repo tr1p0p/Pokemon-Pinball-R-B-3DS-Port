@@ -240,26 +240,19 @@ int main(int argc, char** argv) {
     if (Port_RomLoaderInit() != 0) {
         consoleInit(GFX_BOTTOM, NULL);
         printf("ROM loader refused:\n%s\n", Port_RomLoaderError());
-        printf("Press A/B/START to exit (or wait 3s)...\n");
-        for (int i = 0; i < 180 && aptMainLoop(); i++) {
+        printf("Press A/B/START to exit, or HOME.\n");
+        while (aptMainLoop()) {
             hidScanInput();
             if (hidKeysDown() & (KEY_A | KEY_B | KEY_START | KEY_SELECT))
                 break;
             gspWaitForVBlank();
         }
+        /* Early failure: no Platform_Shutdown() — gPortSram is still zeros,
+         * so a flush would destroy the save. No aptExit() either: its APT IPC
+         * teardown faults under CITnLO when leaving via a key. */
         romfsExit();
         gfxExit();
-        return 1;
-    }
-    const char *romNote = Port_RomLoaderNote();
-    if (romNote != NULL) {
-        consoleInit(GFX_BOTTOM, NULL);
-        printf("rom: %s\n", romNote);
-        for (int i = 0; i < 60 && aptMainLoop(); i++) {
-            hidScanInput();
-            if (hidKeysDown() & (KEY_A | KEY_B | KEY_START)) break;
-            gspWaitForVBlank();
-        }
+        return 0;
     }
 #endif
 

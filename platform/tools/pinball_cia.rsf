@@ -7,7 +7,7 @@ BasicInfo:
 
 TitleInfo:
   Category                : Application
-  UniqueId                : 0x1b45 # homebrew, unique
+  UniqueId                : 0xFF000 # homebrew prototype range, avoids collision with a real eShop title's update entry
 
 Option:
   UseOnSD                 : true
