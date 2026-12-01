@@ -44,6 +44,9 @@
 #include "port/lang_data.h"
 #include "lang_select.h"
 #include "config_3ds.h"
+#if PORT_PLAYER
+#include "rom_loader_3ds.h"
+#endif
 
 /* Emulated SRAM (platform/common/port/gba_ram.c) ; the game reaches it
  * through the SRAM -> gPortSram patch. Explicit size = same as gba_ram.c. */
@@ -230,6 +233,35 @@ int main(int argc, char** argv) {
      * romfsInit can fail (build without packs): the loader reports it
      * and keeps the built-in English. */
     romfsInit();
+
+#if PORT_PLAYER
+    /* The embedded GBA data objects are zero stubs in this build: refill them
+     * from the player's own ROM before the game reads any asset. */
+    if (Port_RomLoaderInit() != 0) {
+        consoleInit(GFX_BOTTOM, NULL);
+        printf("ROM loader refused:\n%s\n", Port_RomLoaderError());
+        printf("Press A/B/START to exit (or wait 3s)...\n");
+        for (int i = 0; i < 180 && aptMainLoop(); i++) {
+            hidScanInput();
+            if (hidKeysDown() & (KEY_A | KEY_B | KEY_START | KEY_SELECT))
+                break;
+            gspWaitForVBlank();
+        }
+        romfsExit();
+        gfxExit();
+        return 1;
+    }
+    const char *romNote = Port_RomLoaderNote();
+    if (romNote != NULL) {
+        consoleInit(GFX_BOTTOM, NULL);
+        printf("rom: %s\n", romNote);
+        for (int i = 0; i < 60 && aptMainLoop(); i++) {
+            hidScanInput();
+            if (hidKeysDown() & (KEY_A | KEY_B | KEY_START)) break;
+            gspWaitForVBlank();
+        }
+    }
+#endif
 
     /* Language choice (before intro/game, on every boot): initial cursor =
      * system language; EN = native US fallback (the US decompilation wins,

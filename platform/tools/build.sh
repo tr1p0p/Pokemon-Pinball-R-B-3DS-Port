@@ -56,6 +56,9 @@ case "$BASE" in
     eu) DECOMP="$REPO_ROOT/upstream/pokepinballrsEU" ;;
     *)  echo "[x] Unknown BASE: $BASE (expected: us|eu)" >&2; exit 1 ;;
 esac
+# gen_rom_fixups.py and the emitted table use "usa" (not "us") for the US base.
+FIX_BASE="$BASE"
+if [ "$BASE" = "us" ]; then FIX_BASE="usa"; fi
 BUILD="$REPO_ROOT/build"
 OVERLAY="$BUILD/overlay-$BASE"
 OBJ="$BUILD/obj-$BASE"
@@ -152,6 +155,10 @@ if [ -n "$PLAYER" ]; then
         exit 1
     fi
 fi
+PLAYER_MACRO=""
+if [ "$PLAYER" = "1" ]; then
+    PLAYER_MACRO="-DPORT_PLAYER=1"
+fi
 
 PREFIX="arm-none-eabi-"
 CC="${PREFIX}gcc"
@@ -196,7 +203,7 @@ ARCH_AS="-march=armv6k"
 # objects. libctru.a ships its own DWARF, so without it only prebuilt library
 # frames resolve and every port frame prints ??:? (measured 2026-11-19).
 CFLAGS_COMMON="-std=gnu11 -O3 -g1 -ffunction-sections -fdata-sections \
--fno-strict-aliasing -fno-strict-overflow -mword-relocations -w ${MOD_MACRO} ${DEBUG_MACRO} ${BASE_MACRO}"
+-fno-strict-aliasing -fno-strict-overflow -mword-relocations -w ${MOD_MACRO} ${DEBUG_MACRO} ${BASE_MACRO} ${PLAYER_MACRO}"
 
 log()  { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[!]\033[0m %s\n' "$*" >&2; }
@@ -408,10 +415,10 @@ assemble_data() {
     done
 
     # PLAYER lane: replace the embedded data objects with same-label zero stubs.
-    if [ -n "$PLAYER" ]; then
+    if [ "$PLAYER" = "1" ]; then
         # regenerate the (base-independent) stubs + the fixup table for the given BASE
         # (gen_rom_fixups.py self-checks the per-base chunks); assemble stubs once.
-        python3 "$REPO_ROOT/platform/tools/gen_rom_fixups.py" "$BASE" || die "gen_rom_fixups.py $BASE"
+        python3 "$REPO_ROOT/platform/tools/gen_rom_fixups.py" "$FIX_BASE" || die "gen_rom_fixups.py $FIX_BASE"
         # assemble the stub objects (same labels as the original .o) into the build data tree.
         for name in rom_1 rom_2 sound_data sound_data_2; do
             if [ -f "$BUILD/player/data/$name.s" ]; then
@@ -432,12 +439,12 @@ assemble_data() {
                 data_count=$((data_count+1))
         fi
         # assemble ONLY the per-BASE fixup table for $BASE (stubs above are base-independent).
-        if [ -f "$BUILD/player/data/rom_fixups_$BASE.s" ]; then
-            ( cd "$DECOMP" && "$DECOMP/tools/preproc/preproc" "$BUILD/player/data/rom_fixups_$BASE.s" charmap.txt \
+        if [ -f "$BUILD/player/data/rom_fixups_$FIX_BASE.s" ]; then
+            ( cd "$DECOMP" && "$DECOMP/tools/preproc/preproc" "$BUILD/player/data/rom_fixups_$FIX_BASE.s" charmap.txt \
                 | "$CPP" -x assembler-with-cpp -std=gnu11 -I "$COMMON_INC" -I "$PORT_INC" \
                    -iquote "$OVERLAY/include" -I "$OVERLAY/include" \
-                | "$AS" $ARCH_AS -o "$OBJ/data/rom_fixups_$BASE.o" ) \
-                || die "Assembly failed player fixup table $BASE"
+                | "$AS" $ARCH_AS -o "$OBJ/data/rom_fixups_$FIX_BASE.o" ) \
+                || die "Assembly failed player fixup table $FIX_BASE"
                 data_count=$((data_count+1))
         fi
     fi

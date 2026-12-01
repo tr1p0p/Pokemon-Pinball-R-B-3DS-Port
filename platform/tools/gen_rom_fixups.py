@@ -4,15 +4,15 @@
 For a "player" build, the game data objects (rom_1/rom_2/sound_data/sound_data_2/
 rom_tail) become ZERO-FILLED same-size same-label stubs, refilled at boot from the
 player's GBA ROM by a generated ASSEMBLY FIXUP TABLE + small runtime loader.
-This tool emits ONLY the assembly table (per base USA/EU).
+This tool emits the fixup table (per base) plus the stub .s files and their
+embedded .rodata binaries.
 
 Inputs (already in repo):
   - build/asset_index.json              recipes (ops) — self-verified by build_asset_index.py
   - platform/common/port/rom_profiles.toml  USA/EU ROM identity (sha1, size, game_code)
-  - assembled data .o                   build/obj-<base>/data/<name>.o
-    (stub .s layout: the original section stream keeps labels/.globl/non-chunk
-    directives in .rodata, with each chunk's label moved into a trailing .section .bss;
-    label vma == section-relative offset inside .rodata, chunk labels live in .bss)
+  - pristine assembled data .o          build/obj-<base>/data/<name>.o
+    (must be the ORIGINAL decomp object, not a PLAYER stub: the tool extracts its
+    .rodata bytes and relocations. build.sh assembles it before emitting stubs.)
   - upstream/.../data/<name>.s         label + romOffset provenance (first `:: @`)
 
 Emitted, per base (USA, EU):
@@ -26,8 +26,8 @@ Emitted, per base (USA, EU):
         *   grouped into one block, so the intra offset is carried with the dest).
         then gPortRomFixupsCount<base>, gPortRomDataStart<base>, gPortRomDataEnd<base>,
         ROM identity constants per base: expected size, SHA-1 (.byte), game_code (4 words).
-  - build/player/data/<name>.s stubs are emitted HERE (base-independent) and
-    assembled by build.sh assemble_data (same labels, same sizes).
+  - build/player/data/<name>.s stubs + <name>_embedded.bin are emitted HERE
+    (base-independent) and assembled by build.sh assemble_data.
 
 Self-check (assert-based, per .incbin chunk):
   - asset blob (the .s `.incbin` content — what is actually embedded) == ROM file bytes
@@ -36,10 +36,9 @@ Self-check (assert-based, per .incbin chunk):
     asset blob from the .s is the source of truth; if a chunk's blob is not at romFileOff,
     probe it in the ROM — found at another offset = offset bug (repoint), not found =
     port-modified (keep .incbin bytes in the stub, emit no entry, count kept-embedded);
-  - non-chunk / gap regions (raw .byte runs, .include runs, packed_sprite_oam, spaces)
-    must equal the ROM bytes at the section's own ROM location, i.e. the runtime must NOT
-    clobber inter-chunk gaps (the previous broken emitter merged every section's chunks
-    into one span and let the runtime clobber those gaps);
+  - stub self-check: assemble the generated stub, then compare its .rodata to the
+    original .o byte-for-byte OUTSIDE ROM-fed chunks and ZERO inside them; assert every
+    non-chunk label address and every .rodata relocation (+ addend) is unchanged;
   - full byte-count reconciliation (sum of section sizes == .rodata span) and chunk/gap
     disjointness. Abort with nonzero exit if any assert fails.
 """
@@ -51,10 +50,14 @@ import re
 import struct
 import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 OBJDUMP = "/opt/devkitpro/devkitARM/bin/arm-none-eabi-objdump"
+OBJCOPY = "/opt/devkitpro/devkitARM/bin/arm-none-eabi-objcopy"
+CPP = "/opt/devkitpro/devkitARM/bin/arm-none-eabi-cpp"
+AS = "/opt/devkitpro/devkitARM/bin/arm-none-eabi-as"
 
 # Objects that become zero-filled stubs + one fixup table entry each.
 STUBS = ["rom_1", "rom_2", "sound_data", "sound_data_2", "rom_tail"]
@@ -130,7 +133,10 @@ def nm_labels(path: Path) -> list[tuple[int, str]]:
             continue
         m = re.match(r"^([0-9a-fA-F]+)\s+([RTBDtb])\s+(\S+)$", s)
         if m:
-            labels.append((int(m.group(1), 16), m.group(3)))
+            v = int(m.group(1), 16)
+            if v >= 0x80000000:  # `.set sym, . - N` yields a negative section offset
+                v -= 0x100000000
+            labels.append((v, m.group(3)))
     labels.sort(key=lambda x: x[0])
     return labels
 
@@ -345,15 +351,23 @@ def split_sections(obj_path: Path, base: str, rom_bytes: bytes = None):
     the blob in the ROM.
     """
     sections = obj_sections(obj_path)
-    ro = sections.get("3")
-    if not ro or ro["name"] != ".rodata":
-        raise SystemExit(f"[x] no .rodata section for {base}/{obj_path.name}")
+    ro = next((s for s in sections.values() if s["name"] == ".rodata"), None)
+    if not ro:
+        raise SystemExit(
+            f"[x] {base}/{obj_path.name}: no .rodata section — these are PLAYER stubs; "
+            f"regenerate the originals first: env -u PLAYER BASE={obj_dir(base)} "
+            f"./platform/tools/build.sh data")
     ro_off = ro["off"]
     ro_size = ro["size"]
     ro_vma = ro["vma"]
 
     labels = nm_labels(obj_path)  # [(vma, label)] sorted
-    labels = [(vma, label) for vma, label in labels if ro_vma <= vma < ro_vma + ro_size]
+    if any(name == f"{obj_path.stem}_embedded_base" for _v, name in labels):
+        raise SystemExit(
+            f"[x] {base}/{obj_path.name}: this is a generated PLAYER stub, not the original "
+            f"object; regenerate originals first: env -u PLAYER BASE={obj_dir(base)} "
+            f"./platform/tools/build.sh data")
+    labels = [(vma, label) for vma, label in labels if ro_vma - ro_size <= vma < ro_vma + ro_size]
     labels.sort(key=lambda x: x[0])
     intras = sorted((vma - ro_off, label) for vma, label in labels)
     intra_offs = [off for off, _ in intras]
@@ -527,6 +541,168 @@ def split_sections(obj_path: Path, base: str, rom_bytes: bytes = None):
     return labels, sizes, ro_off, ro_size, out, fallback, kept_embedded
 
 
+def rodata_bytes(obj_path: Path, out_path: Path) -> bytes:
+    """Extract an object's `.rodata` as raw, section-relative bytes."""
+    subprocess.run([OBJCOPY, "-O", "binary", "--only-section=.rodata",
+                    str(obj_path), str(out_path)],
+                   check=True, capture_output=True)
+    return out_path.read_bytes()
+
+
+def chunk_ro_ranges(obj_path: Path, rodata: bytes, labels: list[tuple[int, str]],
+                    real: list[tuple], ctx: str) -> list[tuple[int, int]]:
+    """True .rodata byte ranges of the ROM-fed chunks.
+
+    The `.s`-walking `intra` is unreliable (`.include` byte counts drift), so
+    locate each blob by its label's symbol offset and a verbatim match in the
+    original .rodata. Zeroing the wrong range would destroy gap bytes AND the
+    relocation sites of labels such as gMPlayTable.
+    """
+    label_off = {name: vma for vma, name in labels}
+    cursors: dict[str, int] = {}
+    ranges: list[tuple[int, int]] = []
+    for label, rom_off, sz, content, intra, p, embed in real:
+        if not p:  # pure-blob fallback: content is the whole section, not the chunk
+            start = label_off.get(label, 0)
+        else:
+            expected = cursors.get(label, label_off.get(label, 0))
+            occ = []
+            pos = rodata.find(content)
+            while pos >= 0:
+                occ.append(pos)
+                pos = rodata.find(content, pos + 1)
+            if not occ:
+                raise SystemExit(f"[x] {ctx}: chunk {label} ({p}) not found verbatim in original .rodata")
+            ordered = sorted(occ, key=lambda x: (abs(x - expected), x))
+            if len(ordered) > 1 and abs(ordered[0] - expected) == abs(ordered[1] - expected):
+                raise SystemExit(f"[x] {ctx}: chunk {label} ({p}) ambiguous in .rodata "
+                                 f"at {[hex(o) for o in ordered[:5]]}")
+            start = ordered[0]
+        if start < 0 or start + sz > len(rodata):
+            raise SystemExit(f"[x] {ctx}: chunk {label} range {start:#x}+{sz:#x} outside .rodata")
+        ranges.append((start, sz))
+        cursors[label] = start + sz
+    ranges.sort()
+    for (a, al), (b, bl) in zip(ranges, ranges[1:]):
+        if a + al > b:
+            raise SystemExit(f"[x] {ctx}: ROM-fed ranges overlap: {a:#x}+{al:#x} and {b:#x}+{bl:#x}")
+    return ranges
+
+
+def write_embedded_bin(obj_path: Path, out_path: Path, ro_size: int,
+                       labels: list[tuple[int, str]], real: list[tuple],
+                       ctx: str) -> tuple[bytes, list[tuple[int, int]]]:
+    """One binary per object: the original .rodata bytes with ROM-fed chunk
+    ranges ZEROED. Everything else (raw bytes, .include macros, spaces and
+    port-modified kept-embedded chunks) stays byte-identical — those are the
+    bytes the old `.space`-in-.text emitter discarded.
+    """
+    raw = rodata_bytes(obj_path, out_path)
+    if len(raw) != ro_size:
+        raise SystemExit(f"[x] {obj_path.name}: .rodata bytes {len(raw):#x} != section size {ro_size:#x}")
+    zero_ranges = chunk_ro_ranges(obj_path, raw, labels, real, ctx)
+    blob = bytearray(raw)
+    for start, size in zero_ranges:
+        blob[start:start + size] = bytes(size)
+    out_path.write_bytes(blob)
+    return raw, zero_ranges
+
+
+def rodata_relocs(obj_path: Path, zero_ranges: list[tuple[int, int]],
+                  rodata: bytes) -> list[tuple[int, str]]:
+    """`.rodata` R_ARM_ABS32 relocations outside ROM-fed chunk ranges.
+
+    Raw .o bytes at a relocation site are ZERO — the linker fills them from the
+    symbol. A lone .incbin would drop those relocations and leave e.g.
+    gMPlayTable's pointer table all zeros, so the stub re-emits them as `.word`.
+    """
+    out = subprocess.run([OBJDUMP, "-r", str(obj_path)],
+                         capture_output=True, text=True, check=True).stdout
+    relocs: list[tuple[int, str]] = []
+    for line in out.splitlines():
+        m = re.match(r"^([0-9a-fA-F]+)\s+R_ARM_ABS32\s+(\S+)", line.strip())
+        if not m:
+            continue
+        off = int(m.group(1), 16)
+        if any(start <= off < start + size for start, size in zero_ranges):
+            continue
+        # R_ARM_ABS32 stores its implicit addend in the 4 target bytes; objdump
+        # hides it, so read it from .rodata to keep pointer+offset expressions.
+        addend = int.from_bytes(rodata[off:off + 4], "little")
+        if addend >= 0x80000000:
+            expr = f"{m.group(2)}-{0x100000000 - addend:#x}"
+        else:
+            expr = f"{m.group(2)}+{addend:#x}" if addend else m.group(2)
+        relocs.append((off, expr))
+    relocs.sort()
+    offsets = [off for off, _ in relocs]
+    if len(offsets) != len(set(offsets)):
+        raise SystemExit(f"[x] {obj_path.name}: duplicate .rodata relocation offsets")
+    return relocs
+
+
+def assemble_stub(stub_s: Path, stub_o: Path, base: str) -> None:
+    """Assemble a generated stub with build.sh's pipeline (preproc | cpp | as)."""
+    decomp = decomp_dir(base)
+    overlay = ROOT / f"build/overlay-{obj_dir(base)}"
+    inc = (f'-I {ROOT / "platform/common"} '
+           f'-I {ROOT / "platform/common/port/include"} '
+           f'-iquote {overlay / "include"} -I {overlay / "include"}')
+    cmd = (f'"{decomp}/tools/preproc/preproc" "{stub_s}" charmap.txt | '
+           f'"{CPP}" -x assembler-with-cpp -std=gnu11 {inc} | '
+           f'"{AS}" -march=armv6k -o "{stub_o}"')
+    r = subprocess.run(cmd, shell=True, cwd=decomp, capture_output=True, text=True)
+    if r.returncode:
+        raise SystemExit(f"[x] stub assembly failed for {stub_s}:\n{r.stderr[-2000:]}")
+
+
+def check_stub(obj_path: Path, stub_s: Path, base: str, obj: str,
+               labels: list[tuple[int, str]], chunk_labels: set[str],
+               zero_ranges: list[tuple[int, int]]) -> None:
+    """Load-bearing self-check: the assembled stub's .rodata must equal the
+    original .rodata byte-for-byte OUTSIDE ROM-fed chunk ranges and be ZERO
+    inside them, and every non-chunk label must keep its original address.
+    """
+    with tempfile.TemporaryDirectory(dir=ROOT / "build/player") as td:
+        tmp = Path(td)
+        stub_o = tmp / f"{obj}_stub.o"
+        assemble_stub(stub_s, stub_o, base)
+        orig_bin = rodata_bytes(obj_path, tmp / f"{obj}_orig.bin")
+        stub_bin = rodata_bytes(stub_o, tmp / f"{obj}_stub.bin")
+        expect = bytearray(orig_bin)
+        for start, size in zero_ranges:
+            expect[start:start + size] = bytes(size)
+        if len(expect) != len(stub_bin):
+            raise SystemExit(f"[x] {base}/{obj}: stub .rodata size {len(stub_bin):#x} "
+                             f"!= original {len(expect):#x}")
+        if expect != stub_bin:
+            i = next(i for i, (a, b) in enumerate(zip(expect, stub_bin)) if a != b)
+            raise SystemExit(f"[x] {base}/{obj}: stub .rodata mismatch at 0x{i:x}: "
+                             f"expected 0x{expect[i]:02x}, got 0x{stub_bin[i]:02x}")
+        orig_relocs = rodata_relocs(obj_path, zero_ranges, orig_bin)
+        stub_relocs = rodata_relocs(stub_o, zero_ranges, stub_bin)
+        if stub_relocs != orig_relocs:
+            diff = next((i for i, (a, b) in enumerate(zip(orig_relocs, stub_relocs)) if a != b),
+                        min(len(orig_relocs), len(stub_relocs)))
+            a = orig_relocs[diff] if diff < len(orig_relocs) else None
+            b = stub_relocs[diff] if diff < len(stub_relocs) else None
+            raise SystemExit(f"[x] {base}/{obj}: relocation #{diff} differs: "
+                             f"original {a}, stub {b}")
+        orig_nm = {name: v for v, name in nm_labels(obj_path)}
+        stub_nm = {name: v for v, name in nm_labels(stub_o)}
+        for _vma, label in labels:
+            if label in chunk_labels:
+                continue
+            if label not in stub_nm:
+                raise SystemExit(f"[x] {base}/{obj}: label {label} missing from stub .o")
+            if stub_nm[label] != orig_nm.get(label):
+                raise SystemExit(f"[x] {base}/{obj}: label {label} moved: "
+                                 f"original 0x{orig_nm.get(label):x}, stub 0x{stub_nm[label]:x}")
+    print(f"== {base} {obj}: stub .rodata == original outside {len(zero_ranges)} ROM-fed chunks "
+          f"(ZERO inside), {len(orig_relocs)} relocations and "
+          f"{len(labels) - len(chunk_labels)} label addresses asserted",
+          file=sys.stderr, flush=True)
+
 
 def main() -> int:
     if len(sys.argv) != 2:
@@ -571,45 +747,51 @@ def main() -> int:
         labels, sizes, ro_off, ro_size, real, fallback, kept_embedded = split_sections(obj_path, base, rom_bytes)
         stubs[obj] = (labels, sizes, ro_off, ro_size, real, fallback, kept_embedded)
 
-    # write stubs — layout: the original section stream (.rodata) keeps labels, .globl
-    # and every non-chunk directive; ROM-fed chunk labels move to a trailing .bss stream
-    # (zero-filled, refilled at boot), while port-modified (kept-embedded) chunk labels
-    # stay in .rodata with their real .incbin bytes so those assets ship verbatim.
+    # write stubs — ONE .incbin of the original .rodata (ROM-fed chunk ranges ZEROED,
+    # all other bytes intact) with .set aliases for every non-chunk label at its
+    # original section offset. ROM-fed chunk labels move to a trailing .bss stream.
     for obj, (labels, sizes, ro_off, ro_size, real, fallback, kept) in stubs.items():
-        out = ROOT / "build/player/data" / f"{obj}.s"
+        obj_path = ROOT / f"build/obj-{obj_dir(base)}/data/{obj}.o"
+        ro_vma = next(s["vma"] for s in obj_sections(obj_path).values() if s["name"] == ".rodata")
+        bin_path = data_dir / f"{obj}_embedded.bin"
+        orig_rodata, zero_ranges = write_embedded_bin(
+            obj_path, bin_path, ro_size, labels, real, f"{base}/{obj}")
+        relocs = rodata_relocs(obj_path, zero_ranges, orig_rodata)
+        out = data_dir / f"{obj}.s"
         chunk_sum = sum(r[2] for r in real)
-        kept_paths: dict[str, list[tuple[str, bytes | None]]] = {}
-        for label, p, embed in kept:
-            kept_paths.setdefault(label, []).append((p, embed))
-        L = [f"/*"]
-        L.append(f" * GENERATED — zero-filled stub for PLAYER lane ({obj}).")
-        L.append(" * Labels, .globl and non-chunk directives stay in the original .section stream;")
-        L.append(" * ROM-fed chunk labels + .space move to a trailing .section .bss stream, while")
-        L.append(" * port-modified (kept-embedded) chunk labels stay here with their real .incbin bytes.")
-        L.append(" * Refilled at boot from the player's GBA ROM via build/player/data/rom_fixups_<base>.s.")
+        chunk_labels = {r[0] for r in real}  # ROM-fed chunk labels only — these move to .bss
+        base_sym = f"{obj}_embedded_base"
+        L = ["/*"]
+        L.append(f" * GENERATED — PLAYER-lane stub for {obj}: one .incbin of the original")
+        L.append(" * .rodata with ROM-fed chunk ranges zeroed; every other byte and label")
+        L.append(" * offset is preserved (the runtime refills only the .bss chunk blocks).")
         L.append(" */")
         L.append("")
-        chunk_labels = {r[0] for r in real}  # ROM-fed chunk labels only — these move to .bss
-        rodata = []
-        for i, (vma, label) in enumerate(labels):
-            if label in chunk_labels:  # ROM-fed chunk label: moves to .bss, omit from rodata
-                continue
-            rodata.append(f".globl {label}")
-            rodata.append(f"{label} :")
-            if label in kept_paths:
-                # port-modified asset: stay embedded with its real bytes.
-                for p, embed in kept_paths[label]:
-                    if p:
-                        rodata.append(f'\t.incbin "{p}"')
-                    else:
-                        # pure-blob section (no .incbin file): emit the real .o bytes.
-                        for j in range(0, len(embed), 16):
-                            rodata.append("\t.byte " + ", ".join(f"0x{b:02x}" for b in embed[j:j + 16]))
-            else:
-                rodata.append(f"\t.space {sizes[i]:#x}")
-        L.extend(rodata)
+        L.append(".section .rodata")
+        L.append(f".globl {base_sym}")
+        L.append(f"{base_sym} :")
+        # Split the single embedded binary at relocation sites so the linker
+        # still resolves pointers (the raw .o bytes there are zero).
+        cursor = 0
+        for off, sym in relocs:
+            if off < cursor:
+                raise SystemExit(f"[x] {base}/{obj}: relocation {off:#x} overlaps the previous one")
+            if off > cursor:
+                L.append(f'\t.incbin "{bin_path}", {cursor}, {off - cursor}')
+            L.append(f"\t.word {sym}")
+            cursor = off + 4
+        if cursor < ro_size:
+            L.append(f'\t.incbin "{bin_path}", {cursor}, {ro_size - cursor}')
         L.append("")
-        bss = [f".section .bss"]
+        for vma, label in labels:
+            if label in chunk_labels:  # ROM-fed chunk label: moves to .bss
+                continue
+            off = vma - ro_vma
+            L.append(f".globl {label}")
+            L.append(f".set {label}, {base_sym} + {off:#x}" if off >= 0
+                     else f".set {label}, {base_sym} - {-off:#x}")
+        L.append("")
+        bss = [".section .bss"]
         for symbol, entries in group_real_by_label(real, ctx=f"stub {base}: {obj}"):
             # one .align 4 + .space block per run (same label, contiguous romOff);
             # run 0 keeps the original label, later runs get label_run{n}.
@@ -620,7 +802,10 @@ def main() -> int:
         L.extend(bss)
         out.write_text("\n".join(L) + "\n", encoding="utf-8")
         print(f"== wrote stub {base}: build/player/data/{obj}.s "
-              f"({len(labels)} labels, chunk labels in .bss, chunk sizes sum {chunk_sum:#x})", file=sys.stderr, flush=True)
+              f"({len(labels) - len(chunk_labels)} .rodata labels, "
+              f"chunk sizes sum {chunk_sum:#x}, embedded {ro_size:#x})",
+              file=sys.stderr, flush=True)
+        check_stub(obj_path, out, base, obj, labels, chunk_labels, zero_ranges)
 
     # --- per-base self-check + fixup table -------------------------------
     # split_sections already asserted, per chunk: asset blob == ROM file bytes at
@@ -672,6 +857,8 @@ def main() -> int:
     L.append("")
     L.append(".section .data")
     L.append("")
+    # The table start must be linkable from C (the per-entry slot labels stay local).
+    L.append(".global gPortRomFixups" + base)
     L.append("gPortRomFixups" + base + " :")
     slots = [f"gPortRomFixups{base}_{i}" for i in range(n)]
     # GNU as treats a bare identifier as an instruction, so labels need the `:`.
