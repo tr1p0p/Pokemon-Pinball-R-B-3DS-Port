@@ -1,7 +1,7 @@
 # TODO — suivi de session
 
 **Session courante** : **roadmap D ✅ → R1 → R4 → R2 →R3→R5→R6→R7** — kickoffs prêts : `docs/SESSION-D-KICKOFF.md` + `docs/SESSION-R{1,4,2,3,5,6,7}-KICKOFF.md` (une session neuve par lane ; D = outil transversal, ordre dans `arch/11`)
-**Dernière mise à jour** : 2026-11-19 (**harnais de debug LOTUS intégré** : MCP câblé + `-g1` line tables + card `pinball` ensemencée → `docs/LOTUS.md`) · même jour antérieur : R5, passe de vérification au boot : title PLUS corrigé ×2, stride dex + désynchronisation corrigés, écran de langue au boot supprimé, régression EU verte → reste = décisions F4 + Option A / mod-function-layer ; antérieur : 2026-11-15 bloc **R3 2e passe**, 2026-11-14 R2 partie 3 + R3 1re passe, 2026-11-13 R2 partie 2, 2026-11-09 lane D + S3 + beta)
+**Dernière mise à jour** : 2026-11-19 (**harnais de debug LOTUS intégré** : MCP câblé + `-g1` line tables + card `pinball` ensemencée → `docs/LOTUS.md`) · même jour antérieur : R5, passe de vérification au boot : title PLUS corrigé ×2, stride dex + désynchronisation corrigés, écran de langue au boot supprimé, régression EU verte → reste = décisions F4 + Option A / mod-function-layer ; antérieur : 2026-11-15 bloc **R3 2e passe**, 2026-11-14 R2 partie 3 + R3 1re passe, 2026-11-13 R2 partie 2, 2026-11-09 lane D + S3 + beta) · **2026-12-01 — v0.9.0 livrée (`4bc2e6b`) ; tout ce qui suit est historique**
 
 Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / décision requise
 
@@ -131,8 +131,9 @@ Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / dé
   non branchés (`dexDecodePortrait` existe ; référence : `DEX_PORTRAIT_X 178`)
   · déplacer `START:TRANSMISSION` + médaille en bas à gauche (la référence
   les **masque** simplement).
-- [ ] **À porter sur le moteur puis valider** : **titre** (EXIT blanc sur
-  blanc), **bonus** (photo déjà réparée par `lvBlit`), **high scores** (R3c).
+- [ ] **À porter sur le moteur puis valider** : **titre (OBSOLETE : rangée EXIT
+  supprimée dans `17986d0`)**, **bonus** (photo déjà réparée par `lvBlit`),
+  **high scores** (R3c).
 - [ ] Captures Azahar des 5 écrans + régressions (intro, jeu, pause),
   `arch/11` R3 ✅. Périmètre négatif : pas de 60 fps (R6), pas de mods (R5).
 
@@ -367,8 +368,8 @@ lanes R0-R7, jalons 0.6/0.7/0.8/0.9/1.0).
   Options, pokédex capture/relayout, bonus = GBA+table atténuée) ; EU `pc/`
   (scanline sans tiles-objets, interp positions-only + seuils de coupe,
   options plate, menu avec l'art du jeu).
-- [ ] **Prochaine lane = R1** (cuisson BG, 2-3 sessions) puis R4 (Sapphire)
-  → jalon **0.6**.
+- [x] **Prochaine lane = R1 — ✅ livrée** (cuisson BG par bande,
+  `bg_cook_3ds.c/h`) ; R4 (Sapphire) ✅ livrée aussi → jalon **0.6**.
 
 ---
 

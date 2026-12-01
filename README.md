@@ -9,13 +9,14 @@ Unofficial fan project. No game content is included in this repository.
 
 ## Status
 
-**Playable beta.**
+**v0.9.0 — playable beta (2026-12-01).**
 
 | Milestone | Date | Delivered |
 |---|---|---|
 | 0.6 | 2026-11-23 | Clean rendering + Ruby/Sapphire parity |
 | 0.8 | 2026-11-19 | PLUS mod end-to-end |
 | 0.9 (capability) | 2026-11-28 | 59.7 fps presentation + native-rate NDSP audio |
+| 0.9 (release) | 2026-12-01 | **v0.9.0** — PLAYER runtime: SD ROM discovery by SHA-1, `gamedata.bin` cache + loading bar, CIA UID `0xFF000` |
 
 Still open: **save (SRAM) persistence**, some presentation bugs and the side
 panel — see `docs/doc_eng/HANDOFF.md` and `docs/doc_eng/TODO.md` for the live
@@ -48,10 +49,12 @@ For a short player-only walkthrough, see [PLAY-ON-3DS.md](PLAY-ON-3DS.md).
 - **`.cia`** — install with **FBI**.
 - **`.3ds`** — CCI game-card image (FBI or a cart loader).
 
-Put the ROM at exactly `sdmc:/3ds/pinball/rom.gba`. At boot the port checks its
-size, game code and strict SHA-1; a missing or wrong file shows an error screen
-instead of starting the game. The dump must match the build's region — the
-published builds are **`BASE=eu`**:
+Put your ROM in `sdmc:/3ds/pinball/` (e.g. `rom.gba`); the boot scan also looks
+in `sdmc:/3ds/` and `sdmc:/`. Any `*.gba` found there is identified by size +
+game code + strict SHA-1 — there is no fixed filename. The first boot creates
+`sdmc:/3ds/pinball/gamedata.bin`, a validated cache that speeds up later boots
+and shows a loading bar; a missing or wrong file shows an error screen. The dump
+must match the build's region — the published builds are **`BASE=eu`**:
 
 | Build | Dump | Size | SHA-1 | Game code (0xAC) |
 |---|---|---|---|---|
@@ -145,7 +148,7 @@ versioned here).
 
 | Variant | What it needs | Notes |
 |---|---|---|
-| `BASE=eu` (default) | nothing extra | No original ROM dump required. |
+| `BASE=eu` (default) | nothing extra | No original ROM dump required on the build machine. |
 | `BASE=us` | US base tree | Language packs need clean EU+USA dumps, otherwise English-only fallback. |
 | `DEBUG=1` | nothing extra | Training/debug lane. **Mutually exclusive with `MOD=`** (hard guard). |
 | `MOD=plus_v1_1_6` | clean USA dump + `mods/PokemonPinballRSPlus-v1.1.6.ips` | Neither is published here, so this variant is **not reproducible from this repo alone** (see `platform/tools/README_mod.md`). |
@@ -153,7 +156,8 @@ versioned here).
 
 `platform/tools/rom_identity.py` **SHA-1-gates every build**: the decomp must be
 exactly at the pinned commit and its built ROM bit-identical to the oracle —
-modified ROMs hard-fail. The default EU build needs no original ROM.
+modified ROMs hard-fail. The default EU build needs no original ROM on the
+build machine; the player supplies one at boot.
 
 ```sh
 ./platform/tools/build.sh all                 # default EU base

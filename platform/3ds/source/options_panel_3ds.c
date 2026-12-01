@@ -41,7 +41,7 @@
  *
  * Rows (cursor slot 7..12, tile y positions 20..25):
  *   FILTRE   <NET / LINEAIRE / GRILLE>   gPortConfig.filter
- *   ECRAN    <UPSCALE / PIXEL-PERFECT / STRETCHED>  gPortView (live) + cfg
+ *   ECRAN    <PIXEL-PERFECT / STRETCHED / GBA+>  gPortView (live) + cfg
  *   GYRO     <OFF / ON>                  gPortConfig.gyro (step 5)
  *   SECOUSSE <OFF / ON>                  gPortConfig.rumble (step 5)
  *   SHOWFPS  <OFF / ON>                  gPortConfig.showfps (step 5)
@@ -285,9 +285,10 @@ static void PanelText(int col, int line, const char *s) {
 /* Displayed values. */
 static const char *const sFilterNames[] = { "NET", "LINEAIRE", "GRILLE" };
 /* ECRAN modes (R2 §1.1 + board part 3): order = the presenter's
- * PORT_VIEW_* values. 3 = GBA+ (board: top GBA camera, bottom bonus
- * screen). */
-static const char *const sViewNames[] = { "ACTUEL", "PIXEL-PERFECT",
+ * PORT_VIEW_* values. Slot 0 = internal legacy fallback (PORT_VIEW_UPSCALE),
+ * kept for indexing but no longer offered; 1..3 are the selectable modes.
+ * 3 = GBA+ (board: top GBA camera, bottom bonus screen). */
+static const char *const sViewNames[] = { "", "PIXEL-PERFECT",
                                           "STRETCHED", "GBA+" };
 static const char *const sOnOff[] = { "OFF", "ON" };
 
@@ -354,10 +355,10 @@ static void PanelCycle(int row, int dir) {
         break;
     case 1: {
         int v = gPortConfig.view + dir;
-        if (v < 0)
+        if (v < 1)
             v = 3;
         if (v > 3)
-            v = 0;
+            v = 1;
         gPortConfig.view = v;
         {
             extern volatile int gPortView; /* presenter_3ds.c, live */

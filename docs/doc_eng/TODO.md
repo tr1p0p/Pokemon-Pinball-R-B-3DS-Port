@@ -1,7 +1,7 @@
 # TODO — session tracking
 
 **Current session**: **roadmap D ✅ → R1 → R4 → R2 →R3→R5→R6→R7** — kickoffs ready: `docs/SESSION-D-KICKOFF.md` + `docs/SESSION-R{1,4,2,3,5,6,7}-KICKOFF.md` (one fresh session per lane; D = cross-cutting tool, order in `arch/11`)
-**Last updated**: 2026-11-26 (**roulette popup window fixed and visually verified in-game** — see session block below) · 2026-11-19: LOTUS debug harness integrated (MCP wired + `-g1` line tables + card `pinball` seeded → `docs/doc_eng/LOTUS.md`) · R5 boot-verification round: PLUS title fixed ×2, dex stride + desync fixed, boot language screen removed, EU regression green → remaining = F4 + Option A / mod-function-layer decisions
+**Last updated**: 2026-11-26 (**roulette popup window fixed and visually verified in-game** — see session block below) · 2026-11-19: LOTUS debug harness integrated (MCP wired + `-g1` line tables + card `pinball` seeded → `docs/doc_eng/LOTUS.md`) · R5 boot-verification round: PLUS title fixed ×2, dex stride + desync fixed, boot language screen removed, EU regression green → remaining = F4 + Option A / mod-function-layer decisions · **2026-12-01 — v0.9.0 shipped (`4bc2e6b`); everything below is historical**
 
 Legend: `[ ]` to do · `[~]` in progress · `[x]` done · `[!]` blocked / decision needed
 
@@ -86,7 +86,7 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done · `[!]` blocked / decisi
 - [x] **Title, bonus, high scores rewritten as pure layout tables** (3 parallel cloud sub-agents, thinking model, one file pair each):
   `title_layout_3ds.{c,h}` = 3 pieces verbatim from `layouts.c` L123-130
   (logo / menu / PRESS START, **no** `Spread()`/`ShiftY` touch stretching), the
-  4 `Port_TitleExit*` hooks of R3a kept;
+  4 `Port_TitleExit*` hooks of R3a kept — **OBSOLETE: title EXIT row removed in `17986d0`**;
   `bonus_layout_3ds.{c,h}` = one `LvLayout` (base → fill → images → pieces),
   photo window `(68,0,264×462)` of the 512×512 table texture = exact 4/7 ratio
   → **whole table, zero distortion**;
@@ -95,8 +95,9 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done · `[!]` blocked / decisi
   (the old `C3D_TexInit(240,318)` was silently failing → the whole screen was
   dead on the vanilla path).
 - [x] **Presenter integrated once** (`presenter_3ds.c`): all 5 screens go through
-  the engine — dex, bonus (branch **before** the split one), title (R3a EXIT row
-  still live, `titleExitDraw` now target-aware at the hinge), field select,
+  the engine — dex, bonus (branch **before** the split one), title (EXIT row
+  **OBSOLETE — removed in `17986d0`**; `titleExitDraw` now
+  target-aware at the hinge), field select,
   scores (the OBJ/name-entry pass kept after the `Draw`).
 - [x] **R3d pokedex audit** (sub-agent): drawer descriptions were already done
   (GPU `dexRender` round); row portraits fixed — the portrait texture wrote into
@@ -110,8 +111,8 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done · `[!]` blocked / decisi
 - [~] **Eyes pass 2026-11-16 (user drove Azahar, 4 screenshots, eu DEBUG=1
   `build/3ds/pinball.3dsx` 11:03)** — mixed verdict, the lane is **not** fully
   validated:
-  - **title + EXIT row ✅ validated** (logo / menu / PRESS START / the word
-    EXIT readable at the hinge, nothing cropped, no black band).
+  - **title ✅ validated** (EXIT row **OBSOLETE — removed in `17986d0`**;
+    logo / menu / PRESS START readable, nothing cropped, no black band).
   - **field select ✅ validated** (previous pass).
   - **dex: rows + portraits ✅** (9 rows, portrait per row, no header leak)
     **but the drawer area is EMPTY — the description text never shows** → the
@@ -433,8 +434,8 @@ lanes R0-R7, milestones 0.6/0.7/0.8/0.9/1.0).
   Options screen, pokédex capture/relayout, bonus = GBA+attenuated table); EU `pc/`
   (scanline without tile-objects, positions-only interp + cut thresholds,
   flat options, menu with the game's art).
-- [ ] **Next lane = R1** (BG cooking, 2-3 sessions) then R4 (Sapphire)
-  → milestone **0.6**.
+- [x] **Next lane = R1 — ✅ shipped** (per-band BG cooking, `bg_cook_3ds.c/h`);
+  R4 (Sapphire) ✅ shipped too → milestone **0.6**.
 
 ---
 

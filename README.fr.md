@@ -10,13 +10,14 @@ Projet de fan non officiel. Aucun contenu de jeu n'est inclus dans ce dépôt.
 
 ## État
 
-**Bêta jouable.**
+**v0.9.0 — bêta jouable (2026-12-01).**
 
 | Jalon | Date | Livré |
 |---|---|---|
 | 0.6 | 2026-11-23 | Rendu propre + parité Ruby/Sapphire |
 | 0.8 | 2026-11-19 | Mod PLUS de bout en bout |
 | 0.9 (capacité) | 2026-11-28 | Présentation 59,7 i/s + audio NDSP au taux natif |
+| 0.9 (publication) | 2026-12-01 | **v0.9.0** — mode d'exécution PLAYER : ROM sur SD découverte par SHA-1, cache `gamedata.bin` + barre de chargement, UID CIA `0xFF000` |
 
 Reste ouvert : **persistance de la sauvegarde (SRAM)**, quelques bugs de
 présentation et le panneau latéral — voir `docs/doc_eng/HANDOFF.md` et
@@ -104,7 +105,7 @@ référence, non versionnés ici).
 
 | Variante | Ce qu'il faut | Notes |
 |---|---|---|
-| `BASE=eu` (défaut) | rien de plus | Aucun dump ROM original requis. |
+| `BASE=eu` (défaut) | rien de plus | Aucun dump ROM original requis sur la machine de build. |
 | `BASE=us` | arbre base US | Les packs de langues exigent des dumps EU+USA propres, sinon repli anglais seul. |
 | `DEBUG=1` | rien de plus | Lane debug/entraînement. **Exclusif de `MOD=`** (garde dure). |
 | `MOD=plus_v1_1_6` | dump USA propre + `mods/PokemonPinballRSPlus-v1.1.6.ips` | Aucun des deux n'est publié ici : cette variante **n'est pas reproductible depuis ce seul dépôt** (voir `platform/tools/README_mod.md`). |
@@ -113,7 +114,8 @@ référence, non versionnés ici).
 `platform/tools/rom_identity.py` **contrôle le SHA-1 de chaque build** : la
 décomp doit être exactement au commit épinglé et son ROM construit
 bit-identique à l'oracle — un ROM modifié échoue sèchement. Le build EU par
-défaut ne nécessite aucun ROM original.
+défaut ne nécessite aucun ROM original sur la machine de build ; le joueur
+fournit le sien au démarrage.
 
 ```sh
 ./platform/tools/build.sh all                 # base EU par défaut
@@ -128,13 +130,16 @@ MOD=plus_v1_1_6 ./platform/tools/build.sh all # mod PLUS (voir tableau ci-dessus
 Mode d'usage : voir [README.md # Play on your 3DS](../README.md#play-on-your-3ds).
 
 Les versions publiées utilisent `BASE=eu` et ne contiennent aucune ROM du jeu :
-placez votre image ROM d'origine (non modifiée) au chemin exact
-`sdmc:/3ds/pinball/rom.gba`. Au démarrage, le port vérifie sa taille, son code
-jeu et son SHA-1 strict ; un fichier absent ou incorrect affiche un écran
-d'erreur au lieu de lancer le jeu. L'image doit correspondre à la région de la
-version compilée : EU 16 777 216 octets, code `BPPP`, SHA-1 `b8b7881e…` pour
-`BASE=eu` ; USA 8 388 608 octets, code `BPPE`, SHA-1 `9fec81ce…` pour
-`BASE=us`. Une version EU refuse une ROM USA, et inversement.
+placez votre image ROM d'origine (non modifiée) dans `sdmc:/3ds/pinball/`
+(par exemple `rom.gba`) ; le balayage couvre aussi `sdmc:/3ds/` et `sdmc:/`.
+Tout fichier `*.gba` y est identifié par sa taille, son code jeu et son SHA-1
+strict — aucun nom de fichier fixe n'est imposé. Le premier démarrage crée
+`sdmc:/3ds/pinball/gamedata.bin`, un cache vérifié qui accélère les démarrages
+suivants et affiche une barre de chargement ; un fichier absent ou incorrect
+affiche un écran d'erreur. L'image doit correspondre à la région de la version
+compilée : EU 16 777 216 octets, code `BPPP`, SHA-1 `b8b7881e…` pour `BASE=eu` ;
+USA 8 388 608 octets, code `BPPE`, SHA-1 `9fec81ce…` pour `BASE=us`. Une version
+EU refuse une ROM USA, et inversement.
 
 Un fichier IPS facultatif de même nom de base, `sdmc:/3ds/pinball/rom.ips`, est
 appliqué sur l'image d'origine ; les mods connus comme PLUS et DX sont reconnus

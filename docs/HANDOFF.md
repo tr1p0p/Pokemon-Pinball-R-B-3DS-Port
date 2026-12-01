@@ -1,5 +1,7 @@
 # HANDOFF — Pokémon Pinball RS → 3DS · Session 2026-11-09 — **base EU = défaut du port, alpha → beta**
 
+> **ÉTAT ACTUEL — v0.9.0 publiée le 2026-12-01 (`4bc2e6b`) :** mode d'exécution **PLAYER** — la ROM GBA du joueur est découverte sur la SD par taille + code du jeu + SHA-1 (`sdmc:/3ds/pinball/`, `sdmc:/3ds/`, `sdmc:/`), chargée dans les stubs du ELF avec cache `sdmc:/3ds/pinball/gamedata.bin` + barre de progression ; plus de rangée EXIT sur le titre ; CIA UID `0xFF000` ; **R4 (parité Sapphire) et R6 (60 i/s) livrées**. Ce qui suit est l'historique des sessions.
+>
 > **PROCHAINES SESSIONS (roadmap `arch/11`, ordre D ✅ → R1 → R4 → R2 → R3
 > → R5 → R6 → R7) :** les prompts de démarrage prêts à coller sont dans
 > **`docs/SESSION-Rn-KICKOFF.md`** (R1, R4, R2, R3, R5, R6, R7).
@@ -10,8 +12,8 @@
 > natif du jeu, trace `sdmc:/3ds/pinball_debug.log`, garde `gPortSramGuard`)
 > — cf. `docs/SESSION-D-KICKOFF.md`.
 >
-> **R1 ✅ livrée** (cuisson BG par bande, `bg_cook_3ds.c/h`). **R4 = lane
-> ouverte** (parité Sapphire, jamais démarrée). **R2 partie 1 ✅ 2026-11-12**
+> **R1 ✅ livrée** (cuisson BG par bande, `bg_cook_3ds.c/h`). **R4 ✅ livrée**
+> (parité Sapphire, validée à l'œil le 2026-11-23). **R2 partie 1 ✅ 2026-11-12**
 > (vues présentation `gPortView`, cfg `pinball.cfg`, panneau intégré à
 > l'écran Options + nav validée) — **scope R2 corrigé par l'utilisateur** et
 > état complet = **`docs/SESSION-R2-PLAN.md`** (lire avant le kickoff R2) ;
@@ -145,7 +147,7 @@
    b. **R4 parité Sapphire** (1-2 s) → jalon **0.6** ;
    c. R2 options/filtres/touches 3DS + gyro (tilt console), R3 écrans UI
       (pokédex à la JVPPBPort, bonus, field select) → jalon **0.7** ;
-   d. R5 mods/IPS (05 §7) → 0.8 ; R6 60fps/interpolation → 0.9 ;
+   d. R5 mods/IPS (05 §7) → 0.8 ; R6 60fps/interpolation → 0.9 **(R4 ✅ 2026-11-23, R6 ✅ livrée — v0.9.0)** ;
    e. R7 persistance SRAM + engine ABI + parité F5 → **1.0**.
    (Détail, sources et tailles : `docs/arch/11-roadmap-beta.md`.)
 

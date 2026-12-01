@@ -63,6 +63,7 @@
 #define COOK_ROWS 32       /* COOK_TEXSIZE/8 : key index = row & 31 */
 
 /* Toggle + probe counters (GDB :34567). */
+extern volatile int gPortView; /* presenter_3ds.c, live PORT_VIEW_* */
 volatile int gPortCooked = 1;
 volatile uint32_t gPortCookChecked;
 volatile uint32_t gPortCookMade;
@@ -199,7 +200,7 @@ static void cookPrepare(int bg, int view, int height) {
     unsigned size = control >> 14;
     unsigned mapRows = (size & 2) ? 64u : 32u;
     int scrollY = rd16(gIoMem, 0x12 + (unsigned)bg * 4) & 511;
-    unsigned nLines = (unsigned)height + 8u; /* +8 : anti-gap margin under
+    unsigned nLines = (unsigned)height + ((gPortView == 1) ? 0u : 8u); /* +8 (non-1:1 only) : anti-gap margin under
                                              * the k = 240/232 scale */
     uint32_t palVer = GpuRender_BgPalVersion();
     unsigned prev = 0xFFFFFFFFu;
@@ -261,7 +262,7 @@ int BgCook_Render(int bg, int worldY0, int height, int width,
     scrollX = rd16(gIoMem, 0x10 + (unsigned)bg * 4) & 511;
     scrollY = rd16(gIoMem, 0x12 + (unsigned)bg * 4) & 511;
 
-    H = height + 8;
+    H = height + ((gPortView == 1) ? 0 : 8); /* no overdraw at 1:1 */
     t0 = scrollY & (COOK_TEXSIZE - 1);  /* first texel row of the window */
     u0 = scrollX & (COOK_TEXSIZE - 1);  /* first texel column (256 map) */
 

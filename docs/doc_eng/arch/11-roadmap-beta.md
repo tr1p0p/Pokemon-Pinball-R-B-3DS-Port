@@ -58,6 +58,8 @@ session needed), 0.7 pending the R2 part A eyes pass (filters/gyro/rumble/showfp
 formally recorded) + the 4 R3 open bugs, **0.8 REACHED 2026-11-19** modulo the three R5
 decisions above; next = F4 + the R5 decisions (or close 0.7).
 
+**0.9 REACHED 2026-12-01 (`4bc2e6b`)**: v0.9.0 released — PLAYER runtime (player GBA ROM discovered on SD by size + game code + SHA-1, `sdmc:/3ds/pinball/gamedata.bin` cache + loading bar, CIA UID `0xFF000`); R4 (Sapphire parity) and R6 (60 fps) shipped.
+
 **Kickoff prompts** (to paste into a fresh session when opening
 the lane): `docs/SESSION-D-KICKOFF.md` (lane D, cross-cutting tool, any
 time), then `docs/SESSION-R1-KICKOFF.md`, `-R4-`, `-R2-`, `-R3-`, `-R5-`,

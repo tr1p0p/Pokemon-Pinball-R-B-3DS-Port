@@ -58,6 +58,8 @@ rétroactivement, aucune session dédiée nécessaire), 0.7 en attente du passag
 jamais formellement consignés) + les 4 bugs ouverts de R3, **0.8 ATTEINT 2026-11-19** modulo les trois décisions R5
 ci-dessus ; ensuite = F4 + les décisions R5 (ou clôturer 0.7).
 
+**0.9 ATTEINT le 2026-12-01 (`4bc2e6b`)** : v0.9.0 publiée — mode d'exécution PLAYER (ROM GBA découverte sur la SD par taille + code du jeu + SHA-1, cache `sdmc:/3ds/pinball/gamedata.bin` + barre de chargement, UID CIA `0xFF000`) ; R4 (parité Sapphire) et R6 (60 i/s) livrées.
+
 **Prompts de démarrage** (à coller dans une session neuve au moment d'ouvrir
 la lane) : `docs/SESSION-D-KICKOFF.md` (lane D, outil transversal, n'importe
 quand), puis `docs/SESSION-R1-KICKOFF.md`, `-R4-`, `-R2-`, `-R3-`, `-R5-`,

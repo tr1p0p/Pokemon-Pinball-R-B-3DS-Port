@@ -26,14 +26,15 @@
 #   seed=12345            board RNG (optional)
 #   options=1             boot straight to the Options screen (R2 panel
 #                         validation — debug knob, no field)
-#   view=0|1|2|3         ECRAN mode (R2): 0=ACTUEL (menus: upscale
-#                         360×240; board: original jvppbport k),
-#                         1=PIXEL-PERFECT (1:1), 2=STRETCHED (menus:
-#                         400×240; board: fills the width, launch
-#                         gutter cropped EXCEPT during the launch),
-#                         3=GBA+ (board: top = GBA camera, bottom =
-#                         bonus screen). Menus (Options screen) are
-#                         fixed on the 2-screen canvas, outside this key.
+#   view=1|2|3           ECRAN mode (R2): 1=PIXEL-PERFECT (1:1),
+#                         2=STRETCHED (menus: 400×240; board: fills the
+#                         width, launch gutter cropped EXCEPT during the
+#                         launch), 3=GBA+ (board: top = GBA camera, bottom
+#                         = bonus screen). The legacy 0 is no longer
+#                         offered: pinball.cfg migrates it to 1 on load,
+#                         and this debug knob clamps it to 1. Menus
+#                         (Options screen) are fixed on the 2-screen
+#                         canvas, outside this key.
 #
 # — sdmc:/3ds/pinball.cfg (ALL builds, read by config_3ds.c at boot;
 #   the game rewrites the file when the Options panel changes a value):

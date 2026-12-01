@@ -10,17 +10,21 @@
 #ifndef CONFIG_3DS_H
 #define CONFIG_3DS_H
 
-/* Persistent 3DS options. Defaults (all 0) = exact vanilla
- * behavior. Extended over the R2 steps that consume the keys. */
+/* Persistent 3DS options. Defaults: view=1 PIXEL-PERFECT, all other
+ * fields 0 = exact vanilla behavior. Extended over the R2 steps that
+ * consume the keys. */
 struct PortConfig {
-    int view; /* ECRAN mode (R2 §1.1 + board part 3): 0 ACTUEL
-               * (menus: uniform 360×240 = history, default;
-               * board: k jvppbport 240/232), 1 PIXEL-PERFECT (1:1),
-               * 2 STRETCHED (menus: 400×240; board: fills the
+    int view; /* ECRAN mode (R2 §1.1 + board part 3): 1 PIXEL-PERFECT
+               * (1:1), 2 STRETCHED (menus: 400×240; board: fills the
                * width, gutter cropped except at launch),
                * 3 GBA+ (board: top GBA camera + bottom bonus screen).
-               * The MENUS are locked to the 2-screen canvas (§1.2),
-               * outside this key (presenter_3ds.c, STATE_OPTIONS). */
+               * 0 = legacy PORT_VIEW_UPSCALE: internal fallback only
+               * (menus: uniform 360×240 = history; board: k jvppbport
+               * 240/232), never offered in the panel — a saved view=0
+               * (or out-of-range) is migrated to 1 on load and the
+               * config rewritten. The MENUS are locked to the 2-screen
+               * canvas (§1.2), outside this key (presenter_3ds.c,
+               * STATE_OPTIONS). */
     int filter; /* 0 NEAREST (vanilla), 1 LINEAIRE, 2 LINEAIRE+LCD grid
                  * (GPU sampling — consumed along lane R2). */
     int gyro; /* console tilt -> game nudge (OFF by default, step 4). */

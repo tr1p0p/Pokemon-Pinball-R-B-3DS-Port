@@ -1,6 +1,6 @@
 # Pokémon Pinball Ruby & Sapphire — 3DS / DS Port
 
-**Status**: in progress — technical foundation validated, rendering and gameplay to be built.
+**Status**: **v0.9.0 released 2026-12-01** (`4bc2e6b`) — playable port, PLAYER runtime (player GBA ROM discovered on SD by size + game code + SHA-1). Sections below describe the historical roadmap; DS remains non-priority.
 **Licence**: GPL-3.0-or-later (inherited from VirtuaPPU / zelda-tmc-3ds).
 **Priority platform**: 3DS (`.3dsx` / `.3ds` / `.cia`). The DS is a secondary target.
 
@@ -120,14 +120,14 @@ double buffering, the mandatory cache flush before transfer.
 | **D3** | **Camera removal**: all screen positions become absolute (world Y) | the board is fully visible, no more scroll nor clipping via `cameraYViewport` |
 | **D4** | **Tile recycling removed**: we rasterize 2 fixed bands | the GBA recycled 22 rows (176 px) to fit in 64 KB of VRAM ; on 3DS we rasterize 240×232 directly |
 | **D5** | **Physics and collision unchanged** | already in world coordinates ; this is the heart of the gameplay, we do not touch it |
-| **D6** | Assets **re-linked in the ELF** (no ROM in data) | simple, the game reads its own symbols ; leaves the door open for the multilingual European ROM later |
+| **D6** | ~~Assets **re-linked in the ELF** (no ROM in data)~~ — **revised in v0.9.0**: the player's ROM is discovered on SD (size + game code + SHA-1) and loaded into the ELF stubs, with a `gamedata.bin` cache | simple, the game reads its own symbols ; leaves the door open for the multilingual European ROM later |
 | **D7** | **xBRZ ×2 then cropping** for display | crisp pixel-art ; implies seeing a sub-part of the band (see §5.2) |
 | **D8** | HUD: **3 modes implemented**, choice in the options ; default = **bottom screen** (like the GBA game) | the player keeps their bearings |
 | **D9** | Touch: **not used** | the 2 buttons remain the flippers ; no reassignment |
 | **D10** | 3DS gyro → the game's 3 tilt axes | natural mapping ; optional gimmick, absent on DS |
 | **D11** | Sound via **`agbplay_core`** (MP2K, LGPL-3.0) mixed on CPU then sent to the 3DS **DSP**, no PSG emulation — **superseded 2026-11-28**: the GBA m4a engine runs unchanged and the native-rate output chain is NDSP (`audio_out_3ds.c`, 224 samples/VBlank → `pcmFreq 13379.75 Hz`) | the API is m4-compatible ⇒ the game calls `m4aSongNumStart` unmodified ; same format as the 249 tracks ; the DSP is made for this (`3dbrew` documents `dsp::DSP`) |
 | **D12** | Licence **GPL-3.0-or-later** | imposed by VirtuaPPU |
-| **D13** | **Priority target: 3DS + USA ROM** (8 MB, one language, sha1 `9fec81ce…`). The European ROM (16 MB, 5 languages) comes only **after** a stable version. **DS target not a priority.** | the decompilation covers the USA ROM and its behavior is verifiable bit-for-bit ; the European ROM is not covered by the decomp (no multi-language strings) |
+| **D13** | **Priority target: 3DS + USA ROM** (8 MB, one language, sha1 `9fec81ce…`). The European ROM (16 MB, 5 languages) comes only **after** a stable version. **DS target not a priority.** | the decompilation covers the USA ROM and its behavior is verifiable bit-for-bit ; the European ROM is not covered by the decomp (no multi-language strings). **v0.9.0 (2026-12-01): 3DS target shipped, DS still not a priority** |
 | **D14** | Boards on two screens: GBA contract preserved, mod **boards ported to source** (detail: `arch/03` §6) | a modified binary does not contain our patches: recomp = split lost except by re-implementation via binary |
 | **D15** | **Static view (2026-11-08)**: table canvas **256×448** (32 columns, model `upstream/jvppbport/` CC0), bands centered at **uniform scale k=240/232** (same scale on both screens), **HUD extracted** from the BG0 map lines (score rows 62-63 → table bottom rows 420..435, timer rows 11-12 → (216,8) top screen), popups = screen layer at world spot (**P2**), priorities = game registers (no forcing) | captures `upstream/img/` = verified rendering target ; user choice = aspect of the captures (no 400/320 stretching) ; D7/XBRZ2_CROP remains an optional mode (Axis 4) |
 
@@ -240,6 +240,9 @@ screens, table centered ⇒ seam aligned, aspect = `upstream/img/`.
 `view_policy.c` (common/view) is not wired into this path: reconcile
 in Axis 4 (add a `UNIFORM` mode there).
 
+**Resolved (v0.9.0)**: the uniform `k = 240/232` scale stays the default;
+`view_policy.c` was never wired in (Axis 4 shipped without a `UNIFORM` mode).
+
 ### 5.3 PICA200 pitfalls to respect (all documented in TMC)
 
 - The framebuffer is **ABGR8888** (**red is in the alpha channel**): writing plain
@@ -262,6 +265,9 @@ in Axis 4 (add a `UNIFORM` mode there).
 - agbcc chain of the decomp: **bit-identical** rebuild (sha1 `9fec81ce…`).
 - `gcc-c++` and `libpng-devel` installed ; host tools (`gbagfx`, `preproc`,
   `ramscrgen`, `scaninc`, `wav2agb`, `gbafix`) compiled.
+- **Note v0.9.0**: these prerequisites only concern the build machine — the
+  published build ships no ROM; the PLAYER runtime discovers it on the
+  console's SD card.
 - Generated GBA header overlay: `io_reg.h` (136 accessors → `gIoMem`),
   `syscall.h`, `macro.h`, `gba_c_defines.h`.
 - Port layer: `gba_mem.c`, `gba_dma.c`, `gba_bios.c`, `gba_lz77.c`, `fatal.c`.
@@ -272,7 +278,7 @@ in Axis 4 (add a `UNIFORM` mode there).
 - 3DS test build validated (`.3dsx` + `.smdh`), **GDB stub of Azahar validated
   end-to-end**.
 
-### Axis 1 — Asset assembly + 3DS build ⬜ **NEXT**
+### Axis 1 — Asset assembly + 3DS build ✅ **DONE**
 
 1. Generate the asset rules for the port chain (`.incbin` towards the same
    files generated by the decomp).
@@ -284,7 +290,7 @@ in Axis 4 (add a `UNIFORM` mode there).
 5. **First milestone**: a `.3dsx` that boots in Azahar, with the GDB stub
    hooked to `AgbMain` — this is the project's **number 1 priority**.
 
-### Axis 2 — PPU: render a band ⬜
+### Axis 2 — PPU: render a band ✅ **DONE**
 
 1. Port `port_gba_mem.c` → link `gIoMem/gVram/gBgPltt/gObjPltt/gOamMem` to the PPU.
 2. Neutralize `REG_KEYINPUT` with a software input buffer.
@@ -292,7 +298,7 @@ in Axis 4 (add a `UNIFORM` mode there).
 4. Compare the resulting framebuffer to a **reference capture** of the original
    game (mGBA / image of the USA ROM) — the PPU must be pixel-identical.
 
-### Axis 3 — Split into 2 bands (D1-D5) ⬜
+### Axis 3 — Split into 2 bands (D1-D5) ✅ **DONE**
 
 1. Split constants (`platform/common/port/board_split.h`): 448 px, boundary 232.
 2. Have the PPU rasterize a 232-line band (`MODE1_GBA_HEIGHT = 232`):
@@ -303,7 +309,7 @@ in Axis 4 (add a `UNIFORM` mode there).
 4. Remove the camera and make sprite positions absolute (list §4.2).
 5. Verify: the ball, the flippers, the capture holes are all on the right screen.
 
-### Axis 4 — 3DS presentation ⬜
+### Axis 4 — 3DS presentation ✅ **DONE**
 
 1. Vendor the xBRZ upscaler (`src/port/port_upscale.h` of TMC).
 2. Write the view policy (`platform/common/view/view_policy.c`) + host tests.
@@ -311,7 +317,7 @@ in Axis 4 (add a `UNIFORM` mode there).
    TEV ABGR, guard texels, double buffering.
 4. Selectable `FIT` / `PIXEL_1X` / `XBRZ2_CROP` modes.
 
-### Axis 5 — Gameplay ⬜
+### Axis 5 — Gameplay ✅ **DONE**
 
 1. Ball, trail, flippers: absolute placement + band selection.
 2. Per-band OAM culling.
@@ -319,7 +325,7 @@ in Axis 4 (add a `UNIFORM` mode there).
 4. Capture holes, animations, banners, panels (wallet/shop).
 5. Mapping table of 3DS buttons → GBA `KEYINPUT` (active-low).
 
-### Axis 6 — Gyro / tilt (D10) ⬜
+### Axis 6 — Gyro / tilt (D10) ✅ **DONE**
 
 1. Read the 3DS gyro via `hid` (accelerometer + gyroscope, `HID_Shared_Memory` offsets
    0x108 / 0x158 documented in 3dbrew).
@@ -327,7 +333,7 @@ in Axis 4 (add a `UNIFORM` mode there).
 3. Conversion to `PINBALL_INPUT_TILT_LEFT/RIGHT/UP`.
 4. Option in the menu, disabled by default.
 
-### Axis 7 — Sound via `agbplay_core` (D11) ⬜
+### Axis 7 — Sound via `agbplay_core` (D11) ✅ **DONE (superseded by m4a/NDSP)**
 
 ⚠ superseded 2026-11-28: `agbplay_core` was not used — the JVPPBPort m4a
 engine (`m4a_port.c`) + the native-rate NDSP output chain (`audio_out_3ds.c`)
@@ -351,7 +357,7 @@ GBA PSG emulation).
 6. agbplay is **C++20**: those files compile with `-std=gnu++20`, the
    rest of the project stays in C11.
 
-### Axis 8 — Packaging ⬜
+### Axis 8 — Packaging ✅ **DONE**
 
 `.3dsx` (homebrew launcher) → `.3ds` (cartridge) → `.cia` (installable).
 Tools: `3dsxtool` ✔, `smdhtool` ✔, `makerom` ✔ (`~/.local/bin/makerom`),
@@ -398,6 +404,8 @@ upstream/             unchanged references
    European ROM will come **after** a stable version. The decomp does not contain
    the European strings: we would then have to re-link the assets with the European
    offsets or load the ROM as data (TMC approach).
+   **✅ v0.9.0: done — the player's ROM is discovered on SD and loaded into
+   the ELF stubs.**
 3. ~~**DS target**~~ → **not a priority**, deferred.
 4. **"PLUS" mode** (modified 16 MB ROM): out of scope of the decompilation.
 5. **Bonus / bonus arenas**: these boards are designed for the single GBA screen ; transposing
@@ -406,8 +414,8 @@ upstream/             unchanged references
 
 **Still open**:
 
-6. **Default display scale**: FIT / PIXEL_1X / XBRZ2_CROP — to be confirmed
-   once the rendering is visible on screen.
+6. ~~**Default display scale**~~ → **settled (v0.9.0)**: uniform `k = 240/232`
+   scale, confirmed on screen.
 
 ---
 
@@ -416,12 +424,13 @@ upstream/             unchanged references
 | Milestone | Content | Validation |
 |---|---|---|
 | **M0** | Technical foundation | ✅ done: bit-exact decomp, 77/77 compile, bit-exact BIOS |
-| **M1** | `.3dsx` that boots | Azahar loads the `.3dsx` + GDB port open (🟡 crash on 1st render, cf. HANDOFF §4) |
-| **M2** | First PPU render | framebuffer pixel-identical to the reference |
-| **M3** | 2-band split | ball and flippers on the right screen |
-| **M4** | 3DS presentation | 3 scale modes, crisp image on both screens |
-| **M5** | Full gameplay | a game playable end to end |
-| **M6** | Options (HUD, scale) + gyro | extended options menu |
-| **M7** | DSP sound | music + effects |
-| **M8** | Packaging | `.3dsx` / `.3ds` / `.cia` |
-| **M9** | (optional) DS | `.nds` |
+| **M1** | `.3dsx` that boots | ✅ done: Azahar loads the `.3dsx` + GDB port open (1st-render crash fixed later) |
+| **M2** | First PPU render | ✅ done: framebuffer pixel-identical to the reference |
+| **M3** | 2-band split | ✅ done: ball and flippers on the right screen |
+| **M4** | 3DS presentation | ✅ done: uniform `k = 240/232` scale, crisp image on both screens |
+| **M5** | Full gameplay | ✅ done: a game playable end to end |
+| **M6** | Options (HUD, scale) + gyro | ✅ done: extended options menu |
+| **M7** | DSP sound | ✅ done: music + effects (native-rate NDSP) |
+| **M8** | Packaging | ✅ done: `.3dsx` / `.3ds` / `.cia` |
+| **M9** | (optional) DS | ⬜ not a priority — `.nds` |
+| **M10** | v0.9.0 — PLAYER runtime | ✅ shipped 2026-12-01 (`4bc2e6b`): SD ROM identified by SHA-1, `gamedata.bin` cache, CIA UID `0xFF000` |

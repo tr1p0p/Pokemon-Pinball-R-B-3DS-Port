@@ -80,7 +80,7 @@ GBA (source : `platform/3ds/source/options_panel_3ds.c`) :
 | Ligne | Valeurs | Signification |
 |---|---|---|
 | `FILTRE` | NET / LINEAIRE / GRILLE | sans filtre / linéaire / grille |
-| `ECRAN` | ACTUEL (upscalé) / PIXEL-PERFECT / STRETCHED / GBA+ | disposition de l'écran |
+| `ECRAN` | PIXEL-PERFECT / STRETCHED / GBA+ | disposition de l'écran |
 | `GYRO` | OFF / ON | inclinaison de la console — implémenté, **pas encore totalement validé** |
 | `SECOUSSE` | OFF / ON | vibration |
 | `SHOWFPS` | OFF / ON | compteur d'i/s |

@@ -1,5 +1,7 @@
 # HANDOFF — Pokémon Pinball RS → 3DS · Session 2026-11-09 — **EU base = port default, alpha → beta**
 
+> **CURRENT STATUS — v0.9.0 released 2026-12-01 (`4bc2e6b`):** **PLAYER** runtime — the player's GBA ROM is discovered on SD by size + game code + SHA-1 (`sdmc:/3ds/pinball/`, `sdmc:/3ds/`, `sdmc:/`), loaded into the ELF stubs with a `sdmc:/3ds/pinball/gamedata.bin` cache + loading bar; no title EXIT row; CIA UID `0xFF000`; **R4 (Sapphire parity) and R6 (60 fps) shipped**. Everything below is session history.
+>
 > **NEXT SESSIONS (roadmap `arch/11`, order D ✅ → R1 → R4 → R2 → R3
 > → R5 → R6 → R7):** the ready-to-paste kickoff prompts are in
 > **`docs/SESSION-Rn-KICKOFF.md`** (R1, R4, R2, R3, R5, R6, R7).
@@ -10,8 +12,8 @@
 > menu of the game, trace `sdmc:/3ds/pinball_debug.log`, keeps `gPortSramGuard`)
 > — see `docs/SESSION-D-KICKOFF.md`.
 >
-> **R1 ✅ shipped** (per-band BG cooking, `bg_cook_3ds.c/h`). **R4 = open
-> lane** (Sapphire parity, never started). **R2 part 1 ✅ 2026-11-12**
+> **R1 ✅ shipped** (per-band BG cooking, `bg_cook_3ds.c/h`). **R4 ✅ shipped**
+> (Sapphire parity, eyes-validated 2026-11-23). **R2 part 1 ✅ 2026-11-12**
 > (presentation views `gPortView`, cfg `pinball.cfg`, panel built into the
 > Options screen + nav validated) — **R2 scope corrected by the user** and
 > full state = **`docs/SESSION-R2-PLAN.md`** (read before the R2 kickoff);
@@ -161,7 +163,7 @@
    b. **R4 Sapphire parity** (1-2 s) → milestone **0.6**;
    c. R2 options/filters/3DS keys + gyro (console tilt), R3 UI screens
       (JVPPBPort-style pokédex, bonus, field select) → milestone **0.7**;
-   d. R5 mods/IPS (05 §7) → 0.8; R6 60fps/interpolation → 0.9;
+   d. R5 mods/IPS (05 §7) → 0.8; R6 60fps/interpolation → 0.9 (**R4 ✅ 2026-11-23, R6 ✅ shipped — v0.9.0**);
    e. R7 SRAM persistence + engine ABI + F5 parity → **1.0**.
    (Detail, sources and sizes: `docs/arch/11-roadmap-beta.md`.)
 
@@ -389,6 +391,7 @@ Full reference: **`docs/doc_eng/LOTUS.md`** (FR mirror `docs/LOTUS.md`).
   `upstream/pokepinballrs` (`33ad42e`) + `upstream/pokepinballrsEU` (`29ae6f4`) to
   git submodules at the SAME paths (locks stay valid) — DONE in this session:
   both decomps are now git submodules at the pinned SHAs;
-  phase 3 = tags + Forgejo Releases attaching .3dsx/.cia — not started. EU `.3dsx`
-  build needs no ROM; US language packs and MOD builds need clean dumps +
-  unpublished IPS.
+  phase 3 = tags + Forgejo Releases attaching .3dsx/.cia — ✅ **v0.9.0 Release +
+  player QR shipped 2026-12-01** (`4bc2e6b`, tag `v0.9.0`). EU `.3dsx` build needs
+  no ROM on the build machine; the player runtime discovers it on SD. US language
+  packs and MOD builds need clean dumps + unpublished IPS.

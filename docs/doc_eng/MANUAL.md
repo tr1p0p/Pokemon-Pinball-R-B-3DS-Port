@@ -76,7 +76,7 @@ window (source: `platform/3ds/source/options_panel_3ds.c`):
 | Row | Values | Meaning |
 |---|---|---|
 | `FILTRE` | NET / LINEAIRE / GRILLE | no filter / linear / grid |
-| `ECRAN` | ACTUEL (upscale) / PIXEL-PERFECT / STRETCHED / GBA+ | screen layout |
+| `ECRAN` | PIXEL-PERFECT / STRETCHED / GBA+ | screen layout |
 | `GYRO` | OFF / ON | console tilt nudge — implemented, **not yet fully validated** |
 | `SECOUSSE` | OFF / ON | rumble |
 | `SHOWFPS` | OFF / ON | FPS counter |
