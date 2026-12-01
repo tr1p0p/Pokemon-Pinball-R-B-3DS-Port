@@ -22,6 +22,7 @@
 #   ./platform/tools/build.sh assets     # assets only
 #   ./platform/tools/build.sh compile    # port compilation only
 #   ./platform/tools/build.sh 3dsx       # 3DS packaging only
+#   ./platform/tools/build.sh 3ds        # .3ds CCI (makerom, game-card image)
 #   ./platform/tools/build.sh cia        # .cia (makerom, installable via FBI)
 #   ./platform/tools/build.sh clean
 #
@@ -45,6 +46,12 @@ set -euo pipefail
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
+
+# optional
+BANNER_ARG=()
+if [ -f "$REPO_ROOT/platform/3ds/assets/banner.bnr" ]; then
+    BANNER_ARG=(-banner "$REPO_ROOT/platform/3ds/assets/banner.bnr")
+fi
 
 # Decompilation BASE (us|eu): EU = DEFAULT (S3, 2026-11-09) — native
 # multilingual base (arch/07 §0); US = patch wall + non-regression
@@ -695,10 +702,39 @@ build_cia() {
 
     "$makerom_bin" -f cia -o "$BUILD/3ds/pinball.cia" \
         -rsf "$REPO_ROOT/platform/tools/pinball_cia.rsf" \
-        -elf "$elf" -icon "$smdh" -exefslogo \
+        -elf "$elf" -icon "$smdh" -exefslogo "${BANNER_ARG[@]}" \
         || die "makerom failed"
 
     log "CIA : $(du -h "$BUILD/3ds/pinball.cia" | cut -f1)"
+}
+
+# ---------------------------------------------------------------------------
+# 8. .3ds package (CCI / game-card image) — same inputs as the .cia, but makerom
+# emits -f cci instead of -f cia (3dbrew Makerom.md). Requires ELF + SMDH +
+# makerom; without it: warning + exit 0.
+# ---------------------------------------------------------------------------
+build_3ds() {
+    log "Building the .3ds (CCI)"
+
+    local makerom_bin="$(command -v makerom || true)"
+    if [ -z "$makerom_bin" ] && [ -x "$HOME/.local/bin/makerom" ]; then
+        makerom_bin="$HOME/.local/bin/makerom"
+    fi
+    if [ -z "$makerom_bin" ]; then
+        warn "makerom not found — .3ds not generated (the .3dsx stays playable via Homebrew Menu)"
+        return 0
+    fi
+
+    local elf="$BUILD/pinball_port.elf" smdh="$BUILD/3ds/pinball.smdh"
+    [ -f "$elf" ]  || die ".3ds : ELF missing (run build.sh all first)"
+    [ -f "$smdh" ] || die ".3ds : SMDH missing (run build.sh all first)"
+
+    "$makerom_bin" -f cci -o "$BUILD/3ds/pinball.3ds" \
+        -rsf "$REPO_ROOT/platform/tools/pinball_cia.rsf" \
+        -elf "$elf" -icon "$smdh" -exefslogo "${BANNER_ARG[@]}" \
+        || die "makerom failed"
+
+    log "3DS : $(du -h "$BUILD/3ds/pinball.3ds" | cut -f1)"
 }
 
 # ---------------------------------------------------------------------------
@@ -738,6 +774,10 @@ case "${1:-all}" in
     3dsx)
         build_3dsx
         ;;
+    3ds)
+        build_3dsx
+        build_3ds
+        ;;
     cia)
         build_3dsx
         build_cia
@@ -756,6 +796,6 @@ case "${1:-all}" in
         rm -rf "$BUILD"
         ;;
     *)
-        die "Unknown target: $1 (expected: assets, overlay, compile, data, link, 3dsx, cia, all, clean)"
+        die "Unknown target: $1 (expected: assets, overlay, compile, data, link, 3dsx, 3ds, cia, all, clean)"
         ;;
 esac

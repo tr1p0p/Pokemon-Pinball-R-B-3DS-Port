@@ -32,6 +32,21 @@
 - `patches.json` remains the **source** patch file (94), distinct
   from the ROM patches.
 
+## 1.bis Runtime (PLAYER lane, 2026-12)
+
+The build-time gates above still apply to rebuilding the port. In a PLAYER build
+the embedded GBA data objects become zero-filled stubs and the console refills
+them from the player's own ROM at boot (`sdmc:/3ds/pinball/rom.gba`). Identity is
+then checked **on the console**: exact file size + game code at 0xAC (`BPPP` EU,
+`BPPE` USA, matching the built base) + strict SHA-1 of the raw file. A mismatch
+shows an error screen instead of starting the game.
+
+An optional same-basename `rom.ips` sidecar is applied generically over the
+genuine base image; the patched hash triggers an informational note for known
+mods (PLUS, DX) or "unknown patch accepted". **BPS is unsupported** (`rom.bps`
+is rejected), and an IPS that changes the ROM size cannot be represented — see
+the `shortcut:` note in `platform/3ds/source/rom_loader_3ds.c`.
+
 ## 2. Studied references (`upstream/`, sessions 2026-10-29 / 2026-10-30)
 
 ### 2.1 emerald-3ds — 4 pillars

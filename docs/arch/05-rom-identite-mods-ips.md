@@ -32,6 +32,23 @@
 - `patches.json` reste le fichier des patchs **source** (94), distinct
   des patchs ROM.
 
+## 1.bis Exécution (mode PLAYER, 2026-12)
+
+Les contrôles de compilation ci-dessus restent nécessaires pour reconstruire le
+port. Dans une version PLAYER, les données GBA intégrées deviennent des stubs à
+zéro et la console les recharge depuis la ROM du joueur au démarrage
+(`sdmc:/3ds/pinball/rom.gba`). L'identité est alors contrôlée **sur la console**
+: taille exacte + code jeu à 0xAC (`BPPP` EU, `BPPE` USA, selon la base
+compilée) + SHA-1 strict du fichier brut. Un échec affiche un écran d'erreur au
+lieu de lancer le jeu.
+
+Un fichier `rom.ips` facultatif de même nom de base est appliqué de façon
+générique sur l'image d'origine ; le SHA-1 après patch déclenche une note
+informativa pour les mods connus (PLUS, DX), sinon « patch inconnu accepté ».
+Le **BPS n'est pas pris en charge** (`rom.bps` est refusé), et un IPS qui change
+la taille de la ROM ne peut pas être représenté — voir la note `shortcut:`
+dans `platform/3ds/source/rom_loader_3ds.c`.
+
 ## 2. Références étudiées (`upstream/`, sessions 2026-10-29 / 2026-10-30)
 
 ### 2.1 emerald-3ds — 4 piliers

@@ -25,13 +25,15 @@ présentation et le panneau latéral — voir `docs/doc_eng/HANDOFF.md` et
 
 ## Fonctionnalités
 
-- **Base EU par défaut** — 5 langues (EN/FR/DE/ES/IT), aucun dump ROM requis.
-- **Variante base US** (`BASE=us`) — référence de non-régression.
+- **Base EU par défaut** — 5 langues (EN/FR/DE/ES/IT) ; nécessite votre propre
+  image ROM EU au démarrage (aucune ROM n'est fournie).
+- **Variante base US** (`BASE=us`) — nécessite l'image USA ; référence de
+  non-régression.
 - Rendu GPU natif avec repli PPU VirtuaPPU.
 - Audio m4a GBA complet, sortie NDSP au taux natif.
 - Lane de mod PLUS v1.1.6 (`MOD=plus_v1_1_6`).
 - Lane debug/entraînement (`DEBUG=1`).
-- Sorties `.3dsx` et `.cia`.
+- Sorties `.3dsx`, `.cia` et `.3ds`.
 - Présentation 60 i/s (cadence GBA 59,7 Hz).
 
 ## Prérequis (machine de build)
@@ -124,6 +126,24 @@ MOD=plus_v1_1_6 ./platform/tools/build.sh all # mod PLUS (voir tableau ci-dessus
 ## Installation sur 3DS
 
 Mode d'usage : voir [README.md # Play on your 3DS](../README.md#play-on-your-3ds).
+
+Les versions publiées utilisent `BASE=eu` et ne contiennent aucune ROM du jeu :
+placez votre image ROM d'origine (non modifiée) au chemin exact
+`sdmc:/3ds/pinball/rom.gba`. Au démarrage, le port vérifie sa taille, son code
+jeu et son SHA-1 strict ; un fichier absent ou incorrect affiche un écran
+d'erreur au lieu de lancer le jeu. L'image doit correspondre à la région de la
+version compilée : EU 16 777 216 octets, code `BPPP`, SHA-1 `b8b7881e…` pour
+`BASE=eu` ; USA 8 388 608 octets, code `BPPE`, SHA-1 `9fec81ce…` pour
+`BASE=us`. Une version EU refuse une ROM USA, et inversement.
+
+Un fichier IPS facultatif de même nom de base, `sdmc:/3ds/pinball/rom.ips`, est
+appliqué sur l'image d'origine ; les mods connus comme PLUS et DX sont reconnus
+et signalés au démarrage. Les patchs BPS ne sont pas pris en charge
+(`rom.bps` est refusé), et un IPS qui change la taille de la ROM est refusé.
+
+Les instructions de prérequis et de compilation ci-dessus ne servent qu'à
+reconstruire le port depuis les sources décompilées ; les joueurs n'en ont pas
+besoin.
 
 Instructions complètes : `docs/doc_eng/MANUAL.md` (EN) / `docs/MANUAL.md` (FR).
 

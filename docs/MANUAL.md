@@ -23,8 +23,18 @@ n'est inclus ; voir l'Avertissement en fin de document.
    utiliser un fichier déjà compilé.
 2. Le copier sur la carte SD et l'installer avec **FBI**.
 
-**Premier démarrage :** le jeu démarre directement — la présentation répartit
-la table GBA 240×448 sur les écrans haut et bas (coupe à Y=232). La
+**ROM requise au démarrage :** la version compilée ne contient aucune ROM du
+jeu. Placez une image d'origine (non modifiée) dans
+`sdmc:/3ds/pinball/rom.gba` avant de lancer le jeu. Le port vérifie sa taille,
+son code jeu et son SHA-1 strict ; un fichier absent, erroné ou d'une autre
+région affiche un écran d'erreur. Utilisez l'image EU (16 777 216 octets,
+`BPPP`, SHA-1 `b8b7881e…`) pour la version `BASE=eu` par défaut, ou l'image USA
+(8 388 608 octets, `BPPE`, SHA-1 `9fec81ce…`) pour `BASE=us`. Un fichier
+`rom.ips` facultatif à côté de la ROM est appliqué sur l'image d'origine ; les
+patchs BPS sont refusés.
+
+**Premier démarrage :** avec une ROM valide, le jeu démarre — la présentation
+répartit la table GBA 240×448 sur les écrans haut et bas (coupe à Y=232). La
 configuration du port est créée dans `sdmc:/3ds/pinball.cfg`.
 
 ## 3. Sauvegardes
@@ -85,6 +95,9 @@ GBA (source : `platform/3ds/source/options_panel_3ds.c`) :
 
 - **Écran noir / app absente du Homebrew Menu** : vérifier le chemin
   (`sdmc:/3ds/pinball.3dsx`) et votre version de Luma.
+- **Écran d'erreur ROM** : vérifier que `sdmc:/3ds/pinball/rom.gba` contient
+  l'image d'origine correspondant à la région de la version (voir §2) ; aucun
+  patch BPS.
 - **Pas de `.cia`** : il doit être construit avec `makerom`
   (`./platform/tools/build.sh cia`).
 - **Échec du build de mod** (`MOD=plus_v1_1_6`) : voir
@@ -99,6 +112,6 @@ GBA (source : `platform/3ds/source/options_panel_3ds.c`) :
 ## 7. Avertissement
 
 Projet de fan non officiel, sans affiliation ni endorsement de Nintendo,
-Creatures Inc. ou GAME FREAK. Ce dépôt ne contient aucun ROM ni contenu de jeu
-d'origine : le build EU par défaut ne nécessite aucun dump ROM, et vous ne
+Creatures Inc. ou GAME FREAK. Ce dépôt ne contient aucune ROM ni contenu de jeu
+d'origine : le jeu nécessite votre propre image ROM au démarrage, et vous ne
 devez distribuer ni ROMs ni jeu compilé.

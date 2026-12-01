@@ -23,13 +23,14 @@ list. Roadmap: `docs/doc_eng/arch/11-roadmap-beta.md`.
 
 ## Features
 
-- **EU base by default** — 5 languages (EN/FR/DE/ES/IT), no ROM dump needed.
-- **US base variant** (`BASE=us`) — non-regression baseline.
+- **EU base by default** — 5 languages (EN/FR/DE/ES/IT); needs your own clean EU
+  GBA ROM dump at boot (no ROM is shipped).
+- **US base variant** (`BASE=us`) — needs the USA dump; non-regression baseline.
 - Native GPU rendering with a VirtuaPPU PPU fallback.
 - Full GBA m4a audio, native-rate NDSP output.
 - PLUS v1.1.6 mod lane (`MOD=plus_v1_1_6`).
 - Debug/training lane (`DEBUG=1`).
-- `.3dsx` and `.cia` outputs.
+- `.3dsx`, `.cia` and `.3ds` outputs.
 - 60 fps presentation (59.7 Hz GBA cadence).
 
 ## Play on your 3DS
@@ -37,25 +38,40 @@ list. Roadmap: `docs/doc_eng/arch/11-roadmap-beta.md`.
 **Title: Pokemon Pinball RS 3DS**
 
 Pick up one of the built files from your publish, or build it from the pinned
-upstream decomp sources:
+upstream decomp sources. **Published builds contain no game ROM**: you must
+supply your own clean dump of the GBA game at boot.
 
 - **`.3dsx`** — copy `build/3ds/pinball.3dsx` to `sdmc:/3ds/pinball.3dsx` and
   launch it from the Homebrew Menu (Homebrew Launcher).
-- **`.cia`** — install with **FBI**; build with `./platform/tools/build.sh cia`
-  (needs `makerom`).
+- **`.cia`** — install with **FBI**.
+- **`.3ds`** — CCI game-card image (FBI or a cart loader).
 
-The default **`BASE=eu` build needs no ROM dump at all**: all game data is
-rebuilt from the public decomp sources at build time, so the game runs entirely
-from the homebrew file.
+Put the ROM at exactly `sdmc:/3ds/pinball/rom.gba`. At boot the port checks its
+size, game code and strict SHA-1; a missing or wrong file shows an error screen
+instead of starting the game. The dump must match the build's region — the
+published builds are **`BASE=eu`**:
 
-On the SD card the game touches:
+| Build | Dump | Size | SHA-1 | Game code (0xAC) |
+|---|---|---|---|---|
+| `BASE=eu` (published, default) | EU | 16 777 216 B | `b8b7881e…` | `BPPP` |
+| `BASE=us` | USA | 8 388 608 B | `9fec81ce…` | `BPPE` |
+
+An EU build rejects a USA ROM and vice versa. An optional IPS sidecar with the
+same basename, `sdmc:/3ds/pinball/rom.ips`, is applied over the genuine base
+dump; known mods such as PLUS and DX are recognized and reported at boot.
+**BPS patches are not supported** (`rom.bps` is rejected), and an IPS that
+changes the ROM size is rejected — the base file must stay the clean size above.
+
+On the SD card the game also touches:
 
 - `sdmc:/3ds/pinball.sav` — the GBA-format save; you can bring your own
   Pokémon Pinball GBA save over it.
 - `sdmc:/3ds/pinball.cfg` — the port settings (created at first boot).
 
-Not reproducible from the published repo alone: the PLUS mod lane
-(`MOD=plus_v1_1_6`) needs a clean USA dump plus an unpublished IPS file, and
+Everything below under **Requirements (build machine)** applies only to
+**rebuilding the port** from the decompiled sources; players do not need it.
+Some build variants are not reproducible from the published repo alone:
+`MOD=plus_v1_1_6` needs a clean USA dump plus an unpublished IPS file, and
 `BASE=us` language packs need clean EU+USA dumps (see `platform/tools/README_mod.md`).
 
 ## Requirements (build machine)

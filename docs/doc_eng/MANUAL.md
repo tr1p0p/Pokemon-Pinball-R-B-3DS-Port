@@ -23,8 +23,16 @@ included; see the Disclaimer at the end.
    pre-built one.
 2. Copy it to the SD card and install with **FBI**.
 
-**First boot:** the game starts directly — the presentation splits the 240×448
-GBA table across the top and bottom screens (split at Y=232). The port
+**ROM required at boot:** the build contains no game ROM. Put a clean dump at
+`sdmc:/3ds/pinball/rom.gba` before starting. The port checks its size, game code
+and strict SHA-1; a missing, wrong-region or wrong file shows an error screen.
+Use the EU dump (16 777 216 B, `BPPP`, SHA-1 `b8b7881e…`) for the default
+`BASE=eu` build, or the USA dump (8 388 608 B, `BPPE`, SHA-1 `9fec81ce…`) for
+`BASE=us`. An optional `rom.ips` beside it is applied over the base image;
+BPS files are rejected.
+
+**First boot:** with a valid ROM, the game starts — the presentation splits the
+240×448 GBA table across the top and bottom screens (split at Y=232). The port
 configuration is created at `sdmc:/3ds/pinball.cfg`.
 
 ## 3. Saves
@@ -82,6 +90,8 @@ window (source: `platform/3ds/source/options_panel_3ds.c`):
 
 - **Black screen / app missing from Homebrew Menu**: check the path
   (`sdmc:/3ds/pinball.3dsx`) and your Luma version.
+- **ROM error screen**: check that `sdmc:/3ds/pinball/rom.gba` is the clean dump
+  matching your build's region (see §2); no BPS patches.
 - **No `.cia`**: it must be built with `makerom`
   (`./platform/tools/build.sh cia`).
 - **Mod build fails** (`MOD=plus_v1_1_6`): see
@@ -96,5 +106,5 @@ window (source: `platform/3ds/source/options_panel_3ds.c`):
 
 Unofficial fan project; no affiliation with or endorsement by Nintendo,
 Creatures Inc. or GAME FREAK. This repository does not include any ROM or
-original game content: the default EU build needs no ROM dump, and you must
+original game content: the game needs your own ROM dump at boot, and you must
 not distribute ROMs or the built game.
