@@ -210,12 +210,15 @@ log()  { printf '\033[1;36m==>\033[0m %s\n' "$*"; }
 warn() { printf '\033[1;33m[!]\033[0m %s\n' "$*" >&2; }
 die()  { printf '\033[1;31m[x]\033[0m %s\n' "$*" >&2; exit 1; }
 
-# Optional banner for the .cia/.3ds: prefer a PNG (converted via bannertool),
-# otherwise use a ready-made .bnr as-is; with neither, no -banner is passed.
+# Optional banner for the .cia/.3ds: use a ready-made .bnr as-is (e.g. an
+# animated CGFX banner), otherwise convert a PNG via bannertool; with neither,
+# no -banner is passed.
 BANNER_ARG=()
 BANNER_PNG="$REPO_ROOT/platform/3ds/assets/banner.png"
 BANNER_BNR="$REPO_ROOT/platform/3ds/assets/banner.bnr"
-if [ -f "$BANNER_PNG" ]; then
+if [ -f "$BANNER_BNR" ]; then
+    BANNER_ARG=(-banner "$BANNER_BNR")
+elif [ -f "$BANNER_PNG" ]; then
     mkdir -p "$BUILD/3ds"
     BANNER_OUT="$BUILD/3ds/pinball.bnr"
     # bannertool requires a tune; feed it a short silent WAV (stdlib wave).
@@ -230,8 +233,6 @@ PY
         -i "$BANNER_PNG" -a "$BANNER_AUDIO" -o "$BANNER_OUT" \
         || die "bannertool failed to create $BANNER_OUT from $BANNER_PNG"
     BANNER_ARG=(-banner "$BANNER_OUT")
-elif [ -f "$BANNER_BNR" ]; then
-    BANNER_ARG=(-banner "$BANNER_BNR")
 fi
 
 # ---------------------------------------------------------------------------
