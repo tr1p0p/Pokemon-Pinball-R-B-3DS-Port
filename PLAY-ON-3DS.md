@@ -1,9 +1,11 @@
 # Play on your 3DS
 
+This is an early release (v0.9.0).
+
 ![QR code for pinball.cia](docs/assets/pinball-cia-qr.png)
 
 Or open this link on your 3DS:
-https://forge.enmarge.art/tripop/pokemon-pinball-RB-3DS-Port/releases/download/v1.0.0/pinball.cia
+https://forge.enmarge.art/tripop/pokemon-pinball-RB-3DS-Port/releases/download/v0.9.0/pinball.cia
 
 ## Steps
 
