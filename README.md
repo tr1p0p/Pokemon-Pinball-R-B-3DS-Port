@@ -41,6 +41,8 @@ Pick up one of the built files from your publish, or build it from the pinned
 upstream decomp sources. **Published builds contain no game ROM**: you must
 supply your own clean dump of the GBA game at boot.
 
+For a short player-only walkthrough, see [PLAY-ON-3DS.md](PLAY-ON-3DS.md).
+
 - **`.3dsx`** — copy `build/3ds/pinball.3dsx` to `sdmc:/3ds/pinball.3dsx` and
   launch it from the Homebrew Menu (Homebrew Launcher).
 - **`.cia`** — install with **FBI**.
