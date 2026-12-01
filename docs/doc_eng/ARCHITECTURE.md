@@ -24,9 +24,12 @@ is recompiled for the ARM11; the `platform/` layer replaces the GBA hardware
 | [`arch/06-donnees-recettes-langues.md`](arch/06-donnees-recettes-langues.md) | **Part B/2**: data layer (tiers A/B/C), recipes, engine ABI, runtime languages, B0-B4 sequencing |
 | [`arch/07-extraction-eu-gbarecomp.md`](arch/07-extraction-eu-gbarecomp.md) | **Part B/3**: EU ROM extraction by gbarecomp decompilation vs US base (measurements + workflow) |
 | [`arch/08-etat-dette-et-outils.md`](arch/08-etat-dette-et-outils.md) | State, session log, open debt, tools |
-| [`arch/09-session-2026-10-30-extraction-eu.md`](arch/09-session-2026-10-30-extraction-eu.md) | **Session 2026-10-30 (Part B)**: EU extraction done → 5 language packs generated, tools, EU structures measured, hypotheses, **B2b integration plan** |
-| [`arch/10-plan-couverture-traductions-eu.md`](arch/10-plan-couverture-traductions-eu.md) | **Recovery plan**: actual EU translation coverage (banks per language), open bugs (corruption, species mixing, US/EU `.sav`), steps 1→5 — *largely superseded by the native EU base (S3)* |
-| [`arch/11-roadmap-beta.md`](arch/11-roadmap-beta.md) | **ROADMAP 0.5 → 1.0** (2026-11-09): N3DS beta state, diagnostics (HOME crash fixed, grid artifact → R1 BG baking), JVPPBPort / pokepinballrsEU `pc/` assessments, lanes R0-R7 + milestones 0.6/0.7/0.8/0.9/1.0 |
+| [`arch/11-roadmap-beta.md`](arch/11-roadmap-beta.md) | **ROADMAP 0.5 → 1.0** (2026-11-09, historical, complete through 1.0): N3DS beta state, diagnostics, JVPPBPort / pokepinballrsEU `pc/` assessments, lanes R0-R7 |
+| [`ROADMAP-1x.md`](ROADMAP-1x.md) | **1.x work** (2026-12-01): testing/QA, gyro, stretched mode, 3D and DS/DSi studies |
+
+*The `arch/09` and `arch/10` extraction notes (session 2026-10-30 / EU
+translation-coverage plan) were removed in the 1.0 cleanup: their conclusions
+live in `arch/05`-`07` and in the native EU base (S3).*
 
 ## 3. The two halves of the project
 

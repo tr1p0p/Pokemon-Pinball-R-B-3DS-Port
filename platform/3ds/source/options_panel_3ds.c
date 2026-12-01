@@ -9,7 +9,7 @@
  * The Options screen is FIXED in the 2-screen canvas (R2 §1.2 — the
  * presenter forces the canvas as soon as mainState == STATE_OPTIONS):
  * the port rows are added UNDER the GBA window, in the continuation
- * (tile lines 20..23 = y160..191), the jvppb model drawing its panel
+ * (tile lines 20..31 = y160..255), the jvppb model drawing its panel
  * under the GBA screen. The "view 2" gate is therefore gone.
  *
  * ROM proof (pokepinballrs_eu.gba, gOptionsText_Tilemap): BG0 lines
@@ -23,7 +23,7 @@
  * Options_HandleInput() case OPTIONS_STATE_MAIN calls
  * PortOptionsPanel_Frame() at the top. The panel:
  *   - draws its 6 rows into gBG0TilemapBuffer (tile lines
- *     20..25, under the GBA window) + a full-width opaque BOX over
+ *     21,23,25,27,29,31, under the GBA window) + a full-width opaque BOX over
  *     lines 20..31 (y160..255 = the whole visible continuation,
  *     including the 16 px band on the bottom screen) + DMA BG0 — the
  *     same technique as the debug menu (trainer.c); text in port tiles
@@ -39,7 +39,9 @@
  *     UP goes back through vanilla (7-->6), B = vanilla exit. DOWN@6 ->
  *     panel entry intercepted.
  *
- * Rows (cursor slot 7..12, tile y positions 20..25):
+ * Rows (cursor slot 7..12, tile y positions 21,23,25,27,29,31) sit in a
+ * jvppbport-style box: yellow tab band, orange frame, striped grey middle,
+ * bold white labels + '< value >' arrows (all in Options palette 0).
  *   FILTRE   <NET / LINEAIRE / GRILLE>   gPortConfig.filter
  *   ECRAN    <PIXEL-PERFECT / STRETCHED / GBA+>  gPortView (live) + cfg
  *   GYRO     <OFF / ON>                  gPortConfig.gyro (step 5)
@@ -48,9 +50,9 @@
  *   INTERP   <OFF / ON>                  gPortConfig.interpolate (R6)
  *
  * Font: 5×7 string-art glyphs adapted from JVPPBPort src/text.c (CC0),
- * converted to 8×8 4bpp tiles at init (automatic idx2 outline).
- * shortcut: rows LIMITED to BG lines 20..29 (visible continuation
- * 160..239 on the top screen, 256px map) — more rows will require the
+ * converted to 8×8 4bpp tiles at init (white on grey, black outline).
+ * shortcut: rows LIMITED to BG lines 21..31 (visible continuation
+ * 168..255 across the hinge, 256px map) — more rows will require the
  * jvppb-style pixel composition (R3+).
  */
 
@@ -114,11 +116,13 @@ extern const struct Vector16 gOptionsCursorPositionTable_Default[16];
 #define PANEL_ROW0 7
 #define PANEL_ROWS 6
 /* BG0 tile line of each row (y = 8 * line): INSIDE the continuation,
- * under the GBA window (y160..207). */
-static const s16 sRowTileLine[PANEL_ROWS] = { 20, 21, 22, 23, 24, 25 };
+ * under the GBA window (y160..255). Line 20 is the box's yellow tab band;
+ * rows sit on the odd lines with a grey separator between them, like the
+ * jvppbport SCREEN box (screenmenu.c BOX_HEIGHT / 12px rows). */
+static const s16 sRowTileLine[PANEL_ROWS] = { 21, 23, 25, 27, 29, 31 };
 /* Main-cursor position (x = vanilla label columns). */
 static const struct Vector16 sRowCoords[PANEL_ROWS] = {
-    { 24, 160 }, { 24, 168 }, { 24, 176 }, { 24, 184 }, { 24, 192 }, { 24, 200 },
+    { 24, 168 }, { 24, 184 }, { 24, 200 }, { 24, 216 }, { 24, 232 }, { 24, 248 },
 };
 
 /* Box: the whole visible continuation (tile lines 20..31 = y160..255
@@ -137,9 +141,13 @@ static const struct Vector16 sRowCoords[PANEL_ROWS] = {
  * 0..191 — 6 MEM_SIZE_OF_TILE_ROW DMA; max referenced 148). */
 #define FONT_BASE_TILE 192
 #define FONT_TILE_COUNT 97 /* ASCII 32..127 (96 slots) + full cell */
-/* Full cell (idx 2 = the text outline color): the box background,
- * OPAQUE — unlike the game's blank tile 31, which lets BG1's pink
- * background show through under the window. */
+/* Palette 0 of the Options screen (background.pal): 1=white, 8=yellow,
+ * 9=light grey, 13=black. The port box reuses those game colors. */
+#define BORDER_TILE (FONT_BASE_TILE + 93) /* orange frame */
+#define BAND_TILE   (FONT_BASE_TILE + 94) /* yellow tab band */
+#define TAB_TILE    (FONT_BASE_TILE + 95) /* grey tab, white text */
+/* Box interior: OPAQUE light grey, unlike the game's blank tile 31 which
+ * lets BG1's pink background show through. */
 #define BOX_TILE (FONT_BASE_TILE + 96)
 
 /* VRAM destination: charbase 1 (BG0) beyond the baked text. */
@@ -244,18 +252,23 @@ static void BuildFont(void) {
                     if (nx < 0 || nx > 7 || ny < 0 || ny > 7)
                         continue;
                     if (px[i][ny][nx] == 1) {
-                        px[i][y][x] = 2;
+                        px[i][y][x] = 13; /* black outline: bold white on grey */
                         break;
                     }
                 }
                 if (px[i][y][x] == 0)
-                    px[i][y][x] = 2;
+                    px[i][y][x] = 9; /* opaque light grey box interior */
             }
         }
     }
-    /* Full box cell (last tile): idx 2 = the text outline color, so
-     * readable on the vanilla art. */
-    memset(px[FONT_TILE_COUNT - 1], 2, sizeof(px[FONT_TILE_COUNT - 1]));
+    /* Game-art box tiles: orange frame, yellow band, grey tab, grey interior
+     * with a 1px scanline (the reference's striped box middle). */
+    memset(px[FONT_TILE_COUNT - 4], 4, sizeof(px[FONT_TILE_COUNT - 4]));
+    memset(px[FONT_TILE_COUNT - 3], 8, sizeof(px[FONT_TILE_COUNT - 3]));
+    memset(px[FONT_TILE_COUNT - 2], 9, sizeof(px[FONT_TILE_COUNT - 2]));
+    for (y = 0; y < 8; y++)
+        for (x = 0; x < 8; x++)
+            px[FONT_TILE_COUNT - 1][y][x] = (y & 1) ? 12 : 9;
 
     /* 4bpp packing: two pixels per byte (low nibble = left). */
     for (i = 0; i < FONT_TILE_COUNT; i++) {
@@ -292,16 +305,27 @@ static const char *const sViewNames[] = { "", "PIXEL-PERFECT",
                                           "STRETCHED", "GBA+" };
 static const char *const sOnOff[] = { "OFF", "ON" };
 
-/* Box background: full lines 20..31, full width — covers the pink
- * background (BG1 outside the window) and survives the panel exit.
- * It is also the clearing of values (bug 3.1): the line is repainted
- * whole each frame, no stale glyph remains. */
+/* Two jvppbport-style boxes stacked in the continuation: yellow tab bands
+ * at lines 20 and 26, orange frame at cols 2/29, striped light-grey middle.
+ * Full width opaque (hides BG1 pink); repainted every frame so no stale
+ * value survives (bug 3.1). */
 static void PanelBox(void) {
     int line, col;
     for (line = BOX_FIRST_LINE; line <= BOX_LAST_LINE; line++) {
         u16 *cell = &gBG0TilemapBuffer[line * 32];
         for (col = 0; col < 32; col++)
             cell[col] = BOX_TILE;
+        cell[2] = cell[29] = BORDER_TILE;
+    }
+    {
+        u16 *band;
+        for (line = BOX_FIRST_LINE; line <= BOX_LAST_LINE; line += 6) {
+            band = &gBG0TilemapBuffer[line * 32];
+            for (col = 2; col <= 29; col++)
+                band[col] = BAND_TILE;
+            for (col = 3; col <= 9; col++)
+                band[col] = TAB_TILE; /* name tab */
+        }
     }
 }
 
@@ -321,18 +345,25 @@ static void PanelDraw(void) {
 #endif
 
     PanelBox();
-    PanelText(3, sRowTileLine[0], "FILTRE");
-    PanelText(12, sRowTileLine[0], sFilterNames[gPortConfig.filter]);
-    PanelText(3, sRowTileLine[1], "ECRAN");
-    PanelText(12, sRowTileLine[1], sViewNames[gPortView]);
-    PanelText(3, sRowTileLine[2], "GYRO");
-    PanelText(12, sRowTileLine[2], sOnOff[gPortConfig.gyro & 1]);
-    PanelText(3, sRowTileLine[3], "SECOUSSE");
-    PanelText(12, sRowTileLine[3], sOnOff[gPortConfig.rumble & 1]);
-    PanelText(3, sRowTileLine[4], "SHOWFPS");
-    PanelText(12, sRowTileLine[4], sOnOff[gPortConfig.showfps & 1]);
-    PanelText(3, sRowTileLine[5], "INTERP");
-    PanelText(12, sRowTileLine[5], sOnOff[gPortConfig.interpolate & 1]);
+    PanelText(3, BOX_FIRST_LINE, "VIDEO");
+    PanelText(3, BOX_FIRST_LINE + 6, "SYSTEM");
+    {
+        static const char *const labels[PANEL_ROWS] = {
+            "FILTRE", "ECRAN", "GYRO", "SECOUSSE", "SHOWFPS", "INTERP"
+        };
+        const char *values[PANEL_ROWS] = {
+            sFilterNames[gPortConfig.filter], sViewNames[gPortView],
+            sOnOff[gPortConfig.gyro & 1], sOnOff[gPortConfig.rumble & 1],
+            sOnOff[gPortConfig.showfps & 1], sOnOff[gPortConfig.interpolate & 1]
+        };
+        int r;
+        for (r = 0; r < PANEL_ROWS; r++) {
+            PanelText(3, sRowTileLine[r], labels[r]);
+            PanelText(12, sRowTileLine[r], "<");
+            PanelText(14, sRowTileLine[r], values[r]);
+            PanelText(28, sRowTileLine[r], ">");
+        }
+    }
 
     DmaCopy16(3, gBG0TilemapBuffer, BG_VRAM_ADDR_OPTIONS_BG0_TILEMAP,
               MEM_SIZE_OF_TILEMAP_256_BY_256);

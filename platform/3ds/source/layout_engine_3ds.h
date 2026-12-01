@@ -106,6 +106,9 @@ typedef struct LvLayout
 {
     int8_t fillBg;               /* <0: no pattern */
     int16_t fillX, fillY, fillW, fillH;
+    uint8_t fillFull;            /* menus: extend the pattern to the whole
+                                  * 3DS screen instead of the 256x448 canvas
+                                  * (no black side/bottom bands, 1:1 pixels) */
     const uint32_t *image;       /* full-canvas image, or NULL */
     /* Layers rendered for `fromScreen` images (0 = all). Lets us set aside
      * a layer the game blends by alpha (BLDCNT) that our native
@@ -128,6 +131,14 @@ typedef struct LvLayout
  * (the caller falls back to the classic scene).
  */
 bool LvDraw(const LvLayout *l, C3D_RenderTarget *top, C3D_RenderTarget *bot);
+
+/* Options screen: capture the GBA canvas (lines 0..255, 1:1), fill both
+ * physical screens with the game's orange option background and blit the
+ * canvas centred at 1:1. No fractional scaling; only for STATE_OPTIONS. */
+bool LvDrawMenuFullscreen(C3D_RenderTarget *top, C3D_RenderTarget *bot);
+
+/* GBA-screen capture into the shared 256x256 offscreen texture. */
+bool LvCaptureScreen(int height, unsigned layers);
 
 /* Frees the offscreen targets (end of frame/shutdown). */
 void LvShutdown(void);

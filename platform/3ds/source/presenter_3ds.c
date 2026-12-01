@@ -60,6 +60,7 @@
 #include "high_scores_layout_3ds.h" /* R3c: 2 stacked lists */
 #include "pokedex_layout_3ds.h" /* R3d: full-height pokédex */
 #include "title_layout_3ds.h" /* R3a: title screen layout table */
+#include "layout_engine_3ds.h" /* LvDrawMenuFullscreen: options fill both screens */
 #include "bonus_layout_3ds.h" /* R3a: bonus boards presentation */
 #include "table_photo_3ds.h"  /* R3a: table photo (option A) */
 #include "field_select_layout_3ds.h" /* R3b: 2 field select thumbnails */
@@ -169,6 +170,9 @@ static void blitTop(const uint32_t* src) {
 /* --- GPU state (Phase C) ---------------------------------------------- */
 
 static int sGpuReady;                 /* 0 → CPU blit fallback */
+/* Clean exit: citro3d panics (svcBreak) if a render target is deleted
+ * while its frame is still open (renderqueue.c: C3D_RenderTargetDelete). */
+static bool sFrameOpen;
 /* Exported for the GDB probe: live native/PPU toggle (set var
  * gPortNativeGpu=0) — the internal PPU vs GPU diff without an external
  * oracle. */
@@ -501,6 +505,15 @@ void Platform3DS_Presenter_Exit(void) {
      * with an active command list. */
     if (!sGpuReady)
         return;
+    /* A HOME-exit longjmp can strand an open citro3d frame: deleting a
+     * target then calls svcBreak(PANIC). Close it here, with the same
+     * flags as the normal path. C3D_FrameEnd queues the final commands;
+     * the linked-target deletes below drain the GPU queue before any
+     * texture memory is released. */
+    if (sFrameOpen) {
+        C3D_FrameEnd(0);
+        sFrameOpen = false;
+    }
     if (sTargetTop) { C3D_RenderTargetDelete(sTargetTop); sTargetTop = NULL; }
     if (sTargetBot) { C3D_RenderTargetDelete(sTargetBot); sTargetBot = NULL; }
     C3D_TexDelete(&sFrameTex);
@@ -867,7 +880,7 @@ void Platform_PresentFrame(void) {
          * blocks on gspWaitForPPF). SYNCDRAW = wait for the previous
          * GPU frame (citro3d renderqueue). */
         /* R6 60 fps fix: flags=0 skips the C3D_FRAME_SYNCDRAW wait on the previous frame's GPU-queue sync (~16.5 ms/present, pinned 30 fps); the present stays VBlank-locked — beta limit: a present overrunning one period re-quantizes to 2 VBlanks. */
-        C3D_FrameBegin(0);
+        sFrameOpen = C3D_FrameBegin(0);
         tG = svcGetSystemTick(); /* GPU wait for the previous frame ends here */
 
         /* R3c: scores relayout textures — lazy init OUTSIDE the frame
@@ -1100,6 +1113,10 @@ void Platform_PresentFrame(void) {
                 io[0x18 >> 1] = savedHofs[1];
                 io[0x1c >> 1] = savedHofs[2];
 
+                /* BALL SAVE popup attempt reverted 2026-12-01: the separate
+                 * BG0+OBJ capture produced a flat grey panel over the table.
+                 * The original floating banner is the safe presentation. */
+
                 /* R3e — GBA popup window over the split table (jvppbport
                  * PortPopupWindow): during the area roulette / center-hole
                  * bonus the game frames the GBA screen at the camera; the
@@ -1165,6 +1182,12 @@ void Platform_PresentFrame(void) {
                  * pokedex. Drawing done in the condition;
                  * false = OOM → the canvas branch below (vanilla) takes
                  * over, still readable. */
+            } else if (gMain.mainState == STATE_OPTIONS
+                       && LvDrawMenuFullscreen(sTargetTop, sTargetBot)) {
+                /* OPTIONS: the GBA canvas is captured 1:1 and its edges are
+                 * extended to fill both screens (jvppbport PortRenderEnd) —
+                 * no black side/bottom bands, no fractional stretch. The
+                 * port box is in BG0 lines 160..255 of that capture. */
             } else if (gMain.mainState == STATE_OPTIONS
                        || gMain.mainState == STATE_TITLE) {
                 /* R2 §1.2 — MENUS FIXED ON THE 2 SCREENS: the Options
@@ -1351,6 +1374,7 @@ void Platform_PresentFrame(void) {
          * heap") — the atlas and citro2d geo live there; without a flush
          * the GPU reads stale texels. Identical to emerald (GetTileSlot). */
         C3D_FrameEnd(0);
+        sFrameOpen = false;
     } else {
         blitTop(sFrame);
         if (!sFallbackCleared) {

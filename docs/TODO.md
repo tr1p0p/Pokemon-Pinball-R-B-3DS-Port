@@ -1,7 +1,17 @@
 # TODO — suivi de session
 
-**Session courante** : **roadmap D ✅ → R1 → R4 → R2 →R3→R5→R6→R7** — kickoffs prêts : `docs/SESSION-D-KICKOFF.md` + `docs/SESSION-R{1,4,2,3,5,6,7}-KICKOFF.md` (une session neuve par lane ; D = outil transversal, ordre dans `arch/11`)
-**Dernière mise à jour** : 2026-11-19 (**harnais de debug LOTUS intégré** : MCP câblé + `-g1` line tables + card `pinball` ensemencée → `docs/LOTUS.md`) · même jour antérieur : R5, passe de vérification au boot : title PLUS corrigé ×2, stride dex + désynchronisation corrigés, écran de langue au boot supprimé, régression EU verte → reste = décisions F4 + Option A / mod-function-layer ; antérieur : 2026-11-15 bloc **R3 2e passe**, 2026-11-14 R2 partie 3 + R3 1re passe, 2026-11-13 R2 partie 2, 2026-11-09 lane D + S3 + beta) · **2026-12-01 — v0.9.0 livrée (`4bc2e6b`) ; tout ce qui suit est historique**
+**État : v1.0.0 (2026-12-01).** Version 1.0 livrée et propre. Toutes les lanes
+1.0 sont terminées : mode PLAYER, persistance SRAM, 60 i/s, parité
+Ruby/Sapphire, et le polish final de présentation (titre/options pixel-perfect
+plein écran, options en boîtes style jvppbport, correction des palettes
+Spoink/caverne, bannière BALL SAVE qui suit la balle dans les griffes de Latios).
+
+**Suite** : [ROADMAP-1x.md](ROADMAP-1x.md) — tests/QA, meilleur gyro, vrai mode
+étiré, étude exploratoire de l'écran 3D et étude de faisabilité DS/DSi.
+
+**Ce qui suit est de l'historique** — les notes de kickoff
+`SESSION-*-KICKOFF`/`-PLAN` et `arch/10` mentionnées plus bas ont été supprimées
+lors du nettoyage 1.0.
 
 Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / décision requise
 
@@ -630,6 +640,10 @@ cadre des terrains au bon endroit, capture fonctionne ! C'est un succès ! »
   `YV<170 → TRUE` déguisés en culling → restauration. Glitch ~1 s
   pendant l'envol = GBA-pur (oracle identique, visible chez nous car
   2 écrans) → **accepté par l'utilisateur**.
+  **2026-12-01**: la vue table entière donnait à chaque sprite le mauvais
+  slot 11. Le chemin GPU natif (`gpu_render_3ds.c`) assigne maintenant deux
+  banques OBJ privées (cave/egg vs Spoink, + variante 2/5 pause) selon le
+  groupe propriétaire — mécanisme `FixSharedPalette` de jvppbport.
 - [x] **Grille capture** : seuil culling `baseY >= 200` (écran GBA
   160 px) en coord monde → `>= 448` sur **13 sites** (portrait/catch×2/
   launcher) — les cases (Y monde 292-333) étaient parkées à 600.

@@ -79,7 +79,11 @@ void PortAudioOutput_Exit(void)
 {
     if (!PortAudioOutput_Ready())
         return;
+    /* emerald-3ds parity: stop DSP DMA on the channel before ndspExit(). */
+    ndspChnWaveBufClear(CHN);
     ndspExit();
+    if (sPcm)
+        linearFree(sPcm); /* was leaked (only NULLed) on every exit */
     sPcm = NULL;
     sReady = 0;
     gAudioOutInit = false;

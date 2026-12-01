@@ -12,6 +12,7 @@
 
 #include "port/gba_mem.h"   /* gIoMem : DISPCNT + HOFS */
 #include "gpu_render_3ds.h" /* GpuRender_DrawScene + gPortSceneBackdrop */
+#include "bg_cook_3ds.h"    /* gPortCooked : no baking for the menu capture */
 #include "layout_engine_3ds.h"
 
 /* --- Offscreen targets ---------------------------------------------------
@@ -234,29 +235,34 @@ static void lvFill(const LvLayout *l, C3D_RenderTarget *top, C3D_RenderTarget *b
     /* LCD grid trick (presenter gridDraw): a subtex whose UVs exceed
      * 1 + GPU_REPEAT = tiling. V inverted: the top of the pattern
      * (rendered line 0) is at v = 1, and we go down into negatives. */
-    subA = (Tex3DS_SubTexture){
-        (u16)LV_CANVAS_W, (u16)LV_SPLIT_Y,
-        0.0f,
-        1.0f,
-        (float)LV_CANVAS_W / (float)tex->width,
-        1.0f - (float)LV_SPLIT_Y / (float)tex->height,
-    };
-    subB = (Tex3DS_SubTexture){
-        (u16)LV_CANVAS_W, (u16)(LV_CANVAS_H - LV_SPLIT_Y),
-        0.0f,
-        1.0f,
-        (float)LV_CANVAS_W / (float)tex->width,
-        1.0f - (float)(LV_CANVAS_H - LV_SPLIT_Y) / (float)tex->height,
-    };
-    imgA = (C2D_Image){ .tex = tex, .subtex = &subA };
-    imgB = (C2D_Image){ .tex = tex, .subtex = &subB };
+    /* Menus (TITLE/OPTIONS) fill the physical screens: the pattern repeats
+     * past the canvas, so no black side/bottom bands and no fractional
+     * stretch (the tile stays 1:1). Other layouts keep the canvas contract. */
+    {
+        float wA = l->fillFull ? 400.0f : (float)LV_CANVAS_W;
+        float hA = l->fillFull ? 240.0f : (float)LV_SPLIT_Y;
+        float wB = l->fillFull ? 320.0f : (float)LV_CANVAS_W;
+        float hB = l->fillFull ? 240.0f : (float)(LV_CANVAS_H - LV_SPLIT_Y);
+        float oxA = l->fillFull ? 0.0f : (float)LV_TOP_OX;
+        float oxB = l->fillFull ? 0.0f : (float)LV_BOT_OX;
+        subA = (Tex3DS_SubTexture){
+            (u16)wA, (u16)hA, 0.0f, 1.0f,
+            wA / (float)tex->width, 1.0f - hA / (float)tex->height,
+        };
+        subB = (Tex3DS_SubTexture){
+            (u16)wB, (u16)hB, 0.0f, 1.0f,
+            wB / (float)tex->width, 1.0f - hB / (float)tex->height,
+        };
+        imgA = (C2D_Image){ .tex = tex, .subtex = &subA };
+        imgB = (C2D_Image){ .tex = tex, .subtex = &subB };
 
-    C3D_TexSetWrap(tex, GPU_REPEAT, GPU_REPEAT);
-    C2D_SceneBegin(top);
-    C2D_DrawImageAt(imgA, (float)LV_TOP_OX, 0.0f, 0.3f, NULL, 1.0f, 1.0f);
-    C2D_SceneBegin(bot);
-    C2D_DrawImageAt(imgB, (float)LV_BOT_OX, 0.0f, 0.3f, NULL, 1.0f, 1.0f);
-    C3D_TexSetWrap(tex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+        C3D_TexSetWrap(tex, GPU_REPEAT, GPU_REPEAT);
+        C2D_SceneBegin(top);
+        C2D_DrawImageAt(imgA, oxA, 0.0f, 0.3f, NULL, 1.0f, 1.0f);
+        C2D_SceneBegin(bot);
+        C2D_DrawImageAt(imgB, oxB, 0.0f, 0.3f, NULL, 1.0f, 1.0f);
+        C3D_TexSetWrap(tex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+    }
 }
 
 /* --- Images (photos / solid rectangles) ----------------------------------- */
@@ -361,6 +367,107 @@ bool LvDraw(const LvLayout *l, C3D_RenderTarget *top, C3D_RenderTarget *bot)
                    pc->dx, pc->dy + j, pc->w, h, blend);
         }
     }
+    return true;
+}
+
+/* Options screen: the whole physical screen is filled with the game's own
+ * orange option background, then the captured GBA canvas is blitted 1:1 in
+ * the centre. No edge replication (it smeared text into black stripes) and
+ * no fractional scaling. Top = 240x160 window at (80,40) of 400x240;
+ * bottom = the 96 continuation lines at (40,72) of 320x240. */
+bool LvCaptureScreen(int height, unsigned layers) {
+    u16 *io = (u16 *)gIoMem;
+    u16 savedDispcnt = io[0];
+    int savedCooked = gPortCooked;
+
+    if (!sScreen) {
+        if (!C3D_TexInitVRAM(&sScreenTex, 256, 256, GPU_RGBA8))
+            return false;
+        C3D_TexSetFilter(&sScreenTex, GPU_NEAREST, GPU_NEAREST);
+        C3D_TexSetWrap(&sScreenTex, GPU_CLAMP_TO_EDGE, GPU_CLAMP_TO_EDGE);
+        sScreen = C3D_RenderTargetCreateFromTex(&sScreenTex, GPU_TEXFACE_2D, 0, -1);
+        if (!sScreen) {
+            C3D_TexDelete(&sScreenTex);
+            return false;
+        }
+    }
+    /* layers: bit0-3 = BG0..3, bit4 = OBJ (DISPCNT bits 8-12). No baking:
+     * the cooked path adds overdraw at the band edge. */
+    gPortCooked = 0;
+    gPortSceneBackdrop = 1;
+    io[0] = (u16)((savedDispcnt & ~(u16)0x1F00u) | ((layers & 0x1Fu) << 8));
+    C2D_TargetClear(sScreen, 0);
+    C2D_SceneBegin(sScreen);
+    GpuRender_DrawScene(-1, height, LV_SCREEN_W, 1.0f, 1.0f, 0.0f, 0.0f, 0);
+    io[0] = savedDispcnt;
+    gPortCooked = savedCooked;
+    gPortSceneBackdrop = 1;
+    return true;
+}
+
+static u32 lvMenuBackdrop(void) {
+    u16 c = gBgPltt[3]; /* Options palette 0 index 3 = game orange */
+    return C2D_Color32((u8)((c & 31) * 255 / 31),
+                       (u8)(((c >> 5) & 31) * 255 / 31),
+                       (u8)(((c >> 10) & 31) * 255 / 31), 255);
+}
+
+bool LvDrawMenuFullscreen(C3D_RenderTarget *top, C3D_RenderTarget *bot) {
+    u32 bg;
+
+    /* BG0 of the 256-line capture carries the port panel (lines 160..255). */
+    if (!LvCaptureScreen(256, 0x1Fu))
+        return false;
+    bg = lvMenuBackdrop();
+
+    C2D_TargetClear(top, bg);
+    C2D_SceneBegin(top);
+    C2D_TargetClear(bot, bg);
+    C2D_SceneBegin(bot);
+
+    /* Game-art surround: the Options frame's darker orange repeats as a
+     * scanline pattern, so the margins are part of the menu instead of a
+     * flat void. 1px rows at 8px pitch = no fractional scaling. */
+    {
+        u16 c = gBgPltt[4]; /* Options palette 0 index 4 = darker orange */
+        u32 stripe = C2D_Color32((u8)((c & 31) * 255 / 31),
+                                 (u8)(((c >> 5) & 31) * 255 / 31),
+                                 (u8)(((c >> 10) & 31) * 255 / 31), 255);
+        int y;
+        C2D_SceneBegin(top);
+        for (y = 0; y < 240; y += 8)
+            C2D_DrawRectSolid(0.0f, (float)y, 0.1f, 400.0f, 1.0f, stripe);
+        C2D_SceneBegin(bot);
+        for (y = 0; y < 240; y += 8)
+            C2D_DrawRectSolid(0.0f, (float)y, 0.1f, 320.0f, 1.0f, stripe);
+    }
+
+    /* Full-height game-art frame around each screen's content: the yellow
+     * tab band and orange border of the Options boxes, tiled at 1:1. */
+    {
+        u16 y = gBgPltt[7], o = gBgPltt[4];
+        u32 yellow = C2D_Color32((u8)((y & 31) * 255 / 31),
+                                 (u8)(((y >> 5) & 31) * 255 / 31),
+                                 (u8)(((y >> 10) & 31) * 255 / 31), 255);
+        u32 orange = C2D_Color32((u8)((o & 31) * 255 / 31),
+                                 (u8)(((o >> 5) & 31) * 255 / 31),
+                                 (u8)(((o >> 10) & 31) * 255 / 31), 255);
+        C2D_SceneBegin(top);
+        C2D_DrawRectSolid(80.0f, 0.0f, 0.2f, 240.0f, 8.0f, yellow);
+        C2D_DrawRectSolid(80.0f, 232.0f, 0.2f, 240.0f, 8.0f, yellow);
+        C2D_DrawRectSolid(72.0f, 0.0f, 0.2f, 8.0f, 240.0f, orange);
+        C2D_DrawRectSolid(320.0f, 0.0f, 0.2f, 8.0f, 240.0f, orange);
+        C2D_SceneBegin(bot);
+        C2D_DrawRectSolid(40.0f, 0.0f, 0.2f, 240.0f, 8.0f, yellow);
+        C2D_DrawRectSolid(40.0f, 232.0f, 0.2f, 240.0f, 8.0f, yellow);
+        C2D_DrawRectSolid(32.0f, 0.0f, 0.2f, 8.0f, 240.0f, orange);
+        C2D_DrawRectSolid(280.0f, 0.0f, 0.2f, 8.0f, 240.0f, orange);
+    }
+
+    lvBlitHalf(top, 0.0f, &sScreenTex, 0, 0, LV_SCREEN_W, LV_SCREEN_H,
+               80, 40, LV_SCREEN_W, LV_SCREEN_H, 0.0f);
+    lvBlitHalf(bot, 0.0f, &sScreenTex, 0, LV_SCREEN_H, LV_SCREEN_W, 256,
+               40, 72, LV_SCREEN_W, 256 - LV_SCREEN_H, 0.0f);
     return true;
 }
 

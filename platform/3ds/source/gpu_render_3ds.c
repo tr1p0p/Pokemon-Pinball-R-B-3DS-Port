@@ -39,13 +39,19 @@
 #include "types.h"
 #include "main.h" /* gMain, gOamBuffer, spriteGroups (absolute world, Axe S) */
 #include "constants/board/center_screen_states.h" /* PORTRAIT_DISPLAY_MODE_ROULETTE */
+#include "constants/fields.h"            /* FIELD_RUBY, MAIN_FIELD_COUNT */
+#include "constants/sprite_groups.h"     /* SG_*_SPOINK_LAUNCHER */
+#include "constants/palette_mappings.h"  /* PAL_IX_SPOINK */
 
 extern const struct SpriteSetTableEntry gFieldSpriteSets[];
+extern const Palette gFieldVariant_Pals[][6];
 
 #define ATLAS_SIZE 1024
 #define CACHE_COUNT 16384
 #define HASH_COUNT 32768
-#define PAL_IDS 34 /* 0-15 BG, 16-31 OBJ, 32 BG256, 33 OBJ256 */
+#define PAL_IDS 36 /* 0-15 BG, 16-31 OBJ, 32 BG256, 33 OBJ256, 34-35 private OBJ */
+#define PAL_PRIV_EGG 34     /* private bank: hatch cave / egg (slot 11) */
+#define PAL_PRIV_SPOINK 35  /* private bank: Spoink launcher (slot 11) */
 
 /* Value congruent to `value` (mod `period`) closest to `near`
  * (jvppbport staticview.c Nearest) — the wrapped u8/u9 tile offsets
@@ -85,7 +91,7 @@ static uint16_t sHash[HASH_COUNT];
 static uint32_t sUsed;
 static uint8_t sMorton[64];
 static uint16_t sPal[512];      /* gPltt mirror */
-static uint16_t sTexPal[512];   /* RGBA5551 */
+static uint16_t sTexPal[512 + 2 * 16]; /* RGBA5551 + 2 private OBJ banks */
 static uint32_t sPalVersion[PAL_IDS];
 static int sOverflowWarned;
 
@@ -112,6 +118,7 @@ static uint16_t toRGBA5551(uint16_t c) {
 static uint32_t paletteBase(unsigned palId) {
     if (palId < 16) return palId * 16;
     if (palId < 32) return 256 + (palId - 16) * 16;
+    if (palId >= PAL_PRIV_EGG) return 512 + (palId - PAL_PRIV_EGG) * 16;
     return palId == 32 ? 0 : 256;
 }
 
@@ -133,6 +140,58 @@ static void updatePalette(void) {
     }
     if (bgChanged) sPalVersion[32]++;
     if (objChanged) sPalVersion[33]++;
+}
+
+/* Slot 11 is shared: the game swaps hatch cave/egg vs Spoink colors by
+ * camera (UpdateSpoinkAnimation). The whole-table view shows both at once,
+ * so OBJs in that slot get a private bank keyed by their owner group
+ * (jvppbport staticview.c FixSharedPalette). Only while the slot really
+ * holds one of the two (or its 2/5 pause-dimmed form) — not during fades. */
+static int sPrivMatch;
+
+static void setPrivateBank(int bank, const uint16_t *src) {
+    uint32_t base = paletteBase((unsigned)bank);
+    unsigned i;
+    int changed = 0;
+    for (i = 0; i < 16; i++) {
+        uint16_t v = toRGBA5551(src[i]);
+        if (sTexPal[base + i] != v) { sTexPal[base + i] = v; changed = 1; }
+    }
+    if (changed) sPalVersion[bank]++; /* atlas cache key = palette version */
+}
+
+static void updatePrivatePalette(void) {
+    const uint16_t *egg, *spoink, *slot;
+    uint16_t eggDim[16], spoinkDim[16];
+    unsigned i;
+
+    sPrivMatch = 0;
+    if (!gCurrentPinballGame || gMain.selectedField >= MAIN_FIELD_COUNT)
+        return;
+    egg = gFieldVariant_Pals[gMain.selectedField][gCurrentPinballGame->paletteDimmingIx * 2];
+    spoink = gFieldVariant_Pals[gMain.selectedField][gCurrentPinballGame->paletteDimmingIx * 2 + 1];
+    slot = gObjPltt + PAL_IX_SPOINK * 16;
+    /* Ambiguous banks (identical colors) → keep the shared slot. */
+    if (memcmp(slot, egg, 32) == 0 && memcmp(slot, spoink, 32) == 0)
+        return;
+    if (memcmp(slot, egg, 32) != 0 && memcmp(slot, spoink, 32) != 0) {
+        for (i = 0; i < 16; i++) {
+            eggDim[i] = RGB5(RGB5_GET_R(egg[i]) * 2 / 5,
+                             RGB5_GET_G(egg[i]) * 2 / 5,
+                             RGB5_GET_B(egg[i]) * 2 / 5);
+            spoinkDim[i] = RGB5(RGB5_GET_R(spoink[i]) * 2 / 5,
+                                RGB5_GET_G(spoink[i]) * 2 / 5,
+                                RGB5_GET_B(spoink[i]) * 2 / 5);
+        }
+        if (memcmp(slot, eggDim, 32) != 0 && memcmp(slot, spoinkDim, 32) != 0)
+            return; /* fade/flash: no private override */
+        setPrivateBank(PAL_PRIV_EGG, eggDim);
+        setPrivateBank(PAL_PRIV_SPOINK, spoinkDim);
+    } else {
+        setPrivateBank(PAL_PRIV_EGG, egg);
+        setPrivateBank(PAL_PRIV_SPOINK, spoink);
+    }
+    sPrivMatch = 1;
 }
 
 /* BG baking (R1) : palette mirror already converted to RGBA5551 + BG
@@ -281,7 +340,7 @@ static const uint8_t sObjSize[3][4][2] = {
  * provided by the caller : local to band/target, world Y already resolved. */
 static void drawOneObj(uint16_t a0, uint16_t a1, uint16_t a2, int oy,
                        const uint16_t *matBase, int map1d,
-                       float sx, float sy, int page, int grpBaseX) {
+                       float sx, float sy, int page, int grpBaseX, int privPal) {
     unsigned affineMode, shape, sizeb, tileNum, palId, palNum;
     int w, h, ox, c256, cyy, cxx;
 
@@ -297,6 +356,7 @@ static void drawOneObj(uint16_t a0, uint16_t a1, uint16_t a2, int oy,
     tileNum = a2 & 0x3FF;
     palNum = (a2 >> 12) & 15;
     palId = c256 ? 33 : 16 + palNum;
+    if (privPal && !c256) palId = (unsigned)privPal;
     ox = a1 & 511;
     /* World X : OAM u9 wrap brought back near the group base (mod 512)
      * — jvppbport Nearest rule : a tile left of its group
@@ -510,7 +570,7 @@ static void drawObjs(int prio, int height, float sx, float sy, int page) {    ui
         if (((a2 >> 10) & 3) != (unsigned)prio) continue;
         oy = a0 & 255;
         if (oy >= height) oy -= 256;            /* GBA signed Y wrap */
-        drawOneObj(a0, a1, a2, oy, gOamMem, map1d, sx, sy, page, 120);
+        drawOneObj(a0, a1, a2, oy, gOamMem, map1d, sx, sy, page, 120, 0);
     }
 }
 
@@ -521,7 +581,13 @@ static void drawObjs(int prio, int height, float sx, float sy, int page) {    ui
  * process — bumpers/multi-part screens position by id, not by
  * group) + page baseY & ~0xFF (rebuilds the GBA u8 : world ball 362
  * → buffer 106 + 256 ; parks baseY 600 naturally outside the window). */
-static struct { uint16_t a0, a1, a2; int16_t oy; int baseX; uint8_t used; } sObjWin[512];
+static struct {
+    uint16_t a0, a1, a2;
+    int16_t oy;
+    int baseX;
+    uint8_t used;
+    uint8_t privPal; /* private OBJ bank override (0 = shared) */
+} sObjWin[512];
 
 /* Roulette popup capture: when set, buildObjWindow keeps ONLY the framed
  * window's sprite groups (the reel + its frame), so the table sprites never
@@ -558,10 +624,27 @@ static int isCaptureGrp(const struct SpriteGroup *grp) {
 static void buildObjWindow(int worldY0, int height) {
     int i, j, id;
     const int drainFall = port_BoardSplit_DrainFall(); /* jvppbport : ball off table */
+    /* Owner of the Spoink bank: the other slot-11 users (hatch cave,
+     * machine segment) get the egg bank. */
+    const struct SpriteGroup *spoinkGrp = &gMain.spriteGroups[
+        gMain.selectedField == FIELD_RUBY ? SG_RUBY_SPOINK_LAUNCHER
+                                          : SG_SAPPHIRE_SPOINK_LAUNCHER];
+    /* BALL SAVE: the game writes the banner/Latios at GBA screen coordinates
+     * (baseY = 20 + slideY), assuming the GBA camera is locked at the bottom.
+     * On the whole-table canvas that camera is neutralized, so the sprites
+     * land at the top of the table while the ball stays at world Y ~372.
+     * Add the camera back (exactly what jvppbport's PortPopupWindow does):
+     * Latios' baseY = slideY+20+posY/100 then becomes the ball's own world
+     * Y = slideY+372+posY/100 — the ball sits in its claws. */
+    int ballSaveCamY = 0;
+    int ballSave = gCurrentPinballGame
+        && (gMain.modeChangeFlags & MODE_CHANGE_BALL_SAVER);
+    if (ballSave)
+        ballSaveCamY = gCurrentPinballGame->cameraYViewport;
     memset(sObjWin, 0, sizeof(sObjWin));
     for (i = 0; i < (int)gFieldSpriteSets[gMain.selectedField].numSpriteSets; i++) {
         const struct SpriteGroup *grp = &gMain.spriteGroups[i];
-        int count;
+        int count, followBall;
         if (!grp->active) continue;
         if (sObjCapture && !isCaptureGrp(grp)) continue; /* capture: reel groups only */
         /* The TRIM ghosts sit above/below the frame (267/333 - tilt) and are
@@ -577,6 +660,10 @@ static void buildObjWindow(int worldY0, int height) {
         if (!sObjCapture && gCurrentPinballGame
             && gCurrentPinballGame->portraitDisplayState == PORTRAIT_DISPLAY_MODE_ROULETTE
             && isCaptureGrp(grp)) continue;
+        followBall = ballSave
+            && (grp == &gMain.spriteGroups[SG_BALL_SAVE_BANNER]
+                || grp == &gMain.spriteGroups[SG_BALL_SAVE_LATI]
+                || grp == &gMain.spriteGroups[SG_BALL_SAVE_LATI_ARM]);
         count = gFieldSpriteSets[gMain.selectedField].spriteSets[i]->count;
         if (count > MAX_SPRITES_IN_GROUP) count = MAX_SPRITES_IN_GROUP;
         for (j = 0; j < count; j++) {
@@ -590,8 +677,10 @@ static void buildObjWindow(int worldY0, int height) {
              * entry if the draw set a tile base (bumpers). */
             {
                 int anch = gPortEntryBaseY[id];
-                oy = NearestMod((int)(src[0] & 0xFF),
-                                anch != PORT_ANCHOR_NONE ? anch : grp->baseY, 256);
+                int baseY = anch != PORT_ANCHOR_NONE ? anch : grp->baseY;
+                oy = NearestMod((int)(src[0] & 0xFF), baseY, 256);
+                /* Screen-space OBJ + the locked camera = its table position. */
+                if (followBall) oy += ballSaveCamY;
             }
             if (grp == gMain.fieldSpriteGroups[FIELD_SG_BALL])
                 oy += drainFall;
@@ -604,6 +693,9 @@ static void buildObjWindow(int worldY0, int height) {
                 int ax = gPortEntryBaseX[id];
                 sObjWin[id].baseX = ax != PORT_ANCHOR_NONE ? ax : grp->baseX;
             }
+            if (sPrivMatch && ((src[2] >> 12) & 15) == PAL_IX_SPOINK)
+                sObjWin[id].privPal = grp == spoinkGrp
+                    ? PAL_PRIV_SPOINK : PAL_PRIV_EGG;
             sObjWin[id].used = 1;
         }
     }
@@ -618,7 +710,7 @@ static void drawStagedObjs(int prio, int worldY0, float sx, float sy, int page) 
         drawOneObj(sObjWin[id].a0, sObjWin[id].a1, sObjWin[id].a2,
                    (int)sObjWin[id].oy - worldY0,
                    (const uint16_t *)gOamBuffer, map1d, sx, sy, page,
-                   sObjWin[id].baseX);
+                   sObjWin[id].baseX, sObjWin[id].privPal);
     }
 }
 
@@ -680,6 +772,7 @@ void GpuRender_DrawScene(int worldY0, int height, int width, float sx,
     sObjXOff = (worldY0 >= 0 && gCurrentPinballGame)
                    ? gCurrentPinballGame->cameraBaseX : 0;
     updatePalette();
+    updatePrivatePalette();
 
     /* Background = color 0 of the BG palette (GBA backdrop) — skippable :
      * gPortSceneBackdrop = 0 → the scene only adds OBJ/BG on top of

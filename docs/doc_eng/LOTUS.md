@@ -88,12 +88,12 @@ the debug warps of lane D would just not happen.
   `platform/tools/lotus-data/sessions/artifacts/<id>.bgra`.
   Decode the raw bytes as BGRA8 → RGBA before viewing:
   `a=np.frombuffer(raw,np.uint8).reshape(-1,4); px=np.stack([a[:,2],a[:,1],a[:,0],a[:,3]],1)`
-  then `Image.frombytes("RGBA",(320,h),px.tobytes())`. **The top artifact is
-  320×300 (h=300) while the bottom is 320×240** — forcing the bottom height on
-  the top buffer produces rainbow scanline garbage that looks like a render bug
-  but is only a decode error (verified: the same garble appears in captures from
-  before the change). Pin channel order and sizes on a golden frame before any
-  `frame_hash` regression.
+  then `Image.frombytes("RGBA",(400,240),px.tobytes())` for the top artifact and
+  `(320,240)` for the bottom. **Artifacts are BGRA: top = 400×240,
+  bottom = 320×240** (verified by decoding live captures 2026-12-01) — using
+  the old RGBA 320×300 assumption produces rainbow scanline garbage that looks
+  like a render bug but is only a decode error. Pin channel order and sizes on
+  a golden frame before any `frame_hash` regression.
   Screens feed the *user's* eyes verdicts (rule #16). When the user explicitly
   grants self-verification (rule #85), decode the capture to a PNG and **view it
   yourself**; a sub-agent's text description of a capture is not visual proof.

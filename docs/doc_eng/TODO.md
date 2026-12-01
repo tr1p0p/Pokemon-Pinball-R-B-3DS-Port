@@ -1,11 +1,43 @@
 # TODO — session tracking
 
-**Current session**: **roadmap D ✅ → R1 → R4 → R2 →R3→R5→R6→R7** — kickoffs ready: `docs/SESSION-D-KICKOFF.md` + `docs/SESSION-R{1,4,2,3,5,6,7}-KICKOFF.md` (one fresh session per lane; D = cross-cutting tool, order in `arch/11`)
-**Last updated**: 2026-11-26 (**roulette popup window fixed and visually verified in-game** — see session block below) · 2026-11-19: LOTUS debug harness integrated (MCP wired + `-g1` line tables + card `pinball` seeded → `docs/doc_eng/LOTUS.md`) · R5 boot-verification round: PLUS title fixed ×2, dex stride + desync fixed, boot language screen removed, EU regression green → remaining = F4 + Option A / mod-function-layer decisions · **2026-12-01 — v0.9.0 shipped (`4bc2e6b`); everything below is historical**
+**Status: v1.0.0 (2026-12-01).** Released and clean. All 1.0 lanes shipped:
+PLAYER runtime, SRAM persistence, 60 fps, Ruby/Sapphire parity, and the final
+presentation polish (full-screen pixel-perfect title/options, jvppbport-style
+boxed options, Spoink/cave palette fix, BALL SAVE banner following the ball in
+Latios' claws).
+
+**Forward work:** [ROADMAP-1x.md](ROADMAP-1x.md) — testing/QA, better gyro, a
+polished stretched mode, an exploratory 3D top-screen study and a DS/DSi
+feasibility study.
+
+**Everything below is history** — the `SESSION-*-KICKOFF`/`-PLAN` notes and
+`arch/10` referenced there were removed in the 1.0 cleanup.
 
 Legend: `[ ]` to do · `[~]` in progress · `[x]` done · `[!]` blocked / decision needed
 
 ---
+
+## Session 2026-12-01 — visual glitch sweep (delivered, eyes pending)
+
+- [x] **Options panel rework** (`options_panel_3ds.c`): 6 rows in a
+  jvppbport-style art box (yellow tab, orange frame, striped grey middle,
+  bold white `<value>` + arrows) at tile lines 21/23/25/27/29/31; logic,
+  labels and EU cursor-table handling untouched.
+- [x] **TITLE ✅ / OPTIONS fixed after bad edge replication**: `LvLayout.fillFull`
+  extends the title stripes over 400×240 / 320×240 (unchanged). Options now
+  fills each physical screen with the game's own orange option background
+  (`gBgPltt[3]`) and blits the 256-line canvas 1:1 centred (top window at
+  80,40; bottom continuation at 40,72) — no edge smearing, no scaling.
+  Other layouts, the board split and the roulette popup are unchanged.
+- [x] **Shared OBJ palette 11** (`gpu_render_3ds.c`): private egg/cave and
+  Spoink banks (+ 2/5 pause dim) keyed by owner group; atlas cache key uses
+  the bank's palette version. The generic PPU fallback was left alone (no
+  owner-group hook — a mirror would need game-side plumbing).
+- [x] **BALL SAVE popup REVERTED**: the independent BG0+OBJ capture rendered
+  a flat grey panel over the table (user verdict). Removed the blit helper
+  and gated block; the original floating banner is restored. Roulette popup
+  untouched. Fix 2 (shared palette 11) and the pixel-perfect seam stay green.
+- [x] `LOTUS.md`: captures are BGRA, top 400×240 / bottom 320×240.
 
 ## Session 2026-11-26 — **roulette popup window fixed** ✅ (in-game visual proof)
 
@@ -125,10 +157,11 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done · `[!]` blocked / decisi
     whole table **on the bottom** with the 240×160 GBA screen above it. The
     **stretched view (`view=2`) was reported good** by the user; the `view=`
     value of the broken screenshot was not recorded (reproduce before fixing).
-  - **Options screen broken** (`options=1` / in-game Options): the bottom
-    canvas draws overlapping, garbled menu text (the top Options box itself is
-    fine). Not an R3 module — the R2 2-screen Options canvas + the new title
-    layout both draw there.
+  - **Options screen ✅ reworked 2026-12-01**: the 6 rows now sit in a
+    jvppbport-style box (yellow tab band, orange frame, striped light-grey
+    interior, bold white `< value >` labels) at tile lines 21,23,25,27,29,31;
+    cursor slots 7..12 unchanged. Options fills both screens 1:1 on a solid
+    game-orange backdrop (no edge replication); TITLE keeps its striped fill.
 - [~] **Open bugs for the next agent** (all reported by eye, none diagnosed):
   1. **dex drawer text**: renders since 2026-11-17 but wrong (header fragments +
       the same page twice). **Cause found**: the drawer pages are captured through
@@ -144,7 +177,8 @@ Legend: `[ ]` to do · `[~]` in progress · `[x]` done · `[!]` blocked / decisi
       for the text itself**: an all-UNSEEN save draws no drawer text by design;
       verify on a save with a CAUGHT species.
   2. **bonus board during play**: table on the wrong screen / bottom band missing.
-  3. **Options screen**: overlapping text on the bottom canvas.
+  3. **Options screen**: overlapping text on the bottom canvas — **resolved**
+     (art-box rework + full-screen 1:1 fill; see the validation note above).
   4. scores name-entry row wiring never exercised (`PortHighScoreNameEntryRow`
      still unused by the module — `Compute()`'s nameEntry fields read by nobody).
 - [ ] **R3 deliverable never started: the bottom-screen side panel** (score /

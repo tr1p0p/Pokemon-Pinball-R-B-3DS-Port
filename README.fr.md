@@ -7,22 +7,27 @@ répartie sur les deux écrans de la 3DS (haut + bas, coupe à Y=232). **Licence
 GPL-3.0-or-later**.
 
 Projet de fan non officiel. Aucun contenu de jeu n'est inclus dans ce dépôt.
+**Divulgation :** [DISCLOSURE.md](DISCLOSURE.md).
+
+Nouveau sur la console ? Le guide joueur en anglais et le QR code du CIA sont
+dans [PLAY-ON-3DS.md](PLAY-ON-3DS.md).
 
 ## État
 
-**v0.9.0 — bêta jouable (2026-12-01).**
+**v1.0.0 (2026-12-01).** Première version stable.
 
 | Jalon | Date | Livré |
 |---|---|---|
 | 0.6 | 2026-11-23 | Rendu propre + parité Ruby/Sapphire |
 | 0.8 | 2026-11-19 | Mod PLUS de bout en bout |
-| 0.9 (capacité) | 2026-11-28 | Présentation 59,7 i/s + audio NDSP au taux natif |
-| 0.9 (publication) | 2026-12-01 | **v0.9.0** — mode d'exécution PLAYER : ROM sur SD découverte par SHA-1, cache `gamedata.bin` + barre de chargement, UID CIA `0xFF000` |
+| 0.9 | 2026-12-01 | Mode d'exécution PLAYER : ROM sur SD découverte par SHA-1, cache `gamedata.bin` + barre de chargement, UID CIA `0xFF000` |
+| **1.0** | **2026-12-01** | Persistance SRAM, 60 i/s, parité Sapphire + polish final de présentation (titre/options pixel-perfect plein écran, options en boîtes style jvppbport, correction des palettes Spoink/caverne, bannière BALL SAVE qui suit la balle dans les griffes de Latios) |
 
-Reste ouvert : **persistance de la sauvegarde (SRAM)**, quelques bugs de
-présentation et le panneau latéral — voir `docs/doc_eng/HANDOFF.md` et
-`docs/doc_eng/TODO.md` pour la liste à jour. Feuille de route :
-`docs/doc_eng/arch/11-roadmap-beta.md`.
+Le mode PLAYER, la persistance SRAM (`sdmc:/3ds/pinball.sav`), la présentation
+60 i/s et la parité Ruby/Sapphire sont livrés. La suite — tests, meilleur gyro,
+vrai mode étiré et études exploratoires 3D/DS — est dans la
+[feuille de route 1.x](docs/ROADMAP-1x.md). L'ancienne feuille de route bêta
+(`docs/arch/11-roadmap-beta.md`) est historique, terminée jusqu'à 1.0.
 
 ## Fonctionnalités
 
@@ -150,6 +155,9 @@ Les instructions de prérequis et de compilation ci-dessus ne servent qu'à
 reconstruire le port depuis les sources décompilées ; les joueurs n'en ont pas
 besoin.
 
+Guide joueur court **en anglais**, avec le QR code du CIA v1.0.0 :
+[PLAY-ON-3DS.md](../PLAY-ON-3DS.md).
+
 Instructions complètes : `docs/doc_eng/MANUAL.md` (EN) / `docs/MANUAL.md` (FR).
 
 ## Commandes (résumé)
@@ -185,9 +193,12 @@ platform/tools/build.sh   point d'entrée du build
 
 ## Documentation
 
+- [PLAY-ON-3DS.md](../PLAY-ON-3DS.md) — guide joueur anglais + QR code du CIA v1.0.0
+- [DISCLOSURE.md](DISCLOSURE.md) — divulgation / aucun contenu de jeu fourni
+- `docs/ROADMAP-1x.md` — feuille de route 1.x (tests, gyro, mode étiré, études 3D/DS)
 - `docs/doc_eng/ARCHITECTURE.md` — architecture
-- `docs/doc_eng/PLAN.md` — plan
-- `docs/doc_eng/arch/11-roadmap-beta.md` — feuille de route bêta
+- `docs/doc_eng/PLAN.md` — plan (historique)
+- `docs/arch/11-roadmap-beta.md` — feuille de route bêta (historique, terminée jusqu'à 1.0)
 - `PRATIQUES.md` — pratiques de codage/vérification
 - `docs/doc_eng/LOTUS.md` — harnais de débogage IA
 - `CREDITS.md` — crédits
@@ -209,5 +220,6 @@ pret/agbcc, VirtuaPPU, zelda-tmc-3ds, jvppbport et autres.
 
 ## Avertissement
 
-Projet de fan non officiel, sans affiliation avec Nintendo, Creatures Inc. ou
-GAME FREAK. Ne distribuez pas de ROMs ni le jeu compilé.
+Voir [DISCLOSURE.md](DISCLOSURE.md) — projet de fan non officiel, sans
+affiliation avec Nintendo, Game Freak ou The Pokémon Company, aucune ROM ni
+aucun IPS fourni.

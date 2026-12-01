@@ -51,6 +51,7 @@ static const LvPiece sTitlePieces[] = {
  * no tiles. — L134-137 */
 static const LvLayout sTitleLayout = {
     .fillBg = 1, .fillX = 0, .fillY = 0, .fillW = 8, .fillH = 8,
+    .fillFull = 1, /* stripes cover both 3DS screens, 1:1 (no black bands) */
     .image = NULL,
     .screenLayers = 0,
     .pieceCount = 3, .pieces = sTitlePieces,

@@ -4,6 +4,12 @@
 références rendu (`upstream/jvppbport/`, `upstream/pokepinballrsEU/pc/`).*
 *Companions : `04` (rendu/60fps), `05` §7 (mods & langues), `03` (split/mémoire), `08` (dette).*
 
+> **Historique — terminé jusqu'à v1.0.0 (2026-12-01).** Toutes les lanes D→R7
+> ci-dessous sont terminées ; ce document est conservé pour le contexte.
+> Travaux en cours : [`ROADMAP-1x.md`](../ROADMAP-1x.md). Les notes
+> `SESSION-*-KICKOFF`/`-PLAN` citées ci-dessous ont été supprimées lors du
+> nettoyage 1.0.
+
 ## 1. État du projet — version 0.5 (jugement utilisateur 2026-11-09)
 
 **Acquis (validés écran/utilisateur)** :
@@ -60,12 +66,10 @@ ci-dessus ; ensuite = F4 + les décisions R5 (ou clôturer 0.7).
 
 **0.9 ATTEINT le 2026-12-01 (`4bc2e6b`)** : v0.9.0 publiée — mode d'exécution PLAYER (ROM GBA découverte sur la SD par taille + code du jeu + SHA-1, cache `sdmc:/3ds/pinball/gamedata.bin` + barre de chargement, UID CIA `0xFF000`) ; R4 (parité Sapphire) et R6 (60 i/s) livrées.
 
-**Prompts de démarrage** (à coller dans une session neuve au moment d'ouvrir
-la lane) : `docs/SESSION-D-KICKOFF.md` (lane D, outil transversal, n'importe
-quand), puis `docs/SESSION-R1-KICKOFF.md`, `-R4-`, `-R2-`, `-R3-`, `-R5-`,
-`-R6-`, `-R7-` (un fichier par lane, dans l'ordre d'exécution D → R1 → R4 →
-R2 → R3 → R5 → R6 → R7 ; l'état « 30 s » de chaque fichier suppose les
-prérequis livrés — le rafraîchir si la réalité a divergé).
+**Prompts de démarrage** — les notes `docs/SESSION-*-KICKOFF.md` / `-PLAN.md`
+qui accompagnaient ces lanes ont été supprimées lors du nettoyage 1.0 (toutes
+les lanes sont terminées). Travaux en cours :
+[`ROADMAP-1x.md`](../ROADMAP-1x.md).
 
 ## 4. Découvertes de session (à ne pas perdre)
 

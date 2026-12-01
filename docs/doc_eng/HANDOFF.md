@@ -1,5 +1,21 @@
 # HANDOFF — Pokémon Pinball RS → 3DS · Session 2026-11-09 — **EU base = port default, alpha → beta**
 
+## 1.0 closure — 2026-12-01
+
+**Status: v1.0.0, released 2026-12-01.** The first stable release is complete.
+Shipped: the **PLAYER** runtime (player's GBA ROM discovered on SD by size +
+game code + SHA-1, `gamedata.bin` cache + loading bar), **SRAM persistence** to
+`sdmc:/3ds/pinball.sav`, **60 fps** presentation, full Ruby/Sapphire parity,
+and the final presentation polish — full-screen pixel-perfect title and options
+screens, jvppbport-style boxed options, the Spoink/cave shared-palette fix, and
+the **BALL SAVE** banner following the ball in Latios' claws. Builds are green;
+the repository is cleaned of the finished kickoff notes and ready to publish.
+
+Forward work: `docs/doc_eng/ROADMAP-1x.md` (FR `docs/ROADMAP-1x.md`).
+**Everything below this section is history** — the beta lanes D→R7 are done.
+The `SESSION-*-KICKOFF`/`-PLAN` notes and the old `arch/09`/`arch/10` notes
+referenced in that history were removed in the 1.0 cleanup.
+
 > **CURRENT STATUS — v0.9.0 released 2026-12-01 (`4bc2e6b`):** **PLAYER** runtime — the player's GBA ROM is discovered on SD by size + game code + SHA-1 (`sdmc:/3ds/pinball/`, `sdmc:/3ds/`, `sdmc:/`), loaded into the ELF stubs with a `sdmc:/3ds/pinball/gamedata.bin` cache + loading bar; no title EXIT row; CIA UID `0xFF000`; **R4 (Sapphire parity) and R6 (60 fps) shipped**. Everything below is session history.
 >
 > **NEXT SESSIONS (roadmap `arch/11`, order D ✅ → R1 → R4 → R2 → R3

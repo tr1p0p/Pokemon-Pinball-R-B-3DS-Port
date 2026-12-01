@@ -6,21 +6,27 @@ and adds a 3DS presentation layer: the 240×448 GBA table is split across both 3
 screens (top + bottom, split at Y=232). Licensed **GPL-3.0-or-later**.
 
 Unofficial fan project. No game content is included in this repository.
+**Disclosure:** [DISCLOSURE.md](DISCLOSURE.md).
+
+New to the console? The English player guide and CIA QR code are in
+[PLAY-ON-3DS.md](PLAY-ON-3DS.md).
 
 ## Status
 
-**v0.9.0 — playable beta (2026-12-01).**
+**v1.0.0 (2026-12-01).** First stable release.
 
 | Milestone | Date | Delivered |
 |---|---|---|
 | 0.6 | 2026-11-23 | Clean rendering + Ruby/Sapphire parity |
 | 0.8 | 2026-11-19 | PLUS mod end-to-end |
-| 0.9 (capability) | 2026-11-28 | 59.7 fps presentation + native-rate NDSP audio |
-| 0.9 (release) | 2026-12-01 | **v0.9.0** — PLAYER runtime: SD ROM discovery by SHA-1, `gamedata.bin` cache + loading bar, CIA UID `0xFF000` |
+| 0.9 | 2026-12-01 | PLAYER runtime: SD ROM discovery by SHA-1, `gamedata.bin` cache + loading bar, CIA UID `0xFF000` |
+| **1.0** | **2026-12-01** | SRAM persistence, 60 fps, Sapphire parity + final presentation polish (full-screen pixel-perfect title/options, jvppbport-style boxed options, Spoink/cave palette fix, BALL SAVE banner following the ball in Latios' claws) |
 
-Still open: **save (SRAM) persistence**, some presentation bugs and the side
-panel — see `docs/doc_eng/HANDOFF.md` and `docs/doc_eng/TODO.md` for the live
-list. Roadmap: `docs/doc_eng/arch/11-roadmap-beta.md`.
+The player runtime, SRAM persistence (`sdmc:/3ds/pinball.sav`), 60 fps
+presentation and Ruby/Sapphire parity are all shipped. Forward work — testing,
+better gyro, a polished stretched mode, and the exploratory 3D / DS studies —
+is in the [1.x roadmap](docs/doc_eng/ROADMAP-1x.md). The beta roadmap
+(`docs/doc_eng/arch/11-roadmap-beta.md`) is historical, complete through 1.0.
 
 ## Features
 
@@ -42,7 +48,8 @@ Pick up one of the built files from your publish, or build it from the pinned
 upstream decomp sources. **Published builds contain no game ROM**: you must
 supply your own clean dump of the GBA game at boot.
 
-For a short player-only walkthrough, see [PLAY-ON-3DS.md](PLAY-ON-3DS.md).
+For a short player-only walkthrough with the **v1.0.0 CIA QR code**, see
+[PLAY-ON-3DS.md](PLAY-ON-3DS.md).
 
 - **`.3dsx`** — copy `build/3ds/pinball.3dsx` to `sdmc:/3ds/pinball.3dsx` and
   launch it from the Homebrew Menu (Homebrew Launcher).
@@ -205,9 +212,12 @@ platform/tools/build.sh   build entry point
 
 ## Documentation
 
+- [PLAY-ON-3DS.md](PLAY-ON-3DS.md) — English player guide + v1.0.0 CIA QR code
+- [DISCLOSURE.md](DISCLOSURE.md) — disclosure / no game content shipped
+- `docs/doc_eng/ROADMAP-1x.md` — 1.x roadmap (testing, gyro, stretched mode, 3D/DS studies)
 - `docs/doc_eng/ARCHITECTURE.md` — architecture
-- `docs/doc_eng/PLAN.md` — plan
-- `docs/doc_eng/arch/11-roadmap-beta.md` — beta roadmap
+- `docs/doc_eng/PLAN.md` — plan (historical)
+- `docs/doc_eng/arch/11-roadmap-beta.md` — beta roadmap (historical, complete through 1.0)
 - `PRATIQUES.md` — coding/verification practices
 - `docs/doc_eng/LOTUS.md` — AI debug harness
 - `CREDITS.md` — credits
@@ -229,5 +239,5 @@ pret/agbcc, VirtuaPPU, zelda-tmc-3ds, jvppbport and others.
 
 ## Disclaimer
 
-Unofficial fan project, no affiliation with Nintendo, Creatures Inc. or
-GAME FREAK. Do not distribute ROMs or the built game.
+See [DISCLOSURE.md](DISCLOSURE.md) — unofficial fan project, no affiliation
+with Nintendo, Game Freak or The Pokémon Company, no ROM or IPS shipped.

@@ -4,6 +4,11 @@
 rendering references (`upstream/jvppbport/`, `upstream/pokepinballrsEU/pc/`).*
 *Companions: `04` (render/60fps), `05` §7 (mods & languages), `03` (split/memory), `08` (debt).*
 
+> **Historical — complete through v1.0.0 (2026-12-01).** All lanes D→R7 below
+> are done; this document is kept for context only. Current work is in
+> [`ROADMAP-1x.md`](../ROADMAP-1x.md). The `SESSION-*` kickoff/plan notes cited
+> below were removed in the 1.0 cleanup.
+
 ## 1. Project state — version 0.5 (user verdict 2026-11-09)
 
 **Acquired (validated on screen/by user)**:
@@ -60,12 +65,9 @@ decisions above; next = F4 + the R5 decisions (or close 0.7).
 
 **0.9 REACHED 2026-12-01 (`4bc2e6b`)**: v0.9.0 released — PLAYER runtime (player GBA ROM discovered on SD by size + game code + SHA-1, `sdmc:/3ds/pinball/gamedata.bin` cache + loading bar, CIA UID `0xFF000`); R4 (Sapphire parity) and R6 (60 fps) shipped.
 
-**Kickoff prompts** (to paste into a fresh session when opening
-the lane): `docs/SESSION-D-KICKOFF.md` (lane D, cross-cutting tool, any
-time), then `docs/SESSION-R1-KICKOFF.md`, `-R4-`, `-R2-`, `-R3-`, `-R5-`,
-`-R6-`, `-R7-` (one file per lane, in execution order D → R1 → R4 →
-R2 → R3 → R5 → R6 → R7; the "30 s" state of each file assumes the
-prerequisites delivered — refresh it if reality has diverged).
+**Kickoff prompts** — the `docs/SESSION-*-KICKOFF.md` / `-PLAN.md` notes that
+used to accompany these lanes were removed in the 1.0 cleanup (all lanes are
+complete). See [`ROADMAP-1x.md`](../ROADMAP-1x.md) for current work.
 
 ## 4. Session discoveries (do not lose)
 

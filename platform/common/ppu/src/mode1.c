@@ -3132,8 +3132,10 @@ void virtuappu_mode1_shutdown_workers(void) {
             continue;
         __atomic_store_n(&worker->running, false, __ATOMIC_RELEASE);
         LightEvent_Signal(&worker->start);
-        threadJoin(worker->thread, 2000000000ULL);
-        threadFree(worker->thread);
+        /* The signalled worker breaks its loop promptly; wait indefinitely
+         * rather than risk threadFree() on a still-running thread. */
+        if (R_SUCCEEDED(threadJoin(worker->thread, U64_MAX)))
+            threadFree(worker->thread);
         worker->thread = NULL;
     }
     memset(sMode1Workers, 0, sizeof(sMode1Workers));
