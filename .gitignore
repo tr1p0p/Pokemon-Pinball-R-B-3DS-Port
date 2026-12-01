@@ -42,6 +42,7 @@ saves/
 roms/
 
 # Personal / local-only
+img/
 .hexiel/
 .hexiel-wt/
 .cortexkit/
