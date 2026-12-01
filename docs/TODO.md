@@ -1,6 +1,6 @@
 # TODO — suivi de session
 
-**État : v1.0.0 (2026-12-01).** Version 1.0 livrée et propre. Toutes les lanes
+**État : v1.0.1 (2026-12-01).** Version 1.0 livrée et propre. Toutes les lanes
 1.0 sont terminées : mode PLAYER, persistance SRAM, 60 i/s, parité
 Ruby/Sapphire, et le polish final de présentation (titre/options pixel-perfect
 plein écran, options en boîtes style jvppbport, correction des palettes

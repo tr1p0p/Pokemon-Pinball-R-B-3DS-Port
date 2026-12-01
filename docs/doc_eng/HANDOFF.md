@@ -2,7 +2,7 @@
 
 ## 1.0 closure — 2026-12-01
 
-**Status: v1.0.0, released 2026-12-01.** The first stable release is complete.
+**Status: v1.0.1, released 2026-12-01.** Hotfix: clean HOME exit (APT handshake).
 Shipped: the **PLAYER** runtime (player's GBA ROM discovered on SD by size +
 game code + SHA-1, `gamedata.bin` cache + loading bar), **SRAM persistence** to
 `sdmc:/3ds/pinball.sav`, **60 fps** presentation, full Ruby/Sapphire parity,

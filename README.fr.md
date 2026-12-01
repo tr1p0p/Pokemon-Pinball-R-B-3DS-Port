@@ -14,14 +14,15 @@ dans [PLAY-ON-3DS.md](PLAY-ON-3DS.md).
 
 ## État
 
-**v1.0.0 (2026-12-01).** Première version stable.
+**v1.0.1 (2026-12-01).** Hotfix : sortie HOME propre (handshake APT).
 
 | Jalon | Date | Livré |
 |---|---|---|
 | 0.6 | 2026-11-23 | Rendu propre + parité Ruby/Sapphire |
 | 0.8 | 2026-11-19 | Mod PLUS de bout en bout |
 | 0.9 | 2026-12-01 | Mode d'exécution PLAYER : ROM sur SD découverte par SHA-1, cache `gamedata.bin` + barre de chargement, UID CIA `0xFF000` |
-| **1.0** | **2026-12-01** | Persistance SRAM, 60 i/s, parité Sapphire + polish final de présentation (titre/options pixel-perfect plein écran, options en boîtes style jvppbport, correction des palettes Spoink/caverne, bannière BALL SAVE qui suit la balle dans les griffes de Latios) |
+| 1.0 | 2026-12-01 | Persistance SRAM, 60 i/s, parité Sapphire + polish final de présentation (titre/options pixel-perfect plein écran, options en boîtes style jvppbport, correction des palettes Spoink/caverne, bannière BALL SAVE qui suit la balle dans les griffes de Latios) |
+| **1.0.1** | **2026-12-01** | Sortie HOME propre : `aptInit()` redondant supprimé, hook de cycle de vie APT enregistré/désenregistré, poignée de fermeture libctru équilibrée |
 
 Le mode PLAYER, la persistance SRAM (`sdmc:/3ds/pinball.sav`), la présentation
 60 i/s et la parité Ruby/Sapphire sont livrés. La suite — tests, meilleur gyro,
@@ -155,7 +156,7 @@ Les instructions de prérequis et de compilation ci-dessus ne servent qu'à
 reconstruire le port depuis les sources décompilées ; les joueurs n'en ont pas
 besoin.
 
-Guide joueur court **en anglais**, avec le QR code du CIA v1.0.0 :
+Guide joueur court **en anglais**, avec le QR code du CIA v1.0.1 :
 [PLAY-ON-3DS.md](../PLAY-ON-3DS.md).
 
 Instructions complètes : `docs/doc_eng/MANUAL.md` (EN) / `docs/MANUAL.md` (FR).
@@ -193,7 +194,7 @@ platform/tools/build.sh   point d'entrée du build
 
 ## Documentation
 
-- [PLAY-ON-3DS.md](../PLAY-ON-3DS.md) — guide joueur anglais + QR code du CIA v1.0.0
+- [PLAY-ON-3DS.md](../PLAY-ON-3DS.md) — guide joueur anglais + QR code du CIA v1.0.1
 - [DISCLOSURE.md](DISCLOSURE.md) — divulgation / aucun contenu de jeu fourni
 - `docs/ROADMAP-1x.md` — feuille de route 1.x (tests, gyro, mode étiré, études 3D/DS)
 - `docs/doc_eng/ARCHITECTURE.md` — architecture

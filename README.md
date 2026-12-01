@@ -13,14 +13,15 @@ New to the console? The English player guide and CIA QR code are in
 
 ## Status
 
-**v1.0.0 (2026-12-01).** First stable release.
+**v1.0.1 (2026-12-01).** Hotfix: clean HOME exit (APT handshake).
 
 | Milestone | Date | Delivered |
 |---|---|---|
 | 0.6 | 2026-11-23 | Clean rendering + Ruby/Sapphire parity |
 | 0.8 | 2026-11-19 | PLUS mod end-to-end |
 | 0.9 | 2026-12-01 | PLAYER runtime: SD ROM discovery by SHA-1, `gamedata.bin` cache + loading bar, CIA UID `0xFF000` |
-| **1.0** | **2026-12-01** | SRAM persistence, 60 fps, Sapphire parity + final presentation polish (full-screen pixel-perfect title/options, jvppbport-style boxed options, Spoink/cave palette fix, BALL SAVE banner following the ball in Latios' claws) |
+| 1.0 | 2026-12-01 | SRAM persistence, 60 fps, Sapphire parity + final presentation polish (full-screen pixel-perfect title/options, jvppbport-style boxed options, Spoink/cave palette fix, BALL SAVE banner following the ball in Latios' claws) |
+| **1.0.1** | **2026-12-01** | Clean HOME exit: redundant `aptInit()` removed, APT lifecycle hook registered/unhooked, balanced libctru close handshake |
 
 The player runtime, SRAM persistence (`sdmc:/3ds/pinball.sav`), 60 fps
 presentation and Ruby/Sapphire parity are all shipped. Forward work — testing,
@@ -48,7 +49,7 @@ Pick up one of the built files from your publish, or build it from the pinned
 upstream decomp sources. **Published builds contain no game ROM**: you must
 supply your own clean dump of the GBA game at boot.
 
-For a short player-only walkthrough with the **v1.0.0 CIA QR code**, see
+For a short player-only walkthrough with the **v1.0.1 CIA QR code**, see
 [PLAY-ON-3DS.md](PLAY-ON-3DS.md).
 
 - **`.3dsx`** — copy `build/3ds/pinball.3dsx` to `sdmc:/3ds/pinball.3dsx` and
@@ -212,7 +213,7 @@ platform/tools/build.sh   build entry point
 
 ## Documentation
 
-- [PLAY-ON-3DS.md](PLAY-ON-3DS.md) — English player guide + v1.0.0 CIA QR code
+- [PLAY-ON-3DS.md](PLAY-ON-3DS.md) — English player guide + v1.0.1 CIA QR code
 - [DISCLOSURE.md](DISCLOSURE.md) — disclosure / no game content shipped
 - `docs/doc_eng/ROADMAP-1x.md` — 1.x roadmap (testing, gyro, stretched mode, 3D/DS studies)
 - `docs/doc_eng/ARCHITECTURE.md` — architecture

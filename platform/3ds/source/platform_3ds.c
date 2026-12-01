@@ -182,8 +182,32 @@ static bool sIsNew3DS = false;
 bool Platform3DS_IsNew3DS(void) { return sIsNew3DS; }
 bool Platform3DS_CanUseCore1(void) { return sCore1Available; }
 
+/* --- APT lifecycle hook ------------------------------------------------- */
+/* libctru's crt0 owns aptInit()/aptExit(); aptHook() is how we observe
+ * HOME/sleep. This callback runs on the APT thread: flag-only, no HID,
+ * GPU, filesystem work and no longjmp — those stay on the game thread. */
+static aptHookCookie sAptHook;
+static volatile bool sAptSuspended;
+static volatile bool sAptRestored;
+static volatile bool sAptAsleep;
+static volatile bool sAptAwake;
+static volatile bool sAptExiting;
+
+static void OnAptEvent(APT_HookType type, void *parameter) {
+    (void)parameter;
+    switch (type) {
+        case APTHOOK_ONSUSPEND: sAptSuspended = true; break;
+        case APTHOOK_ONRESTORE: sAptRestored  = true; break;
+        case APTHOOK_ONSLEEP:   sAptAsleep    = true; break;
+        case APTHOOK_ONWAKEUP:  sAptAwake     = true; break;
+        case APTHOOK_ONEXIT:    sAptExiting   = true; break;
+        default: break;
+    }
+}
+
 void Platform_Init(void) {
     Port_FramePacer_Init(&sPacer, 268000000ull); /* svcGetSystemTick = 268 MHz */
+    aptHook(&sAptHook, OnAptEvent, NULL);
 
     /* P2: detect the New3DS + request a core 1 quota for the
      * PPU workers. Candidates {80,70,50,30} taken from the TMC: first
@@ -257,13 +281,12 @@ void Platform_Init(void) {
 }
 
 void Platform_Shutdown(void) {
-    /* Clean shutdown (N3DS beta 2026-11-09: crash at HOME).
-     * Flush first: HOME-exit AND suspend already route through
+    /* Flush first (hard rule): HOME-exit AND suspend route through
      * Platform_PumpServices() returning 0 → Port_FrameHook() longjmp →
-     * main() → Platform_Shutdown(), and polling APT (already done)
-     * covers both — no aptHook plumbing added. GPU/presenter teardown
-     * stays last (presenter_3ds.c: GPU teardown must be last). */
+     * main() → Platform_Shutdown(). GPU/presenter teardown stays last
+     * (presenter_3ds.c: GPU teardown must be last). */
     PortSramFlush("shutdown");
+    aptUnhook(&sAptHook);
     /* 1. join the PPU workers (VirtuaPPU fallback; harmless otherwise);
      * 2. tear down the GPU while waiting for in-flight commands (emerald:
      *    "Target deletion waits for queued GPU work before buffers

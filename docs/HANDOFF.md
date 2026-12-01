@@ -2,7 +2,7 @@
 
 ## Clôture 1.0 — 2026-12-01
 
-**Statut : v1.0.0, publiée le 2026-12-01.** Première version stable terminée.
+**Statut : v1.0.1, publiée le 2026-12-01.** Version stable, sortie HOME corrigée.
 Livrés : le mode d'exécution **PLAYER** (ROM GBA du joueur découverte sur la SD
 par taille + code du jeu + SHA-1, cache `gamedata.bin` + barre de chargement),
 la **persistance SRAM** vers `sdmc:/3ds/pinball.sav`, la présentation **60 i/s**,

@@ -195,10 +195,11 @@ static void initSystem(void) {
      * any resource allocation (see PRATIQUES.md, rule P2). */
     gfxInitDefault();
 
-    /* APT service: required so the game can be put to sleep and the
-     * HOME menu works. aptMainLoop() returns false when the application
-     * must terminate. */
-    aptInit();
+    /* APT service: libctru's crt0 (__appInit) already calls aptInit()
+     * before main(), and __appExit calls aptExit() afterwards. Calling
+     * aptInit() here again would leave the refcount non-zero at exit,
+     * skipping the HOME-close handshake. aptMainLoop() returns false
+     * when the application must terminate. */
 
     /* The touchscreen is NOT used (decision D9: the game is played with
      * two buttons, and the bottom screen's touch surface is reserved for
@@ -248,8 +249,8 @@ int main(int argc, char** argv) {
             gspWaitForVBlank();
         }
         /* Early failure: no Platform_Shutdown() — gPortSram is still zeros,
-         * so a flush would destroy the save. No aptExit() either: its APT IPC
-         * teardown faults under CITnLO when leaving via a key. */
+         * so a flush would destroy the save. libctru's crt0 always runs
+         * aptExit() on return from main(); no explicit call is needed. */
         romfsExit();
         gfxExit();
         return 0;

@@ -1,6 +1,6 @@
 # TODO — session tracking
 
-**Status: v1.0.0 (2026-12-01).** Released and clean. All 1.0 lanes shipped:
+**Status: v1.0.1 (2026-12-01).** Released and clean. All 1.0 lanes shipped:
 PLAYER runtime, SRAM persistence, 60 fps, Ruby/Sapphire parity, and the final
 presentation polish (full-screen pixel-perfect title/options, jvppbport-style
 boxed options, Spoink/cave palette fix, BALL SAVE banner following the ball in

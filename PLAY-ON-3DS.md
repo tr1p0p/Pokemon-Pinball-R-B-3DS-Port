@@ -1,13 +1,13 @@
-# Play on your 3DS — v1.0.0
+# Play on your 3DS — v1.0.1
 
-The **v1.0.0** release is a native 3DS port of *Pokémon Pinball: Ruby &
+The **v1.0.1** release is a native 3DS port of *Pokémon Pinball: Ruby &
 Sapphire* (GBA). No game ROM is included — you must supply your own legally
 obtained dump. No PC, repository or decompilation is needed to play.
 
-![QR code for the v1.0.0 pinball.cia](docs/assets/pinball-cia-qr.png)
+![QR code for the v1.0.1 pinball.cia](docs/assets/pinball-cia-qr.png)
 
 Or open this link on your 3DS:
-https://forge.enmarge.art/tripop/pokemon-pinball-RB-3DS-Port/releases/download/v1.0.0/pinball.cia
+https://forge.enmarge.art/tripop/pokemon-pinball-RB-3DS-Port/releases/download/v1.0.1/pinball.cia
 
 ## Steps
 

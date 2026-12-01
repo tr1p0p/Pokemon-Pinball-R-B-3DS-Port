@@ -718,7 +718,10 @@ build_cia() {
     [ -f "$elf" ]  || die ".cia : ELF missing (run build.sh all first)"
     [ -f "$smdh" ] || die ".cia : SMDH missing (run build.sh all first)"
 
+    # Hotfix v1.0.1: title version 0x401 (> 0x400 in v1.0.0) so FBI/HOME
+    # treat this build as an update.
     "$makerom_bin" -f cia -o "$BUILD/3ds/pinball.cia" \
+        -ver 1537 \
         -rsf "$REPO_ROOT/platform/tools/pinball_cia.rsf" \
         -elf "$elf" -icon "$smdh" -exefslogo "${BANNER_ARG[@]}" \
         || die "makerom failed"
@@ -748,6 +751,7 @@ build_3ds() {
     [ -f "$smdh" ] || die ".3ds : SMDH missing (run build.sh all first)"
 
     "$makerom_bin" -f cci -o "$BUILD/3ds/pinball.3ds" \
+        -ver 1537 \
         -rsf "$REPO_ROOT/platform/tools/pinball_cia.rsf" \
         -elf "$elf" -icon "$smdh" -exefslogo "${BANNER_ARG[@]}" \
         || die "makerom failed"
