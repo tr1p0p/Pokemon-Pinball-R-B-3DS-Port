@@ -1,5 +1,24 @@
 # HANDOFF — Pokémon Pinball RS → 3DS · Session 2026-11-09 — **base EU = défaut du port, alpha → beta**
 
+## Clôture 1.2 — 2026-12-07 — **optimisation FPS**
+
+**Statut : v1.2 publiée.** L'user a validé **59 i/s de base sur sa N3DS, sans
+interpolation** (avant ~18 i/s en mode normal). Leviers FPS (détail + mesure :
+`docs/TODO.md`, section « Session 2026-12-07 — optimisation FPS / rendu ») :
+**L1** cook BG actif sur le board · **L2a** speedup New 3DS (`osSetSpeedupEnable`,
+gardé par `APT_CheckNew3DS`, ×2-3 CPU, `svcGetSystemTick` reste 268 MHz → pacer sûr) ·
+**L2b** flush noyau direct-SVC (`--wrap=GSPGPU_FlushDataCache` →
+`svcFlushProcessDataCache`, nouveau `cache_flush_3ds.c`) · **L2c** tas linéaire
+16 Mio (`__ctru_linear_heap_size` + `__system_allocateHeaps` version Emerald ;
+mesuré 7,4 Mio utilisés / 16) · **L3** décode 4bpp par paires dans `getTileSlot`.
+**L4/L5 écartés** (Emerald a retiré `GpuStartEarly` ; citro3d mono-thread).
+Aussi : icône .cia sur **fond blanc** (composite `icon-48.png`). **Piège makerom
+payé** : le binaire v0.19.0 zeroit la version *mineure* du titre CIA (collision
+macro/enum `VER_MINOR`) → fix = renommer les macros + rebuilder ; titre bumpé
+**v1.2.0 (0x420)** (détail du piège dans `docs/TODO.md`). Builds :
+`PLAYER=1 build.sh compile→link→3dsx` puis `cia` et `3ds` (`all` ne fait que le
+.3dsx). Publiée sur forgejo (tag `v1.2`).
+
 ## Clôture 1.0 — 2026-12-01
 
 **Statut : v1.0.1, publiée le 2026-12-01.** Version stable, sortie HOME corrigée.
@@ -407,3 +426,21 @@ source de vérité).
   avec .3dsx/.cia — pas commencée. Le build `.3dsx` EU n'a pas besoin de ROM ; les
   packs de langues US et les builds MOD ont besoin de dumps propres + IPS non
   publiés.
+
+## 10. LOTUS 0.0.7 → 0.1.4 — 2026-12-07
+
+- Release v0.1.4 (`bfdf857`, 23/11) vérifiée sur le git amont : AppImage
+  téléchargée, sha256 conforme au `.sha256` publié, 1126 fichiers extraits
+  conformes au `release-manifest.json`. Ancienne extraction conservée en
+  `platform/tools/lotus-v0.0.7-old` pour rollback, ainsi que l'ancienne AppImage.
+- `platform/tools/lotus/` remplacé ; `lotus_mcp.sh` **inchangé** : le `host.json`
+  régénéré reste valable (les nouvelles clés de config 0.1.4 sont optionnelles).
+  Le checkout `upstream/lotus` est passé de `v0.0.7` à `v0.1.4` (fast-forward).
+  Pins workers : CITnLO `64883d29…`, AZAHAR `7b45415d…`.
+- MCP : 23 → **28 outils** (`lotus_capture_image`, `lotus_investigation`,
+  `lotus_investigation_restore_breakpoint`, `lotus_record_test`,
+  `lotus_regression_history`). Vérifié en JSON-RPC autonome : tools/list = 28,
+  session primaire `pinball` → load → 60 frames → captures → nouveaux outils →
+  arrêt propre. Le processus MCP déjà lancé par OpenCode sert encore l'ancien
+  binaire : **redémarrer OpenCode / reconnecter `lotus`** pour voir les 28 outils.
+- Nouveautés et limites documentées dans `docs/LOTUS.md` / `docs/doc_eng/LOTUS.md` §5.

@@ -1,7 +1,8 @@
 # LOTUS — AI-agent debug harness (MCP) on this repository
 
 > **Status: integrated 2026-11-19** (session "LOTUS evaluation + integration");
-> **updated 2026-11-26** with headless visual-verification lessons (§7).
+> **updated 2026-11-26** with headless visual-verification lessons (§7);
+> **upgraded 2026-12-07** to LOTUS v0.1.4 (28 MCP tools, new worker pins).
 > Reference for any session that wants to debug the port through an agent.
 > Verified claims are marked *(verified)*; everything else is a proposal.
 > Official support of the upstream project: **Windows 11 x64 only** — on our
@@ -9,18 +10,19 @@
 
 ## 1. What it is
 
-`platform/tools/LOTUS-v0.0.7-linux-x86_64.AppImage` (48 MB, untracked,
-gitignored) = a fork of Azahar built for agent development. It bundles:
+`platform/tools/LOTUS-v0.1.4-linux-x86_64.AppImage` (53 MB, untracked,
+gitignored; sha256 checked against the release `.sha256` and the extracted
+`release-manifest.json`) = a fork of Azahar built for agent development. It bundles:
 
-- `lotus-mcp` — an MCP server (23 tools) speaking JSON-RPC over stdio;
+- `lotus-mcp` — an MCP server (28 tools) speaking JSON-RPC over stdio;
 - `ctr-cli` — the same debug palette over JSON lines;
 - two worker runtimes (`lotus/runtimes/{azahar,citnlo}`), i.e. **upstream
-  Azahar builds at fixed pins** (CITnLO source `c3422b0a…`), **not** our
-  `azahar.appimage` — a LOTUS diagnosis must be cross-checked in our own
+  Azahar builds at fixed pins** (CITnLO `64883d29…`, AZAHAR `7b45415d…`), **not**
+  our `azahar.appimage` — a LOTUS diagnosis must be cross-checked in our own
   emulator before being trusted.
 
 The AppImage is extracted once (no FUSE needed, `platform/tools/lotus/`,
-169 MB, gitignored):
+192 MB, gitignored):
 
 ```sh
 cd platform/tools && ./LOTUS-*.AppImage --appimage-extract && mv squashfs-root lotus
@@ -38,9 +40,13 @@ so the worker path and the approved assets always match the tree:
 - `allow_control` = true.
 
 OpenCode is wired to it in `~/.config/opencode/opencode.json`
-(`"mcp": { "lotus": { … } }`) → the 23 tools appear as `tools.lotus.*`
-inside `execute` in every session *(verified — full smoke test: load →
-600 frames → perf → load_symbols → 2 captures → stop)*.
+(`"mcp": { "lotus": { … } }`) → the 28 tools appear as `tools.lotus.*`
+inside `execute` in every session *(v0.1.4 verified by a standalone JSON-RPC
+smoke test: 28 tools, load → 60 frames → capture → new tools)*. OpenCode keeps
+the MCP process started at boot: **restart OpenCode / reconnect `lotus`** to
+pick up the new tool list. Session handles expire with that process, cards do
+not. No new host.json keys are required: v0.1.4's `scenarios`, `source_roots`,
+`build_profiles`, `policy`, … are optional.
 
 ## 3. Backend split — why CITnLO (verified 2026-11-19, both probed live)
 
@@ -103,6 +109,25 @@ the debug warps of lane D would just not happen.
   **exclusive**: no `run_until`/input while gdb is attached. `disassemble`
   shells out to `llvm-objdump` (absent on this box) — use gdb `x/i` or install
   llvm; `arm-none-eabi-objdump` alone does not satisfy it.
+
+### New in v0.1.4 (smoke-tested 2026-12-07, headless CITnLO)
+
+- **`lotus_capture_image {session, scale:1..4}`** → two inline PNG images
+  (top then bottom, labelled with dimensions), no `.bgra` decoding needed.
+  Prefer `lotus_capture` when keeping bounded artifact links matters.
+- **`lotus_record_test`** `start`/`mark`/`stop`/`status`/`export` records input
+  and frame-boundary screen/memory marks from a live session; `export` writes
+  `recorded-tests/<name>/scenario.yaml` + `manifest.json` under `storage_root`.
+  Not adopted for CI here (no suite runner); recording itself is available.
+- **`lotus_investigation`** (list/get/attach/create/update/export/…) keeps
+  durable records under `storage_root`, attached per MCP connection;
+  `lotus_investigation_restore_breakpoint` re-applies a saved breakpoint to a
+  paused session with matching ELF/content hashes. Source excerpts would need
+  optional `source_roots` in host.json — not configured.
+- **`lotus_regression_history`** reads `storage_root/regressions` (empty until
+  suites are written there). Suite/bisect flows remain Windows-focused.
+- `lotus_status` now also reports `frontend_pid`, `gpu_memory` admission and
+  richer `policy` fields; `protocol_version` stays `1.0`.
 
 ## 6. Scope decision (this integration)
 

@@ -19,9 +19,10 @@ __pycache__/
 # Tools built in place
 platform/tools/bin/
 
-# LOTUS debug harness: 48 MB AppImage, its 169 MB extraction and session data
+# LOTUS debug harness: 53 MB AppImage, its 192 MB extraction (+ v0.0.7 rollback) and session data
 platform/tools/*.AppImage
 platform/tools/lotus/
+platform/tools/lotus-v0.0.7-old/
 platform/tools/lotus-data/
 
 # Upstream reference repos (~944 MB incl. ROMs, incl. baseroms) — only the two

@@ -231,14 +231,27 @@ static int getTileSlot(uint32_t addr, unsigned palId, int c256, int page) {
         || tile->palVersion != sPalVersion[palId]) {
         uint16_t* dest = (uint16_t*)sAtlas.data + (unsigned)(sHash[hash] - 1) * 64;
         uint32_t base = paletteBase(palId);
-        unsigned pixel;
         memcpy(tile->bytes, gVram + addr, bytes);
         tile->visible = 0;
-        for (pixel = 0; pixel < 64; pixel++) {
-            unsigned idx = c256 ? tile->bytes[pixel]
-                : (unsigned)((tile->bytes[pixel / 2] >> ((pixel & 1) * 4)) & 15);
-            dest[sMorton[pixel]] = idx ? sTexPal[base + idx] : 0;
-            if (idx) tile->visible = 1;
+        if (c256) {
+            for (unsigned pixel = 0; pixel < 64; pixel++) {
+                unsigned idx = tile->bytes[pixel];
+                dest[sMorton[pixel]] = idx ? sTexPal[base + idx] : 0;
+                if (idx) tile->visible = 1;
+            }
+        } else {
+            /* L3 : décode 4bpp par paires d'octets — 2 pixels/byte, la branche
+             * c256 quitte la boucle (plus de ternaire par pixel), on supprime la
+             * division pixel/2 et le shift variable (pixel&1)*4. */
+            for (unsigned b = 0; b < 32; b++) {
+                unsigned byte = tile->bytes[b];
+                unsigned p = b * 2;
+                unsigned lo = byte & 15, hi = byte >> 4;
+                dest[sMorton[p]] = lo ? sTexPal[base + lo] : 0;
+                if (lo) tile->visible = 1;
+                dest[sMorton[p + 1]] = hi ? sTexPal[base + hi] : 0;
+                if (hi) tile->visible = 1;
+            }
         }
         tile->valid = 1;
         tile->palVersion = sPalVersion[palId];

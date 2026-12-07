@@ -214,6 +214,14 @@ void Platform_Init(void) {
      * quota accepted by APT. Total failure = mode1.c stays
      * single-threaded (valid). */
     APT_CheckNew3DS(&sIsNew3DS);
+    /* L2a (optim FPS, 2026-12-07) : le New 3DS execute l'ARM11 a ~2-3x (268 ->
+     * 520/804 MHz) quand le speedup est active. svcGetSystemTick reste a 268 MHz
+     * (horloge systeme fixe, independante du clock CPU), donc le FramePacer ci-
+     * dessus (268 MHz) n'a PAS a bouger — meme motif que zelda-tmc-3ds
+     * platform_3ds.c:147-152 (pace avec SYSCLOCK_ARM11 puis active le speedup).
+     * No-op sur Old 3DS. */
+    if (sIsNew3DS)
+        osSetSpeedupEnable(true);
     {
         static const u32 kCore1Candidates[] = { 80, 70, 50, 30 };
         size_t i;

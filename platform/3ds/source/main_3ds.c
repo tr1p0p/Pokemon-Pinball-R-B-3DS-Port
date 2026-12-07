@@ -48,6 +48,60 @@
 #include "rom_loader_3ds.h"
 #endif
 
+/*
+ * L2c (optimisation FPS, session 2026-12-07) : dimensionnement du tas linéaire.
+ *
+ * Citro3D vide TOUT le tas linéaire à chaque C3D_FrameEnd(0) (via
+ * GSPGPU_FlushDataCache — voir cache_flush_3ds.c). Le défaut libctru est 32 Mio ;
+ * or nos allocations réelles (atlas 1024×1024 ≈ 2 Mio + bg_cook ≈ 1,5 Mio +
+ * géométrie citro2d C2D_Init(12288) ≈ 1,1 Mio + buffers de bandes + tampons LCD)
+ * tiennent bien en dessous. Un tas plus petit = un flush de moins. La taille est
+ * figée après mesure du pic via linearSpaceFree() (log PERF) ; 16 Mio est un
+ * choix sûr de départ (marge > allocations connues), à resserrer ensuite.
+ *
+ * __system_allocateHeaps : reprise de la version libctru AVEC le tas applicatif
+ * clampé à la zone heap (OS_HEAP_AREA). Sans ce clamp, avec un petit tas linéaire,
+ * libctru donnerait au tas app « tout le reste » (~100 Mio sur un New 3DS), ce
+ * dépasse les 96 Mio de OS_HEAP_AREA et svcControlMemory échoue avant main.
+ * Recette transcritée d'upstream/emerald-3ds/3ds_port/src/main_3ds.c:10-54.
+ */
+u32 __ctru_linear_heap_size = 16 * 1024 * 1024; /* provisoire : ajusté après mesure */
+
+extern char *fake_heap_start, *fake_heap_end;
+extern u32 __ctru_heap, __ctru_heap_size, __ctru_linear_heap;
+
+void __system_allocateHeaps(void)
+{
+    Handle limit = 0;
+    ResourceLimitType type = RESLIMIT_COMMIT;
+    s64 max = 0, used = 0;
+    u32 remaining;
+
+    if (R_SUCCEEDED(svcGetResourceLimit(&limit, CUR_PROCESS_HANDLE))) {
+        svcGetResourceLimitLimitValues(&max, limit, &type, 1);
+        svcGetResourceLimitCurrentValues(&used, limit, &type, 1);
+        svcCloseHandle(limit);
+    }
+    remaining = (u32)(max - used) & ~0xFFFu;
+    if (__ctru_linear_heap_size == 0)
+        __ctru_linear_heap_size = (remaining / 2) & ~0xFFFu;
+    if (__ctru_linear_heap_size >= remaining)
+        svcBreak(USERBREAK_PANIC);
+    __ctru_heap_size = remaining - __ctru_linear_heap_size;
+    if (__ctru_heap_size > OS_HEAP_AREA_END - OS_HEAP_AREA_BEGIN)
+        __ctru_heap_size = OS_HEAP_AREA_END - OS_HEAP_AREA_BEGIN;
+
+    if (R_FAILED(svcControlMemory(&__ctru_heap, OS_HEAP_AREA_BEGIN, 0, __ctru_heap_size,
+                                  MEMOP_ALLOC, MEMPERM_READ | MEMPERM_WRITE)))
+        svcBreak(USERBREAK_PANIC);
+    if (R_FAILED(svcControlMemory(&__ctru_linear_heap, 0, 0, __ctru_linear_heap_size,
+                                  MEMOP_ALLOC_LINEAR, MEMPERM_READ | MEMPERM_WRITE)))
+        svcBreak(USERBREAK_PANIC);
+    mappableInit(OS_MAP_AREA_BEGIN, OS_MAP_AREA_END);
+    fake_heap_start = (char *)__ctru_heap;
+    fake_heap_end = fake_heap_start + __ctru_heap_size;
+}
+
 /* Emulated SRAM (platform/common/port/gba_ram.c) ; the game reaches it
  * through the SRAM -> gPortSram patch. Explicit size = same as gba_ram.c. */
 extern u8 gPortSram[0x10000];

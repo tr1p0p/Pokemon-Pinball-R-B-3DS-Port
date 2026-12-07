@@ -227,6 +227,14 @@ volatile uint32_t gPortPerfPhoto0Us; /* band 0: table-photo pass */
 volatile uint32_t gPortStatsBand0;  /* gPortGpuStats right after band 0's DrawScene */
 volatile uint32_t gPortPerfGpuWaitUs; /* C3D_FrameBegin(SYNCDRAW): previous frame's GPU work */
 
+/* L2b (optim FPS, 2026-12-07) : compteurs du wrapper de flush (cache_flush_3ds.c),
+ * rejoués ici toutes les 120 frames + pic d'occupation du tas linéaire. */
+extern volatile u32 gPortFlushDirect, gPortFlushSvc, gPortFlushLinear;
+/* Pic d'occupation du tas linéaire (octets restants) — échantillonné toutes les
+ * 120 frames dans le bloc PERF, lisible via LOTUS (nm gPortLinFree). Sert à
+ * dimensionner __ctru_linear_heap_size sans risque de dépassement. */
+volatile u32 gPortLinFree;
+
 /* --- R2 step 4: LCD grid (filter 2) -----------------------------------
  * One overlay per screen: an 8×8 tile (lines every 4 px, alpha 64)
  * repeated with WRAP REPEAT → 2 draws/frame instead of 320
@@ -1415,11 +1423,14 @@ void Platform_PresentFrame(void) {
         gPortPerfHud0Us = sSumHud0 / 120;
         gPortPerfPhoto0Us = sSumPhoto0 / 120;
         gPortPerfGpuWaitUs = sSumGpuWait / 120;
-        printf("PERF frame_us=%u render_us=%u blit_us=%u band0_us=%u band1_us=%u end_us=%u scene0_us=%u hud0_us=%u photo0_us=%u gpuwait_us=%u gpu=%d\n",
+        printf("PERF frame_us=%u render_us=%u blit_us=%u band0_us=%u band1_us=%u end_us=%u scene0_us=%u hud0_us=%u photo0_us=%u gpuwait_us=%u gpu=%d flush_d=%u flush_s=%u flush_l=%u lin_free=%u\n",
                gPortPerfFrameUs, gPortPerfRenderUs, gPortPerfBlitUs,
                gPortPerfBand0Us, gPortPerfBand1Us, gPortPerfEndUs,
                gPortPerfScene0Us, gPortPerfHud0Us, gPortPerfPhoto0Us,
-               gPortPerfGpuWaitUs, sGpuReady);
+               gPortPerfGpuWaitUs, sGpuReady,
+               (unsigned)gPortFlushDirect, (unsigned)gPortFlushSvc,
+               (unsigned)gPortFlushLinear, (unsigned)linearSpaceFree());
+        gPortLinFree = (u32)linearSpaceFree();
         fflush(stdout);
         sLogCount = 0;
         sSumFrame = sSumRender = sSumBlit = 0;

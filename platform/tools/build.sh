@@ -617,11 +617,17 @@ link_elf() {
     # (presenter_3ds.c). Dependency order : citro2d -> citro3d -> ctru.
     # The headers are in libctru/include (citro2d.h, citro3d.h, tex3ds.h)
     # already passed via -I above.
+    #
+    # L2b (optim FPS, 2026-12-07) : --wrap=GSPGPU_FlushDataCache route tout
+    # flush de cache de données (citro3d FrameEnd, citro2d texture switches)
+    # vers cache_flush_3ds.c, qui tente le SVC noyau direct au lieu du service
+    # GSP. See that file for the reasoning.
     "$CC" -specs="$REPO_ROOT/platform/tools/3dsx_norel.specs" \
           -T "$SG_LD" \
           -T "$REPO_ROOT/platform/tools/m4a_params.ld" \
           $ARCH $CFLAGS_COMMON -flto \
           -Wl,-Map,"$BUILD/pinball_port.map" \
+          -Wl,--wrap=GSPGPU_FlushDataCache \
           -o "$BUILD/pinball_port.elf" "${all_objs[@]}" \
           -L"$DEVKITPRO/libctru/lib" -lcitro2d -lcitro3d -lctru -lm \
         || die "Link failed"
@@ -718,10 +724,10 @@ build_cia() {
     [ -f "$elf" ]  || die ".cia : ELF missing (run build.sh all first)"
     [ -f "$smdh" ] || die ".cia : SMDH missing (run build.sh all first)"
 
-    # Hotfix v1.0.1: title version 0x401 (> 0x400 in v1.0.0) so FBI/HOME
-    # treat this build as an update.
+    # v1.2.0: title version 0x420 (major 1, minor 2, micro 0) so FBI/HOME
+    # treat this build as an update over v1.0.1 (0x401).
     "$makerom_bin" -f cia -o "$BUILD/3ds/pinball.cia" \
-        -ver 1537 \
+        -major 1 -minor 2 -micro 0 \
         -rsf "$REPO_ROOT/platform/tools/pinball_cia.rsf" \
         -elf "$elf" -icon "$smdh" -exefslogo "${BANNER_ARG[@]}" \
         || die "makerom failed"
@@ -751,7 +757,7 @@ build_3ds() {
     [ -f "$smdh" ] || die ".3ds : SMDH missing (run build.sh all first)"
 
     "$makerom_bin" -f cci -o "$BUILD/3ds/pinball.3ds" \
-        -ver 1537 \
+        -major 1 -minor 2 -micro 0 \
         -rsf "$REPO_ROOT/platform/tools/pinball_cia.rsf" \
         -elf "$elf" -icon "$smdh" -exefslogo "${BANNER_ARG[@]}" \
         || die "makerom failed"

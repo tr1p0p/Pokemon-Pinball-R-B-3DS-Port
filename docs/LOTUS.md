@@ -1,19 +1,20 @@
 # LOTUS — harnais de debug par agents IA (MCP) sur ce dépôt
 
-> **Statut : intégré le 2026-11-19.** Version de référence = `docs/doc_eng/LOTUS.md`
-> (anglais, source de vérité) ; ce miroir est un résumé. Les affirmations
-> vérifiées sont marquées *(vérifié)*, le reste est une proposition.
+> **Statut : intégré le 2026-11-19, mis à jour en v0.1.4 le 2026-12-07.**
+> Version de référence = `docs/doc_eng/LOTUS.md` (anglais, source de vérité) ;
+> ce miroir est un résumé. Les affirmations vérifiées sont marquées
+> *(vérifié)*, le reste est une proposition.
 > Support officiel amont : **Windows 11 x64 uniquement** — sous Linux ça tourne
 > mais rien n'est garanti (piège mémoire #46).
 
 ## 1. Ce que c'est
 
-`platform/tools/LOTUS-v0.0.7-linux-x86_64.AppImage` (48 Mo, non tracké,
-gitignoré) = un fork d'Azahar fait pour le dev par agents : `lotus-mcp`
-(serveur MCP, 23 outils, JSON-RPC stdio), `ctr-cli`, et deux workers
+`platform/tools/LOTUS-v0.1.4-linux-x86_64.AppImage` (53 Mo, non tracké,
+gitignoré, sha256 vérifié) = un fork d'Azahar fait pour le dev par agents :
+`lotus-mcp` (serveur MCP, 28 outils, JSON-RPC stdio), `ctr-cli`, et deux workers
 (`lotus/runtimes/{azahar,citnlo}`) = **des builds Azahar upstream à pins figés**
-(CITnLO `c3422b0a…`), **pas** notre `azahar.appimage` — un constat LOTUS se
-recoupe chez nous avant d'être cru.
+(CITnLO `64883d29…`, AZAHAR `7b45415d…`), **pas** notre `azahar.appimage` — un
+constat LOTUS se recoupe chez nous avant d'être cru.
 
 Extraction unique (pas de FUSE) :
 
@@ -29,8 +30,13 @@ worker CITnLO, assets `pinball` (`build/3ds/pinball.3dsx`) et `elf`
 logs, captures — gitignoré), `allow_control: true`.
 
 OpenCode est câblé dans `~/.config/opencode/opencode.json` (section `mcp`) →
-les 23 outils `tools.lotus.*` sont natifs dans chaque session *(vérifié de bout
-en bout : load → 600 frames → perf → load_symbols → 2 captures → stop)*.
+les 28 outils `tools.lotus.*` sont natifs dans chaque session *(vérifié en
+v0.1.4 via un test JSON-RPC autonome : 28 outils, load → 60 frames → capture →
+nouveaux outils)*. OpenCode garde le processus MCP démarré au boot :
+**redémarrer OpenCode / reconnecter `lotus`** pour voir les nouveaux outils.
+Les handles de session expirent avec ce processus, pas les cards. Aucune nouvelle
+clé `host.json` n'est requise : `scenarios`, `source_roots`, `build_profiles`,
+`policy`, … sont optionnels en v0.1.4.
 
 ## 3. Split des backends *(vérifié live les deux, 2026-11-19)*
 
@@ -66,6 +72,25 @@ sans eux les clés cfg sont **silencieusement ignorées** (piège mémoire #2).
   `arm-none-eabi-gdb` + `target remote` *(vérifié : frames nommées)*. Lease
   **exclusif** pendant l'attach (pas de `run_until`). `disassemble` exige
   `llvm-objdump` (absent ici) — utiliser `x/i` dans gdb ou installer llvm.
+
+### Nouveautés v0.1.4 (testées le 2026-12-07, CITnLO headless)
+
+- **`lotus_capture_image {session, scale:1..4}`** : deux PNG inline (haut puis
+  bas, avec dimensions), sans décodage `.bgra` ; garder `lotus_capture` pour les
+  liens d'artefacts bornés.
+- **`lotus_record_test`** `start`/`mark`/`stop`/`status`/`export` enregistre les
+  inputs et des repères écran/mémoire ; `export` écrit
+  `recorded-tests/<name>/scenario.yaml` + `manifest.json` sous `storage_root`.
+  Non adopté pour CI ici (pas de suite runner), mais disponible.
+- **`lotus_investigation`** (list/get/attach/create/update/export/…) garde des
+  dossiers persistants sous `storage_root`, attachés par connexion MCP ;
+  `lotus_investigation_restore_breakpoint` réapplique un breakpoint sauvegardé à
+  une session en pause si les hashes ELF/contenu concordent. Les extraits de
+  source demanderaient `source_roots` dans host.json — non configuré.
+- **`lotus_regression_history`** lit `storage_root/regressions` (vide tant
+  qu'aucune suite n'y est écrite) ; suites/bisect restent Windows-centrés.
+- `lotus_status` rapporte maintenant `frontend_pid`, l'admission `gpu_memory` et
+  des champs `policy` enrichis ; `protocol_version` reste `1.0`.
 
 ## 6. Périmètre décidé
 

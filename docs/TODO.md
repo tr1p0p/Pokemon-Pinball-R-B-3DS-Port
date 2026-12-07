@@ -1,10 +1,13 @@
 # TODO — suivi de session
 
-**État : v1.0.1 (2026-12-01).** Version 1.0 livrée et propre. Toutes les lanes
-1.0 sont terminées : mode PLAYER, persistance SRAM, 60 i/s, parité
-Ruby/Sapphire, et le polish final de présentation (titre/options pixel-perfect
-plein écran, options en boîtes style jvppbport, correction des palettes
-Spoink/caverne, bannière BALL SAVE qui suit la balle dans les griffes de Latios).
+**État : v1.2 (2026-12-07).** Optimisation **FPS** livrée et validée sur N3DS :
+L1 cook BG actif, L2a speedup New 3DS, L2b flush noyau direct-SVC, L2c tas
+linéaire 16 Mio, L3 décode 4bpp par paires — **59 i/s** (avant ~18 i/s, signalé
+par l'user). Icône .cia sur fond blanc ; titre CIA bumpé **v1.2.0 (0x420)** via
+le fix du bug makerom `VER_MINOR` (piège consigné plus bas).
+
+**Historique v1.0.1 (2026-12-01)** : version 1.0 livrée et propre — mode PLAYER,
+persistance SRAM, 60 i/s, parité Ruby/Sapphire, polish de présentation.
 
 **Suite** : [ROADMAP-1x.md](ROADMAP-1x.md) — tests/QA, meilleur gyro, vrai mode
 étiré, étude exploratoire de l'écran 3D et étude de faisabilité DS/DSi.
@@ -16,6 +19,72 @@ lors du nettoyage 1.0.
 Légende : `[ ]` à faire · `[~]` en cours · `[x]` fait · `[!]` bloqué / décision requise
 
 ---
+
+## Session 2026-12-07 — optimisation **FPS / rendu** (Citro2D/3D + CPU) 🚧
+
+> Constat terrain (N3DS, build PLAYER/`rom.gba`, mesuré via `showfps`) : **~18 i/s en mode
+> normal**, ~40 avec `interpolate` — **jeu au ralenti, pas de saccades** (signalement user).
+> Le travail par frame dépasse le budget 16,7 ms (période 59,7275 Hz). `interpolate` est une
+> **surface de config morte** (commit a5e59b3, « config surface only ») : le 18→40 est un
+> artefact de mesure (`showfps` = 1e6/`gPortPerfFrameUs`, moyenne 120 f incluant les frames de
+> menu bon marché ouvertes via le panneau). Le PPU logiciel est **skippé** en release (GPU natif
+> actif, `presenter_3ds.c:787-788`) : ce n'est PAS « 2 écrans GBA émulés » qui coûte.
+
+**Recherche close (3 piliers)** : audit repo complet · rendu **jvppbport** (port PC/SDL,
+patterns *pre-bake/cache par rangée*, zéro GPU — transposable = bake/cache, pas de pipeline) ·
+**Citro2D / 3dbrew / emerald / zelda-tmc** ancrés sur les arbres locaux. Leviers classés :
+**L1** cook BG actif sur le board · **L2** speedup + flush noyau + tas linéaire · **L3**
+micro-opts décode (TMC) · **L4** `GpuStartEarly` (`C3D_FrameSplit`, 2 guards) · **L5** thread
+bande 1 sur core1/2. À NE PAS faire : atlas→VRAM (TMC a mesuré-rejeté), `SYNCDRAW` global
+(fix R6, re-pine 29,9 Hz), refonte du pacing.
+
+- [x] **Phase 0 — mesurer** ✅ (LOTUS headless) : `gPortCookMade/Checked`, `gPortGpuDrops`,
+  sous-étapes perf instrumentées, heap réel via `linearSpaceFree()` → `gPortLinFree`.
+- [x] **L2a — speedup New 3DS** ✅ : `osSetSpeedupEnable(true)` (×2-3 CPU gratuit sur N3DS).
+  Sûr pour le pacer : `svcGetSystemTick` reste à 268 MHz sous speedup — preuve : zelda-tmc-3ds
+  `platform_3ds.c:147-152` pace avec `SYSCLOCK_ARM11` puis active le speedup, et
+  `Platform3DS_TicksPerSecond()` (:351) renvoie toujours `SYSCLOCK_ARM11`.
+- [x] **L2b — flush noyau** ✅ : wrapper `--wrap=GSPGPU_FlushDataCache` → `svcFlushProcessDataCache`
+  (`cache_flush_3ds.c`). Vérifié LOTUS plateau : `gPortFlushDirect=3586`, `gPortFlushSvc=0`
+  (100 % noyau, zéro repli service), `gPortFlushLinear=3538`. Recette emerald `3ds_video.c:79-128`.
+- [x] **L2c — tas linéaire** ✅ : `__ctru_linear_heap_size=16 Mio` + `__system_allocateHeaps`
+  version Emerald. Mesuré plateau : `gPortLinFree=8,63 Mio` libre → **7,4 Mio utilisés / 16**
+  (marge large ; garder 16 — réduire ne ferait que −25 % sur le flush pour un risque board).
+- [x] **L1 — cook BG** ✅ : déjà actif et efficace (`cookPrepare` ne re-cuit que les lignes
+  changes ; `CookMade` faible = cache chaud, normal). 1 quad/couche vs ~1000 tuiles.
+- [x] **L3 — décode** ✅ (partiel, seul opt applicable) : décode 4bpp par paires d'octets dans
+  `getTileSlot` (`gpu_render_3ds.c`) — branche c256 hors boucle, plus de div/shift variable.
+  **3 autres NON applicables** : bucketing OAM (sprites déjà batchés sur l'atlas, même
+  depth/blend → un seul `C3D_DrawElements`, ordre prio load-bearing) ; index buffer statique
+  (interne citro2d, alloué une fois à `C2D_Init`) ; `Arm11FastMemcpy` (copies 32-64 o déjà
+  optimales + dépendance non justifiée).
+- [ ] **L4 — `GpuStartEarly` (`C3D_FrameSplit`)** : NON retenu — Emerald l'a retiré
+  (commit 63b91299e) et `gPortGpuWaitUs≈3` ici (frame CPU-bound, le GPU n'attend pas).
+- [ ] **L5 — thread bande 1 (core1/2)** : NON retenu — l'enregistrement citro3d est mono-thread
+  (goulot = génération de géométrie, pas le décode déjà cache) ; TMC ne threadait que le décode.
+- [x] **Mesure après + validation finale** ✅ : LOTUS ✅ (build stable de bout en bout,
+  plateau rendu, 0 drop) **et build PLAYER réel validé sur le N3DS de l'user : 59 i/s**
+  (règles #74/#86) — **sans interpolation**. Livré en **v1.2**.
+- [x] **Piège makerom payé (v1.2, 2026-12-07)** : le binaire CTR MAKEROM v0.19.0 zeroit
+  toujours la version *mineure* du titre CIA. Cause racine = **collision macro/enum** :
+  `version.h` définit `#define VER_MINOR 19` (la version de l'app makerom elle-même) qui
+  **masque** l'enum `title_ver_index { VER_MINOR=1 }` de `user_settings.h` dans
+  `user_settings.c` → `titleVersion[VER_MINOR]` écrit en index **19** (hors bornes du
+  tableau `[3]`) et le minor reste 0. Symptômes : `-major 1 -minor 2 -micro 0` →
+  **0x400** (v1.0.0) au lieu de 0x420 ; `-major` seul ignoré tant que `-micro` n'est pas
+  présent. **Fix** : renommer les macros de version de makerom (`VER_MAJOR/MINOR/PATCH` →
+  `MAKEROM_VER_*`) et rebuilder ; binaire patché installé dans `~/.local/bin/makerom`
+  (backup `makerom.bak-v0.19-buggy`). Encodage titre = `(major<<10)|(minor<<4)|micro` ;
+  v1.2.0 = **0x420**. **Vérifier la version dans la TMD du CIA (`TMD+0x1DC`, après la
+  signature 0x140), jamais dans le NCCH** (le NCCH ne porte pas la version du titre).
+- [ ] **Phase 2 — décision `interpolate`** : supprimer la ligne INTERP + la clé (lean) ou la
+  câbler pour de vrai. Décision user.
+- [ ] **Phase 3 — hygiène** : stub mort `port_DelayFrame`, les 2 TODO (`docs/TODO.md` +
+  `docs/doc_eng/TODO.md`) qui dérivent.
+
+| Heure | Étape |
+|---|---|
+| — | Build référence PLAYER OK (ELF 12M / 3DSX 9,9M). Recette Emerald (heap+flush) lue. Speedup validé sûr pour le pacer (preuve TMC). |
 
 ## Session 2026-11-19 (2) — **harnais de debug LOTUS intégré** ✅
 
