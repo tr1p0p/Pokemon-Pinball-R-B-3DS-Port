@@ -184,8 +184,14 @@ bool Platform3DS_CanUseCore1(void) { return sCore1Available; }
 
 /* --- APT lifecycle hook ------------------------------------------------- */
 /* libctru's crt0 owns aptInit()/aptExit(); aptHook() is how we observe
- * HOME/sleep. This callback runs on the APT thread: flag-only, no HID,
- * GPU, filesystem work and no longjmp — those stay on the game thread. */
+ * HOME/sleep. This callback runs on the APT thread (libctru's event
+ * handler), concurrently with the game thread: no HID, no GPU, no
+ * longjmp here — those stay on the game thread. The ONE exception is the
+ * SRAM flush on suspend/sleep: the process is about to freeze, so the
+ * game thread will not run again — the flush must happen here (it is the
+ * only code that runs during the suspend transition). PortSramFlush() is
+ * re-entrancy-guarded (main_3ds.c) so it cannot interleave with a flush
+ * the game thread is already running. */
 static aptHookCookie sAptHook;
 static volatile bool sAptSuspended;
 static volatile bool sAptRestored;
@@ -196,9 +202,20 @@ static volatile bool sAptExiting;
 static void OnAptEvent(APT_HookType type, void *parameter) {
     (void)parameter;
     switch (type) {
-        case APTHOOK_ONSUSPEND: sAptSuspended = true; break;
+        case APTHOOK_ONSUSPEND:
+            /* HOME pressé : le processus va geler. Persiste la save
+             * maintenant — le thread de jeu ne repassera pas, et le flush
+             * périodique (30 s) laisserait une fenêtre de perte. */
+            sAptSuspended = true;
+            PortSramFlush("suspend");
+            break;
         case APTHOOK_ONRESTORE: sAptRestored  = true; break;
-        case APTHOOK_ONSLEEP:   sAptAsleep    = true; break;
+        case APTHOOK_ONSLEEP:
+            /* Couvercle fermé : même gel, même flush (RunnableOnSleep:false
+             * gèle l'app — le hook est la seule fenêtre). */
+            sAptAsleep    = true;
+            PortSramFlush("suspend");
+            break;
         case APTHOOK_ONWAKEUP:  sAptAwake     = true; break;
         case APTHOOK_ONEXIT:    sAptExiting   = true; break;
         default: break;
@@ -208,6 +225,11 @@ static void OnAptEvent(APT_HookType type, void *parameter) {
 void Platform_Init(void) {
     Port_FramePacer_Init(&sPacer, 268000000ull); /* svcGetSystemTick = 268 MHz */
     aptHook(&sAptHook, OnAptEvent, NULL);
+    /* Menu HOME et veille autorisés (pattern zelda-tmc-3ds) : l'app est
+     * suspendable. OnAptEvent flush la save au suspend/sleep ; le pacer se
+     * resynchronise au restore/wakeup (port_WaitForNextFrame). */
+    aptSetHomeAllowed(true);
+    aptSetSleepAllowed(true);
 
     /* P2: detect the New3DS + request a core 1 quota for the
      * PPU workers. Candidates {80,70,50,30} taken from the TMC: first
@@ -289,10 +311,12 @@ void Platform_Init(void) {
 }
 
 void Platform_Shutdown(void) {
-    /* Flush first (hard rule): HOME-exit AND suspend route through
-     * Platform_PumpServices() returning 0 → Port_FrameHook() longjmp →
-     * main() → Platform_Shutdown(). GPU/presenter teardown stays last
-     * (presenter_3ds.c: GPU teardown must be last). */
+    /* Flush first (hard rule). HOME-exit route via aptMainLoop() qui
+     * revient 0 → Platform_PumpServices() 0 → Port_FrameHook() longjmp →
+     * main() → Platform_Shutdown(). Le sleep ne route PAS par ici : avec
+     * RunnableOnSleep:false le processus gèle au suspend — OnAptEvent y
+     * flush la save (hook APT), pas ici. Teardown GPU/presenter en dernier
+     * (presenter_3ds.c : le teardown GPU doit être en dernier). */
     PortSramFlush("shutdown");
     aptUnhook(&sAptHook);
     /* 1. join the PPU workers (VirtuaPPU fallback; harmless otherwise);
@@ -330,7 +354,10 @@ int Platform_PumpServices(void) {
     sGameWaitedThisFrame = 0;
     hidScanInput();
     Platform_UpdateInput();
-    return aptMainLoop() ? 1 : 0;
+    /* aptMainLoop() revient 0 quand APT demande la termination ; sAptExiting
+     * est le flag ONEXIT du hook — même décision, lu ici pour que le flag ne
+     * soit pas mort. Les deux mènent au même longjmp de sortie (game_loop.c). */
+    return (aptMainLoop() && !sAptExiting) ? 1 : 0;
 }
 
 void Platform_UpdateInput(void) {
@@ -351,6 +378,19 @@ void Platform_IncrementFrameCounter(void) {
  * sGameWaitedThisFrame). A double block halves the cadence
  * (59,94 → 29,97 Hz: the symptom observed at 24-30 FPS). */
 uint32_t port_WaitForNextFrame(void) {
+    /* Resync du pacer après restore HOME / réveil système (hook APT) :
+     * pendant le suspend le processus a gelé, donc svcGetSystemTick() a sauté
+     * de toute la durée du suspend. Sans cette remise le pacer voit un elapsed
+     * énorme et saute jusqu'à 3 frames (hoquet visible) en rattrapage. Flags
+     * posés sur le thread APT, consommés ici (thread de jeu). */
+    if (sAptRestored || sAptAwake) {
+        sAptRestored = false;
+        sAptAwake    = false;
+        sPacer.lastBoundaryTick      = svcGetSystemTick();
+        sPacer.presentationDebtTicks = 0;
+        sPacer.consecutiveSkips      = 0;
+    }
+
     /* Pacer tick boundary (P3): decides presentation/skip for
      * THIS tick. Skip → no VBlank block here (the compensatory sleep
      * keeps the simulation on GBA time); the verdict is re-read by

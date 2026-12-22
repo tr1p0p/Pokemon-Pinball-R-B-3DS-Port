@@ -191,6 +191,11 @@ static void loadUserSav(void) {
  * in non-DEBUG builds: its only writer today is the training guard, so a
  * non-DEBUG ELF keeps it. */
 static u32 sLastFlushHash = 0;
+/* Garde de réentrabilité pour PortSramFlush : le hook APT (OnAptEvent,
+ * thread APT) flush au suspend pendant que le thread de jeu peut être en
+ * plein flush (periodic/shutdown). Un seul écriveur à la fois — sinon deux
+ * fwrite entrelacés dans le même tmp corrompent le .sav promu. */
+static int sSramFlushBusy = 0;
 
 int PortSramFlush(const char *reason) {
     if (gPortSramGuard != 0) {
@@ -209,6 +214,11 @@ int PortSramFlush(const char *reason) {
     if (h == sLastFlushHash)
         return 0; /* skipped: byte-identical to the last successful flush */
 
+    /* Perdant de l'échange : un flush est déjà en cours, il persiste cette
+     * fenêtre. Le gagnant pose le drapeau puis fait les écritures FS. */
+    if (__atomic_exchange_n(&sSramFlushBusy, 1, __ATOMIC_ACQ_REL))
+        return 0;
+
     /* Atomic write (Config3DS_Save model): tmp + fopen "wb" + fwrite +
      * fclose + rename. Each failure prints a diagnostic (P5). */
     archiveMountSdmc(); /* mounts sdmc: (ignored if already mounted) */
@@ -217,16 +227,19 @@ int PortSramFlush(const char *reason) {
     FILE *f = fopen(tmpPath, "wb");
     if (f == NULL) {
         printf("sav: flush failed: cannot open %s\n", tmpPath);
+        sSramFlushBusy = 0;
         return 1;
     }
     size_t w = fwrite(gPortSram, 1, 0x8000, f);
     if (w != 0x8000) {
         printf("sav: flush failed: %u of 32768 bytes written\n", (unsigned)w);
         fclose(f);
+        sSramFlushBusy = 0;
         return 1;
     }
     if (fclose(f) != 0) {
         printf("sav: flush failed: close %s\n", tmpPath);
+        sSramFlushBusy = 0;
         return 1;
     }
     if (rename(tmpPath, path) != 0) {
@@ -238,11 +251,13 @@ int PortSramFlush(const char *reason) {
         remove(path);
         if (rename(tmpPath, path) != 0) {
             printf("sav: flush failed: rename %s -> %s\n", tmpPath, path);
+            sSramFlushBusy = 0;
             return 1;
         }
     }
 
     sLastFlushHash = h;
+    sSramFlushBusy = 0;
     printf("sav: flushed 32768 bytes (%s)\n", reason);
     return 0;
 }
