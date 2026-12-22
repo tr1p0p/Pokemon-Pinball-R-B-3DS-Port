@@ -724,10 +724,10 @@ build_cia() {
     [ -f "$elf" ]  || die ".cia : ELF missing (run build.sh all first)"
     [ -f "$smdh" ] || die ".cia : SMDH missing (run build.sh all first)"
 
-    # v1.2.0: title version 0x420 (major 1, minor 2, micro 0) so FBI/HOME
-    # treat this build as an update over v1.0.1 (0x401).
+    # v1.3.0: title version 0x430 (major 1, minor 3, micro 0) so FBI/HOME
+    # treat this build as an update over v1.2 (0x420).
     "$makerom_bin" -f cia -o "$BUILD/3ds/pinball.cia" \
-        -major 1 -minor 2 -micro 0 \
+        -major 1 -minor 3 -micro 0 \
         -rsf "$REPO_ROOT/platform/tools/pinball_cia.rsf" \
         -elf "$elf" -icon "$smdh" -exefslogo "${BANNER_ARG[@]}" \
         || die "makerom failed"
@@ -757,7 +757,7 @@ build_3ds() {
     [ -f "$smdh" ] || die ".3ds : SMDH missing (run build.sh all first)"
 
     "$makerom_bin" -f cci -o "$BUILD/3ds/pinball.3ds" \
-        -major 1 -minor 2 -micro 0 \
+        -major 1 -minor 3 -micro 0 \
         -rsf "$REPO_ROOT/platform/tools/pinball_cia.rsf" \
         -elf "$elf" -icon "$smdh" -exefslogo "${BANNER_ARG[@]}" \
         || die "makerom failed"
