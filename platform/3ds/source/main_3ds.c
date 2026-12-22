@@ -230,8 +230,16 @@ int PortSramFlush(const char *reason) {
         return 1;
     }
     if (rename(tmpPath, path) != 0) {
-        printf("sav: flush failed: rename %s -> %s\n", tmpPath, path);
-        return 1;
+        /* Le FS 3DS refuse un rename par-dessus une cible existante (le
+         * .sav final de la session précédente) et le delete+retry de
+         * libctru ne récupère pas ici. On efface la cible puis on réessaie :
+         * la promotion n'a plus de cible, comme lors du premier flush qui
+         * l'a créé (seul cas où le rename réussit tout seul). */
+        remove(path);
+        if (rename(tmpPath, path) != 0) {
+            printf("sav: flush failed: rename %s -> %s\n", tmpPath, path);
+            return 1;
+        }
     }
 
     sLastFlushHash = h;

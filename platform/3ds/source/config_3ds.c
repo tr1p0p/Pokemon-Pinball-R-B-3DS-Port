@@ -152,6 +152,11 @@ void Config3DS_Save(void) {
     fprintf(f, "showfps=%d\n", gPortConfig.showfps);
     fprintf(f, "interpolate=%d\n", gPortConfig.interpolate);
     fclose(f);
-    if (rename(tmp, CFG_PATH) != 0)
-        printf("cfg: cannot rename %s -> %s\n", tmp, CFG_PATH);
+    if (rename(tmp, CFG_PATH) != 0) {
+        /* Le FS 3DS refuse un rename par-dessus une cible existante (le .cfg
+         * final de la session précédente) : on l'efface puis on réessaie. */
+        remove(CFG_PATH);
+        if (rename(tmp, CFG_PATH) != 0)
+            printf("cfg: cannot rename %s -> %s\n", tmp, CFG_PATH);
+    }
 }
